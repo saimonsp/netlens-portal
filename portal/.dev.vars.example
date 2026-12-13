@@ -1,0 +1,4 @@
+# Copie para .dev.vars apenas para desenvolvimento LOCAL (wrangler dev).
+# Nunca defina DEV_MODE=1 em produção — lá quem protege /atendimento/*
+# é o Cloudflare Access.
+DEV_MODE=1
