@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sua conexão — triagem</title>
+  <script>(function(){try{var t=localStorage.getItem("netlens-tema");if(t){document.documentElement.dataset.tema=t;}else if(window.matchMedia("(prefers-color-scheme: dark)").matches){document.documentElement.dataset.tema="escuro";}}catch(e){}})();</script>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main class="container">
+    <header class="topo painel-topo">
+      <div class="painel-marca">
+        <div class="painel-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2.5 9a15 15 0 0 1 19 0M5.5 12.5a10 10 0 0 1 13 0M8.6 16a5 5 0 0 1 6.8 0"/><circle cx="12" cy="19.4" r="1.4" fill="currentColor" stroke="none"/></svg>
+        </div>
+        <div>
+          <h1>Sobre sua conexão</h1>
+          <p class="subtitulo">Provedor Teste · Triagem</p>
+        </div>
+      </div>
+      <div class="painel-topo-acoes">
+        <span class="painel-pill">2–3 minutos · pode pular fotos e testes</span>
+        <button type="button" id="btn-tema" class="secundario botao-tema" aria-pressed="false">Tema escuro</button>
+      </div>
+      <p class="chamado-meta passo-linha" id="passo-texto">Passo 1 de 5 — consentimento</p>
+      <div class="progresso" role="progressbar" aria-label="Progresso do formulário" aria-valuemin="0" aria-valuemax="100" aria-valuenow="10" id="progresso-barra-externa">
+        <div class="progresso-preenchimento" id="barra-progresso"></div>
+      </div>
+    </header>
+
+    <!-- Assistente guia: mensagem muda conforme a etapa e as respostas -->
+    <div class="assistente" id="assistente">
+      <div class="assistente-avatar" aria-hidden="true">
+        <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M24 6v6"/><circle cx="24" cy="5" r="2.4"/><rect x="8" y="12" width="32" height="24" rx="8"/><circle cx="18" cy="23" r="1" fill="currentColor"/><circle cx="30" cy="23" r="1" fill="currentColor"/><path d="M18 29h12"/><path d="M6 22v6M42 22v6"/></svg>
+      </div>
+      <p class="assistente-balao" id="assistente-msg" aria-live="polite">Oi! Sou o assistente da triagem. Vou te guiar em perguntas rápidas — leva 2 a 3 minutos.</p>
+    </div>
+
+    <!-- Trilha das etapas (feito = ✓, atual = destacado; toque para voltar) -->
+    <ol class="trilha" aria-label="Etapas">
+      <li><button type="button" class="trilha-item" data-etapa-trilha="consentimento" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg><span>Início</span></button></li>
+      <li><button type="button" class="trilha-item" data-etapa-trilha="sintomas" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.5L3 21l2-5.6A8.5 8.5 0 1 1 21 11.5z"/><path d="M8 10h8M8 14h5"/></svg><span>Perguntas</span></button></li>
+      <li><button type="button" class="trilha-item" data-etapa-trilha="fotos" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="14" r="3.5"/></svg><span>Fotos</span></button></li>
+      <li><button type="button" class="trilha-item" data-etapa-trilha="testes" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14a8 8 0 0 1 16 0"/><path d="M12 14l4-5"/><circle cx="12" cy="14" r="1.6" fill="currentColor"/><path d="M2 20h20"/></svg><span>Testes</span></button></li>
+      <li><button type="button" class="trilha-item" data-etapa-trilha="revisao" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9z"/><path d="M9 13l2 2 4-4"/></svg><span>Conferir</span></button></li>
+    </ol>
+
+    <!-- Guia de ajuda: onde olhar e como fazer cada coisa pedida -->
+    <details class="ajuda" id="ajuda">
+      <summary>Precisa de ajuda? Onde olhar e como fazer</summary>
+      <div class="ajuda-corpo">
+        <h3 id="ajuda-onu">Onde fica a ONU e a luz vermelha (LOS)?</h3>
+        <ol>
+          <li>A ONU é a <strong>caixinha branca do provedor</strong> onde chega o cabo de fibra — costuma ficar perto da entrada, da tomada ou do roteador.</li>
+          <li>Olhe as luzinhas dela: <strong>POWER</strong> (ligada), <strong>PON</strong> (sinal) e <strong>LOS</strong>. Se a luz <strong>LOS estiver vermelha/acensa</strong>, responda “Sim”.</li>
+          <li>Não conseguiu achar ou não tem certeza? Toque em <strong>“Não sei olhar”</strong> — vale como resposta.</li>
+        </ol>
+        <figure class="demo" aria-hidden="true">
+          <svg viewBox="0 0 280 66"><rect x="8" y="12" width="264" height="42" rx="9"/><circle cx="52" cy="33" r="6"/><circle cx="96" cy="33" r="6"/><circle cx="140" cy="33" r="6" class="demo-luz"/><text x="140" y="65" text-anchor="middle">luz vermelha = LOS</text></svg>
+        </figure>
+        <p class="aviso-foto">Não mexa no cabo de fibra (o fininho) nem abra a caixinha.</p>
+
+        <h3 id="ajuda-foto">Como tirar uma boa foto das luzes?</h3>
+        <ol>
+          <li>Chegue a <strong>20–30 cm</strong> e fotografe as luzinhas de frente, com o aparelho na vertical.</li>
+          <li>Evite reflexo: não use flash direto na caixinha, se der.</li>
+          <li><strong>Nunca fotografe etiquetas com senha</strong> (nem do Wi-Fi, nem do roteador) — só as luzes.</li>
+        </ol>
+        <figure class="demo" aria-hidden="true">
+          <svg viewBox="0 0 280 92">
+            <path class="demo-mira" d="M18 34V18h22M240 18h22v16M262 58v16h-22M40 74H18V58"/>
+            <circle cx="105" cy="46" r="6"/><circle cx="140" cy="46" r="6"/><circle cx="175" cy="46" r="6"/>
+            <text x="140" y="90" text-anchor="middle">enquadre só as luzinhas</text>
+          </svg>
+        </figure>
+
+        <h3 id="ajuda-reiniciar">Como reiniciar do jeito certo?</h3>
+        <ol>
+          <li>Tire a <strong>ONU e o roteador da tomada</strong> por uns 30 segundos.</li>
+          <li>Ligue a <strong>ONU primeiro</strong> e espere as luzes estabilizarem (2–3 minutos).</li>
+          <li>Depois ligue o <strong>roteador</strong> e espere mais 1–2 minutos.</li>
+        </ol>
+        <figure class="demo demo-reiniciar" aria-hidden="true">
+          <svg viewBox="0 0 120 64"><g class="demo-girar"><path d="M30 14a24 24 0 1 1-6 16"/><path d="M18 8v10h10"/></g><path d="M60 22v14"/><path d="M48.5 31.5a15.5 15.5 0 1 0 23 0"/></svg>
+        </figure>
+        <p>Isso é diferente de “reset de fábrica” (botão RESET) — <strong>não aperte o RESET</strong>.</p>
+
+        <h3 id="ajuda-cabo">Como fazer o teste por cabo no computador?</h3>
+        <ol>
+          <li>Abra <strong>este mesmo link</strong> no computador (pode colar no navegador).</li>
+          <li>Ligue um <strong>cabo de rede do roteador direto ao computador</strong> e desligue o Wi-Fi do computador, se ele perguntar.</li>
+          <li>Volte ao passo “Testes” no computador e toque em <strong>Iniciar teste</strong> no item (a).</li>
+        </ol>
+        <figure class="demo" aria-hidden="true">
+          <svg viewBox="0 0 280 74">
+            <rect x="8" y="18" width="62" height="40" rx="5"/><path d="M32 58h14M39 58v7"/>
+            <rect x="210" y="28" width="62" height="30" rx="6"/><path d="M228 28l-6-12M254 28l6-12"/><circle cx="243" cy="43" r="4"/>
+            <path class="demo-fluxo" d="M70 38h48a14 14 0 0 1 14 14v4h50M182 38h-14a14 14 0 0 0-14 14v4h-12"/>
+            <text x="39" y="74" text-anchor="middle">computador</text><text x="241" y="74" text-anchor="middle">roteador</text>
+          </svg>
+        </figure>
+
+        <h3 id="ajuda-wifi">Como fazer os testes de Wi-Fi?</h3>
+        <ol>
+          <li>Confira que o celular está no <strong>Wi-Fi de casa</strong> (ícone de Wi-Fi, não 4G/5G dos dados móveis).</li>
+          <li><strong>(b) Ao lado:</strong> fique a menos de 1 metro do roteador, sem parede entre vocês.</li>
+          <li><strong>(c) No cômodo:</strong> vá até onde o problema acontece e use o mesmo Wi-Fi desse cômodo.</li>
+        </ol>
+        <figure class="demo" aria-hidden="true">
+          <svg viewBox="0 0 280 84">
+            <rect x="112" y="58" width="56" height="20" rx="6"/><circle cx="140" cy="68" r="3.5"/>
+            <path class="demo-onda demo-onda1" d="M112 48a42 42 0 0 1 56 0" fill="none"/>
+            <path class="demo-onda demo-onda2" d="M94 34a68 68 0 0 1 92 0" fill="none"/>
+            <path class="demo-onda demo-onda3" d="M76 20a94 94 0 0 1 128 0" fill="none"/>
+            <text x="140" y="16" text-anchor="middle">ao lado (b) · no cômodo (c)</text>
+          </svg>
+        </figure>
+
+        <h3 id="ajuda-naosei">Não sei responder alguma pergunta. E agora?</h3>
+        <p>Sem problema: nas perguntas há as opções <strong>“Não sei”</strong> / <strong>“Não sei olhar”</strong>. Escolha uma delas e continue — o atendente segue com o que você informou. Fotos e testes também podem ser pulados.</p>
+      </div>
+    </details>
+
+    <!-- Passo 1: consentimento. Nada é coletado/enviado antes do aceite. -->
+    <section class="cartao" id="etapa-consentimento" aria-labelledby="titulo-consentimento">
+      <h2 id="titulo-consentimento">Antes de começar</h2>
+      <p>Pedimos só o que ajuda o atendente a entender o problema:</p>
+      <ul>
+        <li><strong>Respostas sobre o problema</strong> (6 perguntas rápidas, com botões);</li>
+        <li><strong>Fotos das luzes</strong> da ONU/roteador — só se você quiser enviar;</li>
+        <li><strong>Testes de velocidade</strong> — só se você quiser fazer (opcionais).</li>
+      </ul>
+      <p>Não pedimos CPF, nome nem senhas. <strong>Sem o seu aceite, nada é enviado.</strong></p>
+      <details class="detalhes-consentimento">
+        <summary>Ver tudo que é coletado (detalhes)</summary>
+        <p>Para ajudar o atendimento a entender o problema, coletamos apenas:</p>
+        <ul>
+          <li>suas respostas sobre o problema (sintoma, desde quando, horário, se afeta todos os aparelhos, se já reiniciou e se há luz vermelha na ONU);</li>
+          <li>as fotos das luzes da ONU e do roteador, se você enviar — a imagem é reduzida no seu aparelho e as informações ocultas EXIF (como localização) são removidas antes do envio;</li>
+          <li>se você fizer algum teste de velocidade (opcional), o resultado dele (download, upload, latência e variação) e o número da rede de origem (ASN) da conexão, só para conferir se o teste foi feito na rede do provedor — nenhum endereço IP completo é guardado. Cada teste pode consumir até cerca de 130 MB de franquia e mede a conexão até a borda Cloudflare mais próxima; o envio de resultados à Cloudflare foi desligado na ferramenta de medição, e o resultado fica só no seu chamado;</li>
+          <li>o protocolo e a tecnologia (fibra/rádio) que o atendimento já registrou.</li>
+        </ul>
+        <p>Não pedimos CPF, nome, senha do Wi-Fi nem senha do roteador. As fotos ficam privadas, só o atendente pode vê-las, e os dados são excluídos automaticamente após 30 dias.</p>
+        <p><strong>Sem o seu aceite, nada é enviado.</strong></p>
+      </details>
+
+      <label class="opcao grande">
+        <input type="checkbox" id="aceite">
+        <span>Li e aceito a coleta descrita acima.</span>
+      </label>
+      <p class="acoes">
+        <button type="button" id="btn-aceitar" class="botao-gradiente" disabled>Entendi e aceito — começar</button>
+        <button type="button" id="btn-recusar" class="secundario">Não aceito — fechar sem enviar</button>
+      </p>
+      <p class="mensagem-erro" id="erro-consentimento" role="alert"></p>
+      <div id="recusa-msg" hidden>
+        <p>Sem problema. <strong>Nada foi coletado nem enviado.</strong> Fale com o atendimento pelo canal habitual. Pode fechar esta página.</p>
+        <p><button type="button" id="btn-voltar-recusa" class="secundario">Voltar e aceitar</button></p>
+      </div>
+    </section>
+
+    <!-- Passo 2: sintomas -->
+    <section class="cartao" id="etapa-sintomas" hidden aria-labelledby="titulo-sintomas">
+      <h2 id="titulo-sintomas">O que está acontecendo?</h2>
+      <p class="chamado-meta" id="contador-sintomas" aria-live="polite">Pergunta 1 de 6 — toque numa opção e eu avanço</p>
+      <div class="pontos-pergunta" id="pontos-pergunta" role="group" aria-label="Perguntas desta etapa">
+        <button type="button" class="ponto-pergunta" data-indice="0" aria-label="Pergunta 1: sintoma principal">1</button>
+        <button type="button" class="ponto-pergunta" data-indice="1" aria-label="Pergunta 2: luz vermelha">2</button>
+        <button type="button" class="ponto-pergunta" data-indice="2" aria-label="Pergunta 3: afeta todos">3</button>
+        <button type="button" class="ponto-pergunta" data-indice="3" aria-label="Pergunta 4: desde quando">4</button>
+        <button type="button" class="ponto-pergunta" data-indice="4" aria-label="Pergunta 5: horário">5</button>
+        <button type="button" class="ponto-pergunta" data-indice="5" aria-label="Pergunta 6: já reiniciou">6</button>
+      </div>
+      <p class="chamado-meta"><a href="#ajuda-naosei" data-ajuda="ajuda-naosei">Não sei alguma resposta — e agora?</a></p>
+
+      <fieldset data-pergunta="sintoma">
+        <legend><span class="icone" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l3-7 4 14 3-7h6"/></svg></span>Sintoma principal *</legend>
+        <div class="opcoes">
+          <label class="opcao opcao-chip"><input type="radio" name="sintoma" value="sem_internet"><span>Sem internet</span></label>
+          <label class="opcao opcao-chip"><input type="radio" name="sintoma" value="lenta"><span>Internet lenta</span></label>
+          <label class="opcao opcao-chip"><input type="radio" name="sintoma" value="caindo"><span>Conexão caindo / oscilando</span></label>
+          <label class="opcao opcao-chip"><input type="radio" name="sintoma" value="um_aparelho"><span>Problema em um aparelho só</span></label>
+        </div>
+        <p class="dica" id="dica-sintoma" hidden></p>
+      </fieldset>
+
+      <fieldset data-pergunta="luzVermelhaLos">
+        <legend><span class="icone" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.5 4.5l2 2M17.5 17.5l2 2M19.5 4.5l-2 2M6.5 17.5l-2 2"/></svg></span>Há uma luz vermelha (LOS/alarme) na ONU? *</legend>
+        <p class="chamado-meta">Olhe a caixinha do provedor (ONU), onde chega o cabo de fibra. Não mexa no cabo de fibra.</p>
+        <div class="opcoes">
+          <label class="opcao opcao-chip"><input type="radio" name="luzVermelhaLos" value="sim"><span>Sim, tem luz vermelha</span></label>
+          <label class="opcao opcao-chip"><input type="radio" name="luzVermelhaLos" value="nao"><span>Não tem</span></label>
+          <label class="opcao opcao-chip"><input type="radio" name="luzVermelhaLos" value="nao_sei"><span>Não sei olhar</span></label>
+        </div>
+        <p class="dica" id="dica-los" hidden>Com luz vermelha, o problema costuma ser no sinal da fibra — o atendente verifica primeiro. Não mexa no cabo de fibra.</p>
+        <p class="chamado-meta"><a href="#ajuda-onu" data-ajuda="ajuda-onu">Onde fica a luz vermelha (LOS)?</a></p>
+      </fieldset>
+
+      <fieldset data-pergunta="afetaTodos">
+        <legend><span class="icone" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="13" height="10" rx="1.5"/><path d="M8.5 19h4M10.5 15v4"/><rect x="17" y="9" width="5" height="10" rx="1.2"/></svg></span>Afeta todos os aparelhos da casa? *</legend>
+        <div class="opcoes">
+          <label class="opcao opcao-chip"><input type="radio" name="afetaTodos" value="sim"><span>Sim, todos</span></label>
+          <label class="opcao opcao-chip"><input type="radio" name="afetaTodos" value="nao"><span>Não, só alguns</span></label>
+          <label class="opcao opcao-chip"><input type="radio" name="afetaTodos" value="nao_sei"><span>Não sei</span></label>
+        </div>
+      </fieldset>
+
+      <fieldset data-pergunta="desdeQuando">
+        <legend><span class="icone" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>Desde quando? *</legend>
+        <div class="opcoes">
+          <label class="opcao opcao-chip"><input type="radio" name="desdeQuando" value="hoje"><span>Hoje</span></label>
+          <label class="opcao opcao-chip"><input type="radio" name="desdeQuando" value="ontem"><span>Ontem</span></label>
+          <label class="opcao opcao-chip"><input type="radio" name="desdeQuando" value="ha_dois_tres_dias"><span>Há 2–3 dias</span></label>
+          <label class="opcao opcao-chip"><input type="radio" name="desdeQuando" value="ha_mais_tempo"><span>Há mais tempo</span></label>
+          <label class="opcao opcao-chip"><input type="radio" name="desdeQuando" value="nao_sei"><span>Não sei</span></label>
+        </div>
+      </fieldset>
+
+      <fieldset data-pergunta="horario">
+        <legend><span class="icone" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></span>Em que horário acontece? *</legend>
+        <div class="opcoes">
+          <label class="opcao opcao-chip"><input type="radio" name="horario" value="manha"><span>Manhã</span></label>
+          <label class="opcao opcao-chip"><input type="radio" name="horario" value="tarde"><span>Tarde</span></label>
+          <label class="opcao opcao-chip"><input type="radio" name="horario" value="noite"><span>Noite</span></label>
+          <label class="opcao opcao-chip"><input type="radio" name="horario" value="madrugada"><span>Madrugada</span></label>
+          <label class="opcao opcao-chip"><input type="radio" name="horario" value="qualquer"><span>Qualquer horário</span></label>
+          <label class="opcao opcao-chip"><input type="radio" name="horario" value="nao_sei"><span>Não sei</span></label>
+        </div>
+      </fieldset>
+
+      <fieldset data-pergunta="jaReiniciou">
+        <legend><span class="icone" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v7"/><path d="M6.3 6.5a8 8 0 1 0 11.4 0"/></svg></span>Você já reiniciou a ONU/roteador? *</legend>
+        <p class="chamado-meta">Reiniciar = tirar da tomada por alguns segundos e religar. Não é reset de fábrica. <a href="#ajuda-reiniciar" data-ajuda="ajuda-reiniciar">Como reiniciar do jeito certo?</a></p>
+        <div class="opcoes">
+          <label class="opcao opcao-chip"><input type="radio" name="jaReiniciou" value="sim"><span>Sim</span></label>
+          <label class="opcao opcao-chip"><input type="radio" name="jaReiniciou" value="nao"><span>Não</span></label>
+          <label class="opcao opcao-chip"><input type="radio" name="jaReiniciou" value="nao_sei"><span>Não sei</span></label>
+        </div>
+      </fieldset>
+
+      <p class="mensagem-erro" id="erro-sintomas" role="alert"></p>
+      <p class="acoes">
+        <button type="button" id="btn-ir-fotos" class="botao-gradiente" disabled>Continuar</button>
+        <button type="button" id="btn-voltar-consentimento" class="secundario">Voltar</button>
+      </p>
+    </section>
+
+    <!-- Passo 3: fotos (opcionais) -->
+    <section class="cartao" id="etapa-fotos" hidden aria-labelledby="titulo-fotos">
+      <h2 id="titulo-fotos">Fotos das luzes (opcional)</h2>
+      <p class="aviso-foto">Atenção: <strong>não fotografe etiquetas com senha</strong> (nem do Wi-Fi, nem do roteador). Fotografe só as luzes.</p>
+      <p>Se preferir, pode pular esta etapa inteira — as respostas da etapa anterior já ajudam.</p>
+
+      <div class="bloco-foto">
+        <h3>Foto das luzes da ONU (opcional — pode pular)</h3>
+        <figure class="foto-exemplo">
+          <svg viewBox="0 0 260 74" role="img" aria-label="Exemplo ilustrativo da caixa da ONU com luzes"><rect x="6" y="14" width="248" height="46" rx="9"/><circle cx="42" cy="37" r="6"/><circle cx="82" cy="37" r="6"/><circle cx="122" cy="37" r="6"/><circle cx="162" cy="37" r="6" class="luz-vermelha"/><text x="162" y="70" text-anchor="middle">LOS</text><text x="42" y="70" text-anchor="middle">POWER</text><text x="82" y="70" text-anchor="middle">PON</text></svg>
+          <figcaption>Exemplo: a caixinha do provedor e suas luzinhas. <a href="#ajuda-foto" data-ajuda="ajuda-foto">Como tirar uma boa foto?</a></figcaption>
+        </figure>
+        <label class="campo">Escolha ou tire a foto
+          <input type="file" id="fotoOnuInput" accept="image/*" capture="environment">
+        </label>
+        <img id="fotoOnuPreview" class="foto-preview" alt="Prévia da foto da ONU" hidden>
+        <p class="chamado-meta" id="fotoOnuMeta"></p>
+        <button type="button" id="fotoOnuRemover" class="secundario" hidden>Remover foto da ONU</button>
+      </div>
+
+      <div class="bloco-foto">
+        <h3>Foto das luzes do roteador (opcional — pode pular)</h3>
+        <figure class="foto-exemplo">
+          <svg viewBox="0 0 260 84" role="img" aria-label="Exemplo ilustrativo do roteador com antenas e luzes"><path d="M52 26L34 6M208 26l18-20"/><rect x="22" y="26" width="216" height="42" rx="9"/><circle cx="58" cy="47" r="5"/><circle cx="92" cy="47" r="5"/><circle cx="126" cy="47" r="5"/><circle cx="160" cy="47" r="5"/><circle cx="194" cy="47" r="5"/></svg>
+          <figcaption>Exemplo: o roteador (com anteninhas) e suas luzinhas na frente.</figcaption>
+        </figure>
+        <label class="campo">Escolha ou tire a foto
+          <input type="file" id="fotoRoteadorInput" accept="image/*" capture="environment">
+        </label>
+        <img id="fotoRoteadorPreview" class="foto-preview" alt="Prévia da foto do roteador" hidden>
+        <p class="chamado-meta" id="fotoRoteadorMeta"></p>
+        <button type="button" id="fotoRoteadorRemover" class="secundario" hidden>Remover foto do roteador</button>
+      </div>
+
+      <p class="mensagem-erro" id="erro-fotos" role="alert"></p>
+      <p class="acoes">
+        <button type="button" id="btn-ir-revisao" class="botao-gradiente">Pular fotos — continuar para testes</button>
+        <button type="button" id="btn-voltar-sintomas" class="secundario">Voltar</button>
+      </p>
+    </section>
+
+    <!-- Passo 4: testes de velocidade (opcionais) -->
+    <section class="cartao" id="etapa-testes" hidden aria-labelledby="titulo-testes">
+      <h2 id="titulo-testes">Testes de velocidade (opcional)</h2>
+      <p>Estes testes ajudam a separar problema do provedor, do roteador e do Wi-Fi. <strong>São opcionais: você pode pular todos e enviar só as respostas.</strong></p>
+      <p class="acoes acoes-topo">
+        <button type="button" id="btn-pular-testes-topo" class="botao-gradiente">Pular testes — ir para a conferência</button>
+      </p>
+      <p class="aviso-foto">Aviso de franquia: cada teste pode consumir até cerca de 130 MB (download + upload). Não faça nos dados móveis se sua franquia for limitada.</p>
+      <p class="chamado-meta">Ordem que mais ajuda: <strong>a) cabo no computador</strong> (o teste mais forte), depois <strong>b) Wi-Fi ao lado</strong> e <strong>c) Wi-Fi no cômodo</strong>. Toque em um teste para abrir. <a href="#ajuda-cabo" data-ajuda="ajuda-cabo">Como fazer o teste por cabo?</a> · <a href="#ajuda-wifi" data-ajuda="ajuda-wifi">Como fazer os testes de Wi-Fi?</a></p>
+
+      <div id="aviso-sem-internet" class="aviso-foto" hidden>
+        <p>Você informou <strong>sem internet</strong> em casa. Se estiver usando dados móveis, recomendamos <strong>pular os testes</strong> e enviar só as respostas e as fotos.</p>
+        <p><button type="button" id="btn-mostrar-testes" class="secundario">Fazer um teste mesmo assim</button></p>
+      </div>
+
+      <div id="testes-corpo">
+        <div class="bloco-teste" id="teste-cabo">
+          <button type="button" class="bloco-toggle" id="alternar-cabo" aria-expanded="false" aria-controls="corpo-cabo">
+            <span><span class="icone" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2v6M15 2v6M6 8h12v3a6 6 0 0 1-12 0z"/><path d="M12 17v3a2 2 0 0 0 2 2h1"/></svg></span>a) Computador por cabo no roteador <span class="selo">mais ajuda</span> <span class="chip-status" id="status-bloco-cabo">não feito</span></span>
+            <span class="chevron" aria-hidden="true">▾</span>
+          </button>
+          <div class="corpo-bloco" id="corpo-cabo" hidden>
+          <p>Abra <strong>este mesmo link</strong> no computador, com o cabo de rede ligado do computador direto no roteador, e faça o teste nele. Se você está no celular, este teste não se aplica a esta tela.</p>
+          <div id="confirmacao-cabo" class="confirmacao-medicao" hidden>
+            <p id="confirmacao-texto-cabo"></p>
+            <p>
+              <button type="button" id="confirmar-cabo">Começar medição</button>
+              <button type="button" id="cancelar-cabo" class="secundario">Agora não</button>
+            </p>
+          </div>
+          <p id="status-cabo" aria-live="polite"></p>
+          <div id="resultado-cabo" hidden>
+            <p id="resultado-texto-cabo"></p>
+            <p id="resultado-rede-cabo" class="chamado-meta"></p>
+          </div>
+          <p class="mensagem-erro" id="erro-cabo" role="alert"></p>
+          <p>
+            <button type="button" id="iniciar-cabo" class="botao-gradiente">Iniciar teste</button>
+            <button type="button" id="refazer-cabo" class="secundario" hidden>Refazer</button>
+            <button type="button" id="remover-cabo" class="secundario" hidden>Remover resultado</button>
+          </p>
+          </div>
+        </div>
+
+        <div class="bloco-teste" id="teste-wifiLado">
+          <button type="button" class="bloco-toggle" id="alternar-wifiLado" aria-expanded="false" aria-controls="corpo-wifiLado">
+            <span><span class="icone" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2.5 9a15 15 0 0 1 19 0M5.5 12.5a10 10 0 0 1 13 0M8.6 16a5 5 0 0 1 6.8 0"/><circle cx="12" cy="19.4" r="1.4" fill="currentColor" stroke="none"/></svg></span>b) Wi-Fi ao lado do roteador <span class="chip-status" id="status-bloco-wifiLado">não feito</span></span>
+            <span class="chevron" aria-hidden="true">▾</span>
+          </button>
+          <div class="corpo-bloco" id="corpo-wifiLado" hidden>
+          <p>Neste celular, fique <strong>bem ao lado do roteador</strong>, conectado ao Wi-Fi de casa.</p>
+          <div id="confirmacao-wifiLado" class="confirmacao-medicao" hidden>
+            <p id="confirmacao-texto-wifiLado"></p>
+            <p>
+              <button type="button" id="confirmar-wifiLado">Começar medição</button>
+              <button type="button" id="cancelar-wifiLado" class="secundario">Agora não</button>
+            </p>
+          </div>
+          <p id="status-wifiLado" aria-live="polite"></p>
+          <div id="resultado-wifiLado" hidden>
+            <p id="resultado-texto-wifiLado"></p>
+            <p id="resultado-rede-wifiLado" class="chamado-meta"></p>
+          </div>
+          <p class="mensagem-erro" id="erro-wifiLado" role="alert"></p>
+          <p>
+            <button type="button" id="iniciar-wifiLado" class="botao-gradiente">Iniciar teste</button>
+            <button type="button" id="refazer-wifiLado" class="secundario" hidden>Refazer</button>
+            <button type="button" id="remover-wifiLado" class="secundario" hidden>Remover resultado</button>
+          </p>
+          </div>
+        </div>
+
+        <div class="bloco-teste" id="teste-wifiComodo">
+          <button type="button" class="bloco-toggle" id="alternar-wifiComodo" aria-expanded="false" aria-controls="corpo-wifiComodo">
+            <span><span class="icone" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M6 10v10h12V10"/><path d="M2.5 9a15 15 0 0 1 8-5.2M13.5 3.8a15 15 0 0 1 8 5.2"/></svg></span>c) Wi-Fi no cômodo com problema <span class="chip-status" id="status-bloco-wifiComodo">não feito</span></span>
+            <span class="chevron" aria-hidden="true">▾</span>
+          </button>
+          <div class="corpo-bloco" id="corpo-wifiComodo" hidden>
+          <p>Vá para o <strong>cômodo onde o problema acontece</strong>, ainda neste celular no Wi-Fi de casa (se houver um segundo roteador/ponto, use o mesmo Wi-Fi que você usa nesse cômodo).</p>
+          <div id="confirmacao-wifiComodo" class="confirmacao-medicao" hidden>
+            <p id="confirmacao-texto-wifiComodo"></p>
+            <p>
+              <button type="button" id="confirmar-wifiComodo">Começar medição</button>
+              <button type="button" id="cancelar-wifiComodo" class="secundario">Agora não</button>
+            </p>
+          </div>
+          <p id="status-wifiComodo" aria-live="polite"></p>
+          <div id="resultado-wifiComodo" hidden>
+            <p id="resultado-texto-wifiComodo"></p>
+            <p id="resultado-rede-wifiComodo" class="chamado-meta"></p>
+          </div>
+          <p class="mensagem-erro" id="erro-wifiComodo" role="alert"></p>
+          <p>
+            <button type="button" id="iniciar-wifiComodo" class="botao-gradiente">Iniciar teste</button>
+            <button type="button" id="refazer-wifiComodo" class="secundario" hidden>Refazer</button>
+            <button type="button" id="remover-wifiComodo" class="secundario" hidden>Remover resultado</button>
+          </p>
+          </div>
+        </div>
+      </div>
+
+      <p class="acoes">
+        <button type="button" id="btn-ir-revisao-testes" class="botao-gradiente">Continuar para conferência</button>
+        <button type="button" id="btn-voltar-fotos-testes" class="secundario">Voltar às fotos</button>
+      </p>
+      <p class="chamado-meta">Pular testes é uma resposta válida — inclusive se estiver nos dados móveis.</p>
+    </section>
+
+    <!-- Passo 5: revisão e envio -->
+    <section class="cartao" id="etapa-revisao" hidden aria-labelledby="titulo-revisao">
+      <h2 id="titulo-revisao">Confira antes de enviar</h2>
+      <dl class="detalhes" id="resumo-respostas"></dl>
+      <p><button type="button" id="btn-editar-respostas" class="secundario">Alterar respostas</button></p>
+      <div id="resumo-fotos"></div>
+      <p><button type="button" id="btn-editar-fotos" class="secundario">Alterar fotos</button></p>
+      <div id="resumo-testes"></div>
+      <p><button type="button" id="btn-editar-testes" class="secundario">Alterar testes</button></p>
+      <p class="mensagem-erro" id="erro-envio" role="alert"></p>
+      <p class="acoes">
+        <button type="button" id="btn-enviar" class="botao-gradiente">Enviar ao atendimento</button>
+        <button type="button" id="btn-voltar-fotos" class="secundario">Voltar aos testes</button>
+      </p>
+    </section>
+
+    <!-- Sucesso: diagnóstico inicial + WhatsApp (a gravação não depende do WhatsApp) -->
+    <section class="cartao" id="etapa-sucesso" hidden aria-labelledby="titulo-sucesso">
+      <div class="sucesso-icone" aria-hidden="true">
+        <svg viewBox="0 0 72 72" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><circle class="sucesso-circulo" cx="36" cy="36" r="32"/><path class="sucesso-check" d="M22 37l10 10 18-20"/></svg>
+      </div>
+      <h2 id="titulo-sucesso">Recebido!</h2>
+      <p>Protocolo: <strong id="sucesso-protocolo"></strong></p>
+      <p>O atendimento já recebeu as suas informações — isso está gravado mesmo se o WhatsApp não abrir.</p>
+
+      <div id="diagnostico-sucesso" hidden>
+        <h3>Diagnóstico inicial automático</h3>
+        <dl class="detalhes">
+          <dt>Código</dt><dd id="diag-codigo"></dd>
+          <dt>Causa provável</dt><dd id="diag-causa"></dd>
+          <dt>Confiança</dt><dd id="diag-confianca"></dd>
+        </dl>
+        <h3>Evidências</h3>
+        <ul id="diag-evidencias"></ul>
+        <h3>Próximos passos</h3>
+        <ul id="diag-passos"></ul>
+        <p class="chamado-meta">Esta é uma análise inicial automática para ajudar o atendimento. Não substitui a análise do provedor, que confirmará a causa.</p>
+      </div>
+
+      <p>
+        <a class="botao botao-gradiente" id="btn-whatsapp" href="#" target="_blank" rel="noopener" hidden>Enviar resumo pelo WhatsApp</a>
+      </p>
+      <p id="whatsapp-aviso" hidden>
+        O número de WhatsApp do provedor ainda não está configurado neste ambiente.
+        Seu chamado já foi enviado; informe o protocolo acima ao atendimento pelo canal habitual.
+      </p>
+    </section>
+
+    <footer class="rodape">
+      Ferramenta de apoio à coleta de informações. Não substitui a análise do provedor.
+    </footer>
+  </main>
+  <script type="module" src="/cliente-bundle.js"></script>
+</body>
+</html>
