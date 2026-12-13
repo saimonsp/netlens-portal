@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Atendimento — Triagem</title>
+  <script>(function(){try{var t=localStorage.getItem("netlens-tema");if(t){document.documentElement.dataset.tema=t;}else if(window.matchMedia("(prefers-color-scheme: dark)").matches){document.documentElement.dataset.tema="escuro";}}catch(e){}})();</script>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main class="container container-painel">
+    <header class="topo painel-topo">
+      <div class="painel-marca">
+        <div class="painel-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13a8 8 0 0 1 16 0"/><rect x="2.5" y="13" width="4" height="7" rx="1.6"/><rect x="17.5" y="13" width="4" height="7" rx="1.6"/><path d="M19.5 20a3.5 3.5 0 0 1-3.5 2h-3"/></svg>
+        </div>
+        <div>
+          <h1>Atendimento</h1>
+          <p class="subtitulo">Provedor Teste · Painel de triagem</p>
+        </div>
+      </div>
+      <div class="painel-topo-acoes">
+        <span class="painel-pill" id="painel-pill-total">— chamados</span>
+        <button type="button" id="btn-tema" class="secundario botao-tema" aria-pressed="false">Tema escuro</button>
+      </div>
+    </header>
+
+    <!-- Abas principais do painel -->
+    <nav class="abas" role="tablist" aria-label="Seções do painel">
+      <button type="button" role="tab" class="aba ativa" data-aba="visao" aria-selected="true" aria-controls="aba-visao">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14a8 8 0 0 1 16 0"/><path d="M12 14l4-5"/><circle cx="12" cy="14" r="1.6" fill="currentColor"/><path d="M2 20h20"/></svg>
+        <span>Visão geral</span>
+      </button>
+      <button type="button" role="tab" class="aba" data-aba="chamados" aria-selected="false" aria-controls="aba-chamados">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 14h5M8 17h8"/></svg>
+        <span>Chamados</span>
+      </button>
+      <button type="button" role="tab" class="aba" data-aba="novo" aria-selected="false" aria-controls="aba-novo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+        <span>Novo chamado</span>
+      </button>
+      <span class="atalhos-hint" aria-hidden="true">Atalhos: 1–3 abas · / buscar · R atualizar</span>
+    </nav>
+
+    <!-- DASHBOARD -->
+    <section id="aba-visao" role="tabpanel" aria-labelledby="titulo-visao">
+      <h2 id="titulo-visao" class="sr-only">Visão geral</h2>
+
+      <div class="cartao visao-vazia" id="visao-vazia" hidden>
+        <svg class="visao-vazia-ilustra" viewBox="0 0 120 84" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="60" cy="34" r="24"/><path d="M48 34l9 9 16-18"/><path d="M18 72h84"/></svg>
+        <h3>Nenhum chamado ainda</h3>
+        <p>Crie o primeiro chamado e envie o link ao cliente. As respostas, fotos e testes voltam aqui para você acompanhar e fechar.</p>
+        <p><button type="button" class="botao-gradiente" data-acao-aba="novo">Criar primeiro chamado</button></p>
+      </div>
+
+      <div class="metricas">
+        <div class="metrica metrica-principal">
+          <span class="metrica-icone destaque" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13h5l2 3h4l2-3h5"/><path d="M5 5h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></svg></span>
+          <span class="metrica-numero destaque" id="met-abertos">0</span>
+          <span class="metrica-rotulo">Chamados em aberto</span>
+          <span class="metrica-sub" id="met-abertos-sub">—</span>
+        </div>
+        <div class="metrica metrica-principal">
+          <span class="metrica-icone ok" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg></span>
+          <span class="metrica-numero ok" id="met-realizados">0</span>
+          <span class="metrica-rotulo">Atendimentos realizados</span>
+          <span class="metrica-sub" id="met-realizados-sub">—</span>
+        </div>
+        <div class="metrica">
+          <span class="metrica-icone" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></span>
+          <span class="metrica-numero" id="met-aguardando">0</span>
+          <span class="metrica-rotulo">Aguardando o cliente</span>
+          <span class="metrica-sub">link ativo, ainda sem resposta</span>
+        </div>
+        <div class="metrica">
+          <span class="metrica-icone erro" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3L2.5 20h19z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.2" r="0.6" fill="currentColor"/></svg></span>
+          <span class="metrica-numero erro" id="met-expirado">0</span>
+          <span class="metrica-rotulo">Links expirados</span>
+          <span class="metrica-sub">sem envio do cliente</span>
+        </div>
+      </div>
+      <div class="mini-stats" aria-label="Indicadores">
+        <span class="mini-stat">Total geral <strong id="met-total">0</strong></span>
+        <span class="mini-stat">Taxa de resposta <strong id="met-taxa">—</strong></span>
+        <span class="mini-stat">Criados hoje <strong id="met-hoje">0</strong></span>
+        <span class="mini-stat">Enviados para fechar <strong id="met-enviado">0</strong></span>
+      </div>
+      <p class="aviso-expirados" id="met-expirados-aviso" hidden></p>
+
+      <div class="acoes-rapidas">
+        <button type="button" class="botao-gradiente" data-acao-aba="novo">+ Novo chamado</button>
+        <button type="button" class="secundario" data-acao-aba="chamados">Ver chamados</button>
+        <button type="button" class="secundario" id="btn-atalho-atualizar">Atualizar</button>
+        <a class="botao secundario" href="/atendimento/api/exportar.csv">Exportar CSV</a>
+      </div>
+
+      <div class="graficos">
+        <section class="cartao cartao-grafico" aria-labelledby="titulo-tec">
+          <h3 id="titulo-tec">Por tecnologia</h3>
+          <div class="tec-visual">
+            <svg class="donut" viewBox="0 0 120 120" role="img" aria-label="Distribuição de chamados por tecnologia">
+              <circle class="donut-trilha" cx="60" cy="60" r="52"/>
+              <circle class="donut-seg donut-fibra-seg" id="donut-fibra" cx="60" cy="60" r="52"/>
+              <circle class="donut-seg donut-radio-seg" id="donut-radio" cx="60" cy="60" r="52"/>
+              <text class="donut-total" id="donut-total" x="60" y="59" text-anchor="middle">0</text>
+              <text class="donut-rotulo" x="60" y="76" text-anchor="middle">chamados</text>
+            </svg>
+            <div class="tec-legenda">
+              <p><span class="ponto-legenda seg-fibra"></span><span id="dist-fibra">Fibra: 0</span> <strong class="tec-pct" id="dist-fibra-pct"></strong></p>
+              <p><span class="ponto-legenda seg-radio"></span><span id="dist-radio">Rádio: 0</span> <strong class="tec-pct" id="dist-radio-pct"></strong></p>
+            </div>
+          </div>
+        </section>
+
+        <section class="cartao cartao-grafico" aria-labelledby="titulo-dias">
+          <h3 id="titulo-dias">Últimos 7 dias</h3>
+          <div class="grafico-dias" id="dias-grafico"></div>
+        </section>
+
+        <section class="cartao cartao-grafico atencao" aria-labelledby="titulo-atencao">
+          <h3 id="titulo-atencao">Precisam da sua atenção</h3>
+          <p class="chamado-meta">Links expirados sem envio e enviados ainda não fechados (mais antigos primeiro).</p>
+          <ul class="atencao-lista" id="atencao-lista"></ul>
+        </section>
+      </div>
+    </section>
+
+    <!-- CHAMADOS -->
+    <section id="aba-chamados" role="tabpanel" aria-labelledby="titulo-lista" hidden>
+      <div class="filtros">
+        <input type="search" id="busca-chamado" placeholder="Buscar protocolo ou contrato…" aria-label="Buscar protocolo ou contrato">
+        <select id="filtro-status" aria-label="Filtrar por status">
+          <option value="todos">Todos os status</option>
+          <option value="aguardando">Aguardando cliente</option>
+          <option value="enviado">Enviados para fechar</option>
+          <option value="fechado">Fechados</option>
+          <option value="expirado">Link expirado</option>
+        </select>
+        <select id="filtro-tec" aria-label="Filtrar por tecnologia">
+          <option value="todas">Todas as tecnologias</option>
+          <option value="fibra">Fibra</option>
+          <option value="radio">Rádio</option>
+        </select>
+        <button type="button" id="btn-atualizar" class="secundario">Atualizar</button>
+      </div>
+      <p class="chamado-meta" id="chamados-contador" aria-live="polite"></p>
+      <p class="mensagem-erro" id="erro-lista" role="alert"></p>
+      <ul class="lista-chamados" id="lista"></ul>
+      <div class="paginacao" id="lista-paginacao" hidden>
+        <button type="button" class="secundario" id="btn-pagina-ant">‹ Anterior</button>
+        <span class="chamado-meta" id="pagina-info" aria-live="polite"></span>
+        <button type="button" class="secundario" id="btn-pagina-prox">Próxima ›</button>
+      </div>
+
+      <section class="cartao" id="secao-detalhe" hidden aria-labelledby="titulo-detalhe">
+        <h2 id="titulo-detalhe">Detalhe do chamado</h2>
+        <div id="detalhe"></div>
+
+        <form id="form-fechamento">
+          <h3>Fechamento</h3>
+          <label class="campo">Causa real
+            <select id="fech-causa" required>
+              <option value="FIBRA-01">FIBRA-01 — Sinal da fibra</option>
+              <option value="APAR-01">APAR-01 — Aparelho</option>
+              <option value="ENTR-01">ENTR-01 — Roteador, ONU ou rede do provedor</option>
+              <option value="WIFI-01">WIFI-01 — Roteador ou interferência</option>
+              <option value="WIFI-02">WIFI-02 — Cobertura do Wi-Fi</option>
+              <option value="INC-01">INC-01 — Inconclusivo</option>
+              <option value="outra">Outra</option>
+              <option value="nao_identificada">Não identificada</option>
+            </select>
+          </label>
+          <label class="campo">Número de mensagens trocadas
+            <input type="number" id="fech-msgs" min="0" step="1" required inputmode="numeric">
+          </label>
+          <label class="campo">O resumo automático ajudou?
+            <select id="fech-ajudou" required>
+              <option value="sim">Sim</option>
+              <option value="parcial">Em parte</option>
+              <option value="nao">Não</option>
+            </select>
+          </label>
+          <button type="submit" class="botao-gradiente">Salvar fechamento</button>
+          <p class="mensagem-ok" id="fech-ok" role="status"></p>
+          <p class="mensagem-erro" id="fech-erro" role="alert"></p>
+        </form>
+      </section>
+    </section>
+
+    <!-- NOVO CHAMADO -->
+    <section id="aba-novo" role="tabpanel" aria-labelledby="titulo-novo" hidden>
+      <section class="cartao">
+        <h2 id="titulo-novo">Novo chamado</h2>
+        <form id="form-novo">
+          <label class="campo">Código do contrato
+            <input type="text" id="codigoContrato" required maxlength="64"
+                   autocomplete="off" placeholder="Ex.: 12345">
+          </label>
+
+          <label class="campo">Tecnologia
+            <select id="tecnologia" required>
+              <option value="fibra">Fibra</option>
+              <option value="radio">Rádio</option>
+            </select>
+          </label>
+
+          <label class="campo">Velocidade do plano (download, Mbps)
+            <small>Se souber. Usado depois para comparar com o teste por cabo do cliente — quanto mais preciso, melhor o diagnóstico.</small>
+            <input type="number" id="planoDownloadMbps" min="1" max="10000" step="1"
+                   inputmode="numeric" placeholder="Ex.: 300">
+          </label>
+
+          <button type="submit" id="btn-criar" class="botao-gradiente">Criar chamado e gerar link</button>
+          <p class="mensagem-erro" id="erro-criar" role="alert"></p>
+        </form>
+
+        <div id="link-gerado" hidden>
+          <p class="mensagem-ok">Chamado criado. Envie este link ao cliente (cópia manual pelo WhatsApp do provedor):</p>
+          <div class="link-gerado">
+            <input type="text" id="linkTexto" readonly aria-label="Link para o cliente">
+            <button type="button" id="btn-copiar" class="secundario">Copiar</button>
+          </div>
+          <p class="chamado-meta" id="link-meta"></p>
+          <p class="acoes-rapidas">
+            <button type="button" id="btn-ver-chamado" class="botao-gradiente">Ver este chamado</button>
+            <button type="button" id="btn-criar-outro" class="secundario">Criar outro</button>
+          </p>
+        </div>
+      </section>
+
+      <section class="cartao">
+        <h3>Antes de enviar o link</h3>
+        <ul>
+          <li>O link vale por <strong>48 horas</strong> e permite <strong>um único envio</strong> do cliente.</li>
+          <li>Confira a <strong>tecnologia</strong>: ela muda o diagnóstico (rádio sempre pede conferir o sinal da antena).</li>
+          <li>O <strong>plano em Mbps</strong> é o que permite separar “problema do provedor” de “problema de Wi-Fi”.</li>
+          <li>Depois do envio, o chamado aparece em <strong>Chamados → Enviados</strong> para você fechar.</li>
+        </ul>
+      </section>
+    </section>
+
+    <footer class="rodape">
+      Ferramenta de apoio à coleta de informações. Não substitui a análise do provedor.
+    </footer>
+  </main>
+  <script src="./atendimento.js"></script>
+</body>
+</html>

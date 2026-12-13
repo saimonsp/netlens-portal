@@ -1,0 +1,41 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "netlens-portal",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-12",
+  "workers_dev": true,
+
+  // Configuração não-secreta. Em produção, PROVIDER_ASN/WHATSAPP_NUMBER
+  // devem ser ajustados aqui (site/staging) ou via `wrangler deploy --var`.
+  "vars": {
+    "PROVIDER_NAME": "Provedor Teste",
+    "PROVIDER_ASN": "0",
+    "WHATSAPP_NUMBER": ""
+  },
+
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "netlens-portal",
+      "database_id": "local-dev-placeholder-substituir-no-deploy",
+      "preview_database_id": "local-dev-placeholder-substituir-no-deploy"
+    }
+  ],
+
+  "r2_buckets": [
+    {
+      "binding": "PHOTOS",
+      "bucket_name": "netlens-portal-fotos",
+      "preview_bucket_name": "netlens-portal-fotos"
+    }
+  ],
+
+  "triggers": {
+    "crons": ["0 3 * * *"]
+  }
+}
