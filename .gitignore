@@ -1,0 +1,17 @@
+# Dependencias e estado local
+node_modules/
+.wrangler/
+.run/
+dist/
+
+# Segredos e ambiente local (nunca commitar)
+.dev.vars
+.env
+.env.*
+
+# Artefato gerado pelo build do cliente
+portal/public/cliente-bundle.js
+
+# Sistema operacional / editores
+.DS_Store
+*.log
