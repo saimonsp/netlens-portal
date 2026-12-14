@@ -49,11 +49,11 @@ describe("FIBRA-01", () => {
     expect(d.codigo).toBe("FIBRA-01");
   });
 
-  it("rádio com luz vermelha não vira FIBRA-01", () => {
+  it("rádio com luz vermelha não vira FIBRA-01 (cai no fallback de sinal)", () => {
     const d = diagnosticar(
       entrada({ tecnologia: "radio", luzVermelhaLos: "sim" }),
     );
-    expect(d.codigo).toBe("INC-01");
+    expect(d.codigo).toBe("RADIO-01");
     expect(d.proximosPassos.join(" ")).toContain("sinal da antena");
   });
 });
@@ -95,11 +95,23 @@ describe("ENTR-01", () => {
     expect(d.evidencias.join(" ")).toContain("300,0 Mbps");
   });
 
-  it("exatamente 60% do plano não dispara", () => {
+  it("exatamente 60% do plano dispara (fronteira inclusiva)", () => {
     const d = diagnosticar(
       entrada({ testes: { cabo: teste(180), wifiLado: null, wifiComodo: null } }),
     );
-    expect(d.codigo).toBe("INC-01");
+    expect(d.codigo).toBe("ENTR-01");
+    expect(d.confianca).toBe("alta");
+  });
+
+  it("cabo ruim vence sintoma de um aparelho só (não mascara o provedor)", () => {
+    const d = diagnosticar(
+      entrada({
+        sintoma: "um_aparelho",
+        afetaTodos: false,
+        testes: { cabo: teste(80), wifiLado: teste(70), wifiComodo: null },
+      }),
+    );
+    expect(d.codigo).toBe("ENTR-01");
   });
 
   it("sem plano informado não dispara", () => {
@@ -172,6 +184,78 @@ describe("WIFI-02", () => {
       }),
     );
     expect(d.codigo).toBe("INC-01");
+  });
+});
+
+describe("RADIO-01", () => {
+  it("rádio sem evidência nas regras vira sinal da antena (confiança média com testes)", () => {
+    const d = diagnosticar(
+      entrada({
+        tecnologia: "radio",
+        planoDownloadMbps: 35,
+        testes: { cabo: null, wifiLado: teste(12), wifiComodo: teste(8) },
+      }),
+    );
+    expect(d.codigo).toBe("RADIO-01");
+    expect(d.causaProvavel).toContain("antena");
+    expect(d.confianca).toBe("media");
+  });
+
+  it("rádio sem nenhum teste = confiança baixa", () => {
+    const d = diagnosticar(entrada({ tecnologia: "radio" }));
+    expect(d.codigo).toBe("RADIO-01");
+    expect(d.confianca).toBe("baixa");
+  });
+
+  it("regra específica de rádio continua vencendo o fallback", () => {
+    const d = diagnosticar(
+      entrada({
+        tecnologia: "radio",
+        planoDownloadMbps: 35,
+        testes: { cabo: null, wifiLado: teste(25), wifiComodo: teste(7) },
+      }),
+    );
+    expect(d.codigo).toBe("WIFI-02");
+  });
+});
+
+describe("equipamento (coleta automática)", () => {
+  it("fibra sem LOS relatado mas nível óptico baixo na OLT vira FIBRA-01", () => {
+    const d = diagnosticar(
+      entrada({
+        sintoma: "sem_internet",
+        equipamento: { nivelOpticoDbm: -28.5, losRemoto: false },
+      }),
+    );
+    expect(d.codigo).toBe("FIBRA-01");
+    expect(d.confianca).toBe("alta");
+    expect(d.evidencias.join(" ")).toContain("OLT");
+  });
+
+  it("rádio com sinal muito fraco confirmado vira RADIO-01 alta", () => {
+    const d = diagnosticar(
+      entrada({
+        tecnologia: "radio",
+        planoDownloadMbps: 35,
+        testes: { cabo: null, wifiLado: teste(9), wifiComodo: teste(5) },
+        equipamento: { sinalRadioDbm: -78 },
+      }),
+    );
+    expect(d.codigo).toBe("RADIO-01");
+    expect(d.confianca).toBe("alta");
+    expect(d.evidencias.join(" ")).toContain("-78,0 dBm");
+  });
+
+  it("rádio com sinal bom descarta a antena e cai em INC-01 com a evidência", () => {
+    const d = diagnosticar(
+      entrada({
+        tecnologia: "radio",
+        planoDownloadMbps: 35,
+        equipamento: { sinalRadioDbm: -55 },
+      }),
+    );
+    expect(d.codigo).toBe("INC-01");
+    expect(d.evidencias.join(" ")).toContain("dentro do esperado");
   });
 });
 

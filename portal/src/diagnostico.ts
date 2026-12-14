@@ -15,12 +15,13 @@ export type CodigoDiagnostico =
   | "ENTR-01"
   | "WIFI-01"
   | "WIFI-02"
+  | "RADIO-01"
   | "INC-01";
 
 export type Confianca = "alta" | "media" | "baixa";
 
 export interface LimitesDiagnostico {
-  /** Cabo abaixo desta fração do plano dispara ENTR-01. */
+  /** Cabo no máximo nesta fração do plano dispara ENTR-01 (fronteira inclusiva). */
   caboMinimoFracaoPlano: number;
   /** Wi-Fi ao lado abaixo desta fração do cabo dispara WIFI-01. */
   wifiLadoMinimoFracaoCabo: number;
@@ -57,6 +58,12 @@ export interface EntradaDiagnostico {
     wifiLado: TesteMedido | null;
     wifiComodo: TesteMedido | null;
   };
+  /** Coleta automática do provedor (snapshot de equipamento), quando houver. */
+  equipamento?: {
+    sinalRadioDbm?: number | null;
+    nivelOpticoDbm?: number | null;
+    losRemoto?: boolean | null;
+  } | null;
 }
 
 export interface Diagnostico {
@@ -107,20 +114,63 @@ export function diagnosticar(
   if (wifiLado?.foraRede) foraRedeEvidencias.push("teste ao lado do roteador fora da rede do provedor");
   if (wifiComodo?.foraRede) foraRedeEvidencias.push("teste no cômodo fora da rede do provedor");
 
-  // FIBRA-01 — Fibra e LOS vermelha: sinal da fibra, provedor verificar.
-  if (entrada.tecnologia === "fibra" && entrada.luzVermelhaLos === "sim") {
+  // FIBRA-01 — Fibra e LOS (relatada pelo cliente ou vista na OLT):
+  // sinal da fibra, provedor verificar.
+  const equip = entrada.equipamento ?? null;
+  const nivelOpticoBaixo =
+    equip?.nivelOpticoDbm !== null &&
+    equip?.nivelOpticoDbm !== undefined &&
+    equip.nivelOpticoDbm <= -27;
+  if (
+    entrada.tecnologia === "fibra" &&
+    (entrada.luzVermelhaLos === "sim" || equip?.losRemoto === true || nivelOpticoBaixo)
+  ) {
+    const evidenciasFibra: string[] = [];
+    if (entrada.luzVermelhaLos === "sim") {
+      evidenciasFibra.push("Cliente relatou luz vermelha (LOS) acesa na ONU");
+    }
+    if (equip?.losRemoto === true) {
+      evidenciasFibra.push("OLT indica LOS na ONT (coleta automática do provedor)");
+    }
+    if (nivelOpticoBaixo) {
+      evidenciasFibra.push(
+        `Nível óptico na OLT: ${formatarNumero(equip!.nivelOpticoDbm!)} dBm`,
+      );
+    }
+    evidenciasFibra.push("Tecnologia do contrato: fibra");
     return finalizar(entrada, {
       codigo: "FIBRA-01",
       causaProvavel: "Sinal da fibra: provedor verificar",
-      evidencias: [
-        "Cliente relatou luz vermelha (LOS) acesa na ONU",
-        "Tecnologia do contrato: fibra",
-      ],
+      evidencias: evidenciasFibra,
       confianca: "alta",
       proximosPassos: [
         "Provedor verificar o sinal da fibra e a ONU no sistema e, se preciso, enviar técnico",
       ],
     });
+  }
+
+  // ENTR-01 — Cabo no máximo no limiar do plano: provedor primeiro.
+  // Fica ANTES de APAR-01 de propósito: se o cabo medido já vai mal, o
+  // sintoma "um aparelho só" não pode mascarar problema da rede (A04 da
+  // simulação de operação). A fronteira é inclusiva (<=): exatamente no
+  // limiar também entra, evitando falso INC-01 na fronteira.
+  if (caboValido && plano && plano > 0) {
+    const limiar = limites.caboMinimoFracaoPlano * plano;
+    if (caboValido.downloadMbps <= limiar) {
+      return finalizar(entrada, {
+        codigo: "ENTR-01",
+        causaProvavel: "Roteador, ONU ou rede do provedor",
+        evidencias: [
+          `Teste por cabo no roteador: ${formatarNumero(caboValido.downloadMbps)} Mbps`,
+          `Plano contratado: ${formatarNumero(plano)} Mbps (limiar de ${Math.round(limites.caboMinimoFracaoPlano * 100)}%: ${formatarNumero(limiar)} Mbps)`,
+        ],
+        confianca: "alta",
+        proximosPassos: [
+          "Provedor verificar a ONU, o roteador e a rede até o cliente",
+          "Repetir o teste por cabo em outro momento, se o problema for intermitente",
+        ],
+      });
+    }
   }
 
   // APAR-01 — Problema em um aparelho só: aparelho do cliente.
@@ -158,26 +208,6 @@ export function diagnosticar(
         "Se outro aparelho funciona na mesma rede, o provedor deve orientar sobre o aparelho com problema",
       ],
     });
-  }
-
-  // ENTR-01 — Cabo abaixo de 60% do plano.
-  if (caboValido && plano && plano > 0) {
-    const limiar = limites.caboMinimoFracaoPlano * plano;
-    if (caboValido.downloadMbps < limiar) {
-      return finalizar(entrada, {
-        codigo: "ENTR-01",
-        causaProvavel: "Roteador, ONU ou rede do provedor",
-        evidencias: [
-          `Teste por cabo no roteador: ${formatarNumero(caboValido.downloadMbps)} Mbps`,
-          `Plano contratado: ${formatarNumero(plano)} Mbps (limiar de ${Math.round(limites.caboMinimoFracaoPlano * 100)}%: ${formatarNumero(limiar)} Mbps)`,
-        ],
-        confianca: "alta",
-        proximosPassos: [
-          "Provedor verificar a ONU, o roteador e a rede até o cliente",
-          "Repetir o teste por cabo em outro momento, se o problema for intermitente",
-        ],
-      });
-    }
   }
 
   // WIFI-01 — Cabo bom e Wi-Fi ao lado abaixo de 50% do cabo.
@@ -252,6 +282,41 @@ export function diagnosticar(
   proximosPassos.push(
     "Provedor seguir a análise habitual com os dados disponíveis, sem presumir a causa só pela velocidade no Wi-Fi do celular",
   );
+
+  // RADIO-01 — Rádio sem evidência suficiente nas regras acima: a hipótese
+  // principal passa a ser o sinal da antena (era INC-01, invisível no painel).
+  // `finalizar` acrescenta o passo de conferir a antena no sistema.
+  if (entrada.tecnologia === "radio") {
+    const sinal = entrada.equipamento?.sinalRadioDbm ?? null;
+    if (sinal !== null && sinal <= -68) {
+      // Coleta automática confirma antena fraca: confiança sobe com a queda.
+      return finalizar(entrada, {
+        codigo: "RADIO-01",
+        causaProvavel: "Sinal da antena de rádio: provedor verificar",
+        evidencias: [
+          ...evidencias,
+          `Sinal da antena (coleta automática do provedor): ${formatarNumero(sinal)} dBm`,
+          "Tecnologia do contrato: rádio",
+        ],
+        confianca: sinal <= -75 ? "alta" : "media",
+        proximosPassos,
+      });
+    }
+    if (sinal !== null) {
+      // Antena dentro do esperado: descarta com evidência e segue p/ INC-01.
+      evidencias.push(
+        `Sinal da antena (coleta automática do provedor): ${formatarNumero(sinal)} dBm — dentro do esperado`,
+      );
+    } else {
+      return finalizar(entrada, {
+        codigo: "RADIO-01",
+        causaProvavel: "Sinal da antena de rádio: provedor verificar",
+        evidencias: [...evidencias, "Tecnologia do contrato: rádio"],
+        confianca: caboValido || ladoValido || comodoValido ? "media" : "baixa",
+        proximosPassos,
+      });
+    }
+  }
 
   return finalizar(entrada, {
     codigo: "INC-01",
