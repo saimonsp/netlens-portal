@@ -333,3 +333,11 @@ Falta, nesta ordem:
 Uso em desenvolvimento segue folgado no free tier (poucas requisições/dia).
 
 Se a conversa for restaurada: **“executar plano”** retoma exatamente aqui.
+
+## Backlog anotado
+
+- **Animação dos testes de velocidade (pedido do dono, 2026-12-14):** em cada
+  etapa de teste do cliente (cabo, Wi-Fi ao lado, Wi-Fi no cômodo), mostrar um
+  fluxo animado entre o computador/roteador e a internet enquanto o teste roda
+  (hoje o estado é só texto/barra). Manter `prefers-reduced-motion` desligando
+  a animação, como no guia de ajuda.
