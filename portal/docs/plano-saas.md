@@ -153,7 +153,9 @@ Branch: `chore/limpeza-sem-mudanca` a partir de `develop`.
 
 Fatias independentes, cada uma mergeável sozinha (ordem sugerida):
 
-- [ ] C1. Extrair repositórios D1 de leitura (listar/detalhar chamados)
+- [x] C1. Extrair repositórios D1 de leitura (listar/detalhar chamados) ✅
+      `src/infra/chamado-repository.ts` (inclui busca por token); handlers
+      mantêm HTTP/auditoria/mapa de resposta; +8 testes (60/60)
 - [ ] C2. Extrair repositórios D1 de escrita (criar/fechar/atribuir, submissão)
 - [ ] C3. Casos de uso de aplicação para chamado/submissão (atrás das portas)
 - [ ] C4. Auth como application+infra (sessões/usuários), HTTP só traduz;
@@ -264,7 +266,8 @@ descartado: criaria histórico falso e arriscado para ganho nulo.
 | 2026-12-14 | Passo 1 (plano) | Este arquivo criado; ponteiro adicionado no `CONTINUAR.md`; baseline reconferida: 52/52 testes, typecheck limpo, `develop` @ `29455f5`, working tree preservado (23 mod. + 20 untracked), servidor no ar na 8899 |
 | 2026-12-14 | Fase A2–A6 | ✅ Branch `chore/baseline-pre-refactor` criada de `develop` (working tree intacto; backup patch+untracked em `/tmp/opencode/netlens-backup/`); checkpoint executado nos 10 commits do §5.3 (partição por dependência, changelog/GitFlow atualizados); merge `--no-ff` em `develop` **local, sem push** (push aguarda OK do dono). Testes/typecheck/build reverificados ao final |
 | 2026-12-14 | Fase B | ✅ Branch `chore/limpeza-sem-mudanca`: 3 remoções comprovadas (`painel-pill-total`, CSS órfão da UI de abas, `public/index.html`) mergeadas em `develop` local sem push; candidatos restantes auditados e mantidos por uso interno/dinâmico (ver B2). 52/52 + typecheck + smoke |
-| — | Fases C–F | ⏳ não iniciadas |
+| 2026-12-14 | Fase C1 | ✅ `refactor/clean-architecture`: leitura de chamados em `src/infra/chamado-repository.ts` (listar/detalhar/token/detalhe), `ChamadoResumo` re-exportado, +8 testes; 60/60, typecheck e smoke (lista/filtros/detalhe/404) verdes; merge local sem push |
+| — | Fases C2–F | ⏳ não iniciadas |
 
 Comandos de conferência (em `portal/`): `npm test`,
 `npm run typecheck`, `npm run build:client`, `./iniciar.sh` (smoke local),
@@ -274,11 +277,11 @@ Comandos de conferência (em `portal/`): `npm test`,
 
 ## 7. Próximo passo exato
 
-**Fase C, fatia C1:** criar `refactor/clean-architecture` a partir de
-`develop` e extrair os repositórios D1 de **leitura** de chamados
-(listar/detalhar) de `src/atendimento.ts` para `src/infra/`, mantendo URLs,
-contratos e comportamento idênticos; `npm test` + `typecheck` +
-`build:client` + smoke da leitura verdes antes de mergear a fatia (local,
-sem push).
+**Fase C, fatia C2:** na branch `refactor/clean-architecture`, extrair os
+repositórios D1 de **escrita** de chamados (criar/fechar/atribuir, novo
+link e submissão do cliente) de `atendimento.ts`/`submissao.ts` para
+`src/infra/`, mantendo URLs, contratos e comportamento idênticos;
+`npm test` + `typecheck` + `build:client` + smoke de escrita verdes antes
+de mergear a fatia (local, sem push).
 
 Se a conversa for restaurada: **“executar plano”** retoma exatamente aqui.
