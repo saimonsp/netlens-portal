@@ -2,15 +2,11 @@ import { identidadeAtendente } from "./auth";
 import { DIAS_RETENCAO } from "./config";
 import type { Env } from "./env";
 import {
-  PRIORIDADES,
   agoraIso,
   erro,
-  gerarProtocolo,
-  gerarToken,
   hashToken,
   isoDaquiPorHoras,
   json,
-  prazoSlaIso,
 } from "./util";
 import {
   listarChamados as listarChamadosRepo,
@@ -23,20 +19,16 @@ import {
   buscarEquipamentoDoChamado,
   type ChamadoResumo,
 } from "./infra/chamado-repository";
+import { criarChamado as criarChamadoApp } from "./application/criar-chamado";
+import { fecharChamado as fecharChamadoApp } from "./application/fechar-chamado";
+import { atribuirChamado as atribuirChamadoApp } from "./application/atribuir-chamado";
+import { gerarNovoLink as gerarNovoLinkApp } from "./application/gerar-novo-link";
 import {
-  inserirChamado,
-  chamadoExiste,
-  salvarFechamento as salvarFechamentoRepo,
-  buscarParaAtribuicao,
-  atualizarAtribuicao,
-  buscarParaNovoLink,
-  atualizarTokenDoChamado,
-} from "./infra/chamado-write-repository";
+  CODIGO_CONTRATO_REGEX,
+  TOKEN_VALIDADE_HORAS,
+} from "./application/validacao";
 
 export type { ChamadoResumo };
-
-const TOKEN_VALIDADE_HORAS = 48;
-const CODIGO_CONTRATO_REGEX = /^[A-Za-z0-9._-]{1,64}$/;
 
 // ChamadoResumo mora em infra/chamado-repository.ts (re-exportado acima
 // para preservar a superfície pública deste módulo).
@@ -93,111 +85,33 @@ export async function criarChamado(
     return erro(400, "Corpo inválido: esperado JSON.");
   }
 
-  const dados = corpo as Record<string, unknown>;
-  const codigoContrato = String(dados.codigoContrato ?? "").trim();
-  const tecnologia = String(dados.tecnologia ?? "").trim();
-  const planoBruto = dados.planoDownloadMbps;
+  const r = await criarChamadoApp(env.DB, corpo, async () =>
+    (await identidadeAtendente(request, env))?.email ?? null,
+  );
+  if (!r.ok) return erro(r.status, r.erro);
 
-  if (!CODIGO_CONTRATO_REGEX.test(codigoContrato)) {
-    return erro(
-      400,
-      "Código do contrato inválido (use letras, números, ponto, hífen ou underscore; até 64 caracteres).",
-    );
-  }
-  if (tecnologia !== "fibra" && tecnologia !== "radio") {
-    return erro(400, "Tecnologia deve ser 'fibra' ou 'radio'.");
-  }
-
-  let planoDownloadMbps: number | null = null;
-  if (planoBruto !== undefined && planoBruto !== null && planoBruto !== "") {
-    const n = Number(planoBruto);
-    if (!Number.isInteger(n) || n < 1 || n > 10000) {
-      return erro(400, "Velocidade do plano deve ser um inteiro entre 1 e 10000 Mbps.");
-    }
-    planoDownloadMbps = n;
-  }
-
-  // Bairro é opcional, mas quando informado vira a chave geográfica dos
-  // problemas (bolsões de LOS/queda). Texto curto, sem caracteres de controle.
-  let bairro: string | null = null;
-  const bairroBruto = dados.bairro;
-  if (bairroBruto !== undefined && bairroBruto !== null && bairroBruto !== "") {
-    if (typeof bairroBruto !== "string") {
-      return erro(400, "Bairro inválido.");
-    }
-    const limpo = bairroBruto.trim();
-    if (limpo.length < 1 || limpo.length > 80 || /[\u0000-\u001F\u007F]/.test(limpo)) {
-      return erro(400, "Bairro inválido (até 80 caracteres).");
-    }
-    bairro = limpo;
-  }
-
-  const responsavelLido = lerTextoOpcional(dados.responsavel);
-  if (responsavelLido === undefined) {
-    return erro(400, "Responsável inválido (até 80 caracteres).");
-  }
-  const responsavel =
-    responsavelLido ?? (await identidadeAtendente(request, env))?.email ?? null;
-
-  let prioridade: string = "normal";
-  const prioridadeBruta = dados.prioridade;
-  if (prioridadeBruta !== undefined && prioridadeBruta !== null && prioridadeBruta !== "") {
-    if (
-      typeof prioridadeBruta !== "string" ||
-      !(PRIORIDADES as readonly string[]).includes(prioridadeBruta)
-    ) {
-      return erro(400, "Prioridade deve ser baixa, normal, alta ou urgente.");
-    }
-    prioridade = prioridadeBruta;
-  }
-
-  const token = gerarToken();
-  const tokenHash = await hashToken(token);
-  const agora = agoraIso();
-
-  // Protocolo aleatório: em colisão (raríssima), tenta de novo.
-  for (let tentativa = 0; tentativa < 5; tentativa++) {
-    const protocolo = gerarProtocolo();
-    const prazoAtendimentoEm = prazoSlaIso(agora, prioridade);
-    const idNovo = await inserirChamado(env.DB, {
-      protocolo,
-      codigoContrato,
-      tecnologia,
-      planoDownloadMbps,
-      bairro,
-      responsavel,
-      prioridade,
-      prazoAtendimentoEm,
-      tokenHash,
+  await registrarAuditoria(env, request, "criar", r.id, r.protocolo);
+  const url = new URL(request.url);
+  return json(
+    {
+      id: r.id,
+      protocolo: r.protocolo,
+      codigoContrato: r.codigoContrato,
+      tecnologia: r.tecnologia,
+      planoDownloadMbps: r.planoDownloadMbps,
+      bairro: r.bairro,
+      responsavel: r.responsavel,
+      prioridade: r.prioridade,
+      prazoAtendimentoEm: r.prazoAtendimentoEm,
+      temFotos: false,
+      fotosCount: 0,
+      status: "aguardando",
+      criadoEm: r.criadoEm,
       tokenExpiraEm: isoDaquiPorHoras(TOKEN_VALIDADE_HORAS),
-      agora,
-    });
-    if (idNovo !== null) {
-      await registrarAuditoria(env, request, "criar", idNovo, protocolo);
-      const url = new URL(request.url);
-      return json(
-        {
-          id: idNovo,
-          protocolo,
-          codigoContrato,
-          tecnologia,
-          planoDownloadMbps,
-          bairro,
-          responsavel,
-          prioridade,
-          prazoAtendimentoEm,
-          temFotos: false,
-          fotosCount: 0,
-          status: "aguardando",
-          criadoEm: agora,
-          tokenExpiraEm: isoDaquiPorHoras(TOKEN_VALIDADE_HORAS),
-          link: `${url.origin}/c/${token}`,
-        },
-        201,
-      );
-    }
-  }
-  return erro(500, "Não foi possível criar o chamado. Tente novamente.");
+      link: `${url.origin}/c/${r.token}`,
+    },
+    201,
+  );
 }
 
 /**
@@ -335,71 +249,35 @@ export async function obterFotoDoChamado(
   return new Response(objeto.body, { headers });
 }
 
-const CAUSAS_REAIS = [
-  "FIBRA-01",
-  "APAR-01",
-  "ENTR-01",
-  "WIFI-01",
-  "WIFI-02",
-  "RADIO-01",
-  "INC-01",
-  "outra",
-  "nao_identificada",
-] as const;
-const RESUMO_AJUDOU = ["sim", "parcial", "nao"] as const;
-
 /** Fecha (ou atualiza o fechamento de) um chamado. */
 export async function salvarFechamento(
   request: Request,
   env: Env,
   chamadoId: number,
 ): Promise<Response> {
-  if (!(await chamadoExiste(env.DB, chamadoId))) {
-    return erro(404, "Chamado não encontrado.");
-  }
-
-  let corpoJson: Record<string, unknown>;
+  let corpo: Record<string, unknown> | undefined;
+  let corpoValido = true;
   try {
-    corpoJson = (await request.json()) as Record<string, unknown>;
+    corpo = (await request.json()) as Record<string, unknown>;
   } catch {
-    return erro(400, "Corpo inválido: esperado JSON.");
+    corpoValido = false;
   }
 
-  const causaReal = String(corpoJson.causaReal ?? "");
-  if (!(CAUSAS_REAIS as readonly string[]).includes(causaReal)) {
-    return erro(400, "Causa real inválida.");
-  }
-  const numeroMensagens = Number(corpoJson.numeroMensagens);
-  if (!Number.isInteger(numeroMensagens) || numeroMensagens < 0 || numeroMensagens > 100000) {
-    return erro(400, "Número de mensagens deve ser um inteiro entre 0 e 100000.");
-  }
-  const resumoAjudou = String(corpoJson.resumoAjudou ?? "");
-  if (!(RESUMO_AJUDOU as readonly string[]).includes(resumoAjudou)) {
-    return erro(400, "Informe se o resumo ajudou: sim, parcial ou nao.");
-  }
-
-  const agora = agoraIso();
-  try {
-    // Quem fechou vira o responsável registrado (quando vem do Access).
-    const email = (await identidadeAtendente(request, env))?.email ?? null;
-    await salvarFechamentoRepo(env.DB, chamadoId, {
-      causaReal,
-      numeroMensagens,
-      resumoAjudou,
-      fechadoEm: agora,
-      responsavel: email,
-    });
-  } catch {
-    return erro(500, "Não foi possível salvar o fechamento.");
-  }
-
-  await registrarAuditoria(env, request, "fechar", chamadoId, causaReal);
-  return json({
+  const r = await fecharChamadoApp(
+    env.DB,
     chamadoId,
-    causaReal,
-    numeroMensagens,
-    resumoAjudou,
-    fechadoEm: agora,
+    { corpoValido, corpo },
+    async () => (await identidadeAtendente(request, env))?.email ?? null,
+  );
+  if (!r.ok) return erro(r.status, r.erro);
+
+  await registrarAuditoria(env, request, "fechar", chamadoId, r.causaReal);
+  return json({
+    chamadoId: r.chamadoId,
+    causaReal: r.causaReal,
+    numeroMensagens: r.numeroMensagens,
+    resumoAjudou: r.resumoAjudou,
+    fechadoEm: r.fechadoEm,
     status: "fechado",
   });
 }
@@ -410,52 +288,23 @@ export async function atribuirChamado(
   env: Env,
   chamadoId: number,
 ): Promise<Response> {
-  const atual = await buscarParaAtribuicao(env.DB, chamadoId);
-  if (!atual) return erro(404, "Chamado não encontrado.");
-
-  let corpoJson: Record<string, unknown>;
+  let corpo: Record<string, unknown> | undefined;
+  let corpoValido = true;
   try {
-    corpoJson = (await request.json()) as Record<string, unknown>;
+    corpo = (await request.json()) as Record<string, unknown>;
   } catch {
-    return erro(400, "Corpo inválido: esperado JSON.");
+    corpoValido = false;
   }
 
-  const temResponsavel = "responsavel" in corpoJson;
-  const responsavelLido = temResponsavel ? lerTextoOpcional(corpoJson.responsavel) : atual.responsavel;
-  if (responsavelLido === undefined) {
-    return erro(400, "Responsável inválido (até 80 caracteres).");
-  }
+  const r = await atribuirChamadoApp(env.DB, chamadoId, { corpoValido, corpo });
+  if (!r.ok) return erro(r.status, r.erro);
 
-  let prioridade = atual.prioridade || "normal";
-  const prioridadeBruta = corpoJson.prioridade;
-  const temPrioridade =
-    prioridadeBruta !== undefined && prioridadeBruta !== null && prioridadeBruta !== "";
-  if (temPrioridade) {
-    if (
-      typeof prioridadeBruta !== "string" ||
-      !(PRIORIDADES as readonly string[]).includes(prioridadeBruta)
-    ) {
-      return erro(400, "Prioridade deve ser baixa, normal, alta ou urgente.");
-    }
-    prioridade = prioridadeBruta;
-  }
-  if (!temResponsavel && !temPrioridade) {
-    return erro(400, "Informe o responsável ou a prioridade.");
-  }
-
-  const prazoAtendimentoEm = prazoSlaIso(atual.criadoEm, prioridade);
-  await atualizarAtribuicao(env.DB, chamadoId, {
-    responsavel: responsavelLido,
-    prioridade,
-    prazoAtendimentoEm,
-  });
-
-  await registrarAuditoria(env, request, "atribuir", chamadoId, prioridade);
+  await registrarAuditoria(env, request, "atribuir", chamadoId, r.prioridade);
   return json({
-    chamadoId,
-    responsavel: responsavelLido,
-    prioridade,
-    prazoAtendimentoEm,
+    chamadoId: r.chamadoId,
+    responsavel: r.responsavel,
+    prioridade: r.prioridade,
+    prazoAtendimentoEm: r.prazoAtendimentoEm,
   });
 }
 
@@ -468,26 +317,16 @@ export async function gerarNovoLink(
   env: Env,
   chamadoId: number,
 ): Promise<Response> {
-  const atual = await buscarParaNovoLink(env.DB, chamadoId);
-  if (!atual) return erro(404, "Chamado não encontrado.");
-  if (atual.status !== "aguardando") {
-    return erro(409, "Este chamado já foi enviado e não aceita novo link.");
-  }
-  const token = gerarToken();
-  const expiraEm = isoDaquiPorHoras(TOKEN_VALIDADE_HORAS);
-  const tokenHash = await hashToken(token);
-  await atualizarTokenDoChamado(env.DB, chamadoId, {
-    tokenHash,
-    tokenExpiraEm: expiraEm,
-    atualizadoEm: agoraIso(),
-  });
-  await registrarAuditoria(env, request, "novo_link", chamadoId, atual.protocolo);
+  const r = await gerarNovoLinkApp(env.DB, chamadoId);
+  if (!r.ok) return erro(r.status, r.erro);
+
+  await registrarAuditoria(env, request, "novo_link", chamadoId, r.protocolo);
   const url = new URL(request.url);
   return json({
-    chamadoId,
-    protocolo: atual.protocolo,
-    link: `${url.origin}/c/${token}`,
-    tokenExpiraEm: expiraEm,
+    chamadoId: r.chamadoId,
+    protocolo: r.protocolo,
+    link: `${url.origin}/c/${r.token}`,
+    tokenExpiraEm: r.tokenExpiraEm,
   });
 }
 
