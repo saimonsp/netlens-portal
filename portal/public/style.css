@@ -589,36 +589,9 @@ button.trilha-item:disabled { opacity: 0.55; cursor: default; }
 .demo-reiniciar svg { max-width: 170px; }
 .foto-exemplo .luz-vermelha { animation: demo-pulso 1.8s ease-in-out infinite; }
 
-/* ---- Painel do atendente: abas, dashboard e filtros ---- */
+/* ---- Painel do atendente: dashboard e filtros ---- */
 
-.container-painel { max-width: 1000px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-
-.abas {
-  display: flex;
-  gap: 6px;
-  position: sticky;
-  top: 0;
-  z-index: 5;
-  background: var(--cor-fundo);
-  padding: 8px 0;
-  margin-bottom: 6px;
-}
-button.aba {
-  flex: 1;
-  min-height: 42px;
-  gap: 7px;
-  background: var(--cor-cartao);
-  border-color: var(--cor-borda);
-  color: var(--cor-suave);
-  font-weight: 600;
-}
-button.aba svg { width: 19px; height: 19px; flex: none; }
-button.aba.ativa {
-  background: var(--cor-destaque);
-  border-color: var(--cor-destaque);
-  color: var(--cor-sobre-destaque);
-}
 
 .metricas {
   display: grid;
@@ -674,15 +647,6 @@ button.aba.ativa {
 }
 .cartao-grafico h3 { margin-top: 0; }
 
-.barra-seg {
-  display: flex;
-  height: 16px;
-  border-radius: 999px;
-  overflow: hidden;
-  background: var(--cor-borda);
-}
-.barra-seg .seg-fibra { background: var(--cor-destaque); transition: width 0.3s ease; }
-.barra-seg .seg-radio { background: var(--cor-aviso-borda); transition: width 0.3s ease; }
 .legenda { font-size: 0.9rem; color: var(--cor-suave); }
 .ponto-legenda {
   display: inline-block;
@@ -748,7 +712,6 @@ ul.lista-chamados li.card-chamado {
   margin: 9px 0;
 }
 ul.lista-chamados li.card-chamado.selecionado { border-color: var(--cor-destaque); }
-.card-topo { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .card-acoes { margin-top: 8px; display: flex; justify-content: flex-end; }
 
 .detalhe-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
@@ -1161,21 +1124,6 @@ ul.lista-chamados li.card-expirado { border-left-color: var(--cor-erro); }
   color: #fff !important;
   box-shadow: 0 4px 14px rgba(80, 100, 255, 0.32);
 }
-
-button.aba {
-  justify-content: flex-start;
-  padding: 10px 16px;
-  border-radius: 12px;
-  min-height: 44px;
-}
-button.aba.ativa {
-  background: var(--gradiente);
-  border-color: transparent;
-  color: #fff;
-  box-shadow: 0 4px 14px rgba(80, 100, 255, 0.32);
-}
-.atalhos-hint { margin-left: auto; align-self: center; font-size: 0.78rem; color: var(--cor-suave); display: none; }
-@media (min-width: 760px) { .atalhos-hint { display: inline; } }
 
 .metrica { overflow: hidden; padding: 18px; }
 .metrica::after {

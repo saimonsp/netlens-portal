@@ -127,15 +127,23 @@ de conteúdo (diff total antes/depois idêntico).
 
 ### Fase B — Auditoria/limpeza (só código comprovadamente morto)
 
-- [ ] B1. `painel-pill-total` em `public/atendimento/atendimento.js:671` —
+- [x] B1. `painel-pill-total` em `public/atendimento/atendimento.js:671` —
       o elemento `#painel-pill-total` **não existe** em nenhum HTML (só a
       classe `.painel-pill`, usada no cliente, está viva). Bloco guardado
-      `if (pill)` é morto → remover só ele
-- [ ] B2. Varrer mais mortos com evidência: símbolos/export não usados
+      `if (pill)` é morto → removido ✅ (2026-12-14)
+- [x] B2. Varrer mais mortos com evidência: símbolos/export não usados
       (`grep` + typecheck), ids referenciados no JS sem elemento no HTML,
       arquivos não referenciados. Cada remoção com a evidência escrita no
-      commit; na dúvida, **mantém**
-- [ ] B3. Rodar suíte completa + smoke após cada remoção
+      commit; na dúvida, **mantém** ✅ — removidos: CSS órfão da UI de abas
+      (`.abas`, `button.aba`, `.atalhos-hint`, `.barra-seg`, `.card-topo`,
+      `.container-painel`) e `public/index.html` (órfão da rota raiz).
+      Examinados e **mantidos** (vivos por uso interno/dinâmico):
+      exports usados só no próprio arquivo (`Identidade`,
+      `CodigoDiagnostico`, `verificarRede`…), ids `titulo-*`
+      (`aria-labelledby`), ids do cliente montados por template
+      (`iniciar-${tipo}`) e classes dinâmicas (`badge-${status}`,
+      `card-${status}`, `confianca-${nivel}`)
+- [x] B3. Rodar suíte completa + smoke após cada remoção ✅
 
 **Aceite:** zero mudança de comportamento visível; testes ≥52 (só cai se o
 teste cobria código morto, justificando); diff pequeno e revisável.
@@ -255,7 +263,8 @@ descartado: criaria histórico falso e arriscado para ganho nulo.
 |---|---|---|
 | 2026-12-14 | Passo 1 (plano) | Este arquivo criado; ponteiro adicionado no `CONTINUAR.md`; baseline reconferida: 52/52 testes, typecheck limpo, `develop` @ `29455f5`, working tree preservado (23 mod. + 20 untracked), servidor no ar na 8899 |
 | 2026-12-14 | Fase A2–A6 | ✅ Branch `chore/baseline-pre-refactor` criada de `develop` (working tree intacto; backup patch+untracked em `/tmp/opencode/netlens-backup/`); checkpoint executado nos 10 commits do §5.3 (partição por dependência, changelog/GitFlow atualizados); merge `--no-ff` em `develop` **local, sem push** (push aguarda OK do dono). Testes/typecheck/build reverificados ao final |
-| — | Fases B–F | ⏳ não iniciadas |
+| 2026-12-14 | Fase B | ✅ Branch `chore/limpeza-sem-mudanca`: 3 remoções comprovadas (`painel-pill-total`, CSS órfão da UI de abas, `public/index.html`) mergeadas em `develop` local sem push; candidatos restantes auditados e mantidos por uso interno/dinâmico (ver B2). 52/52 + typecheck + smoke |
+| — | Fases C–F | ⏳ não iniciadas |
 
 Comandos de conferência (em `portal/`): `npm test`,
 `npm run typecheck`, `npm run build:client`, `./iniciar.sh` (smoke local),
@@ -265,10 +274,11 @@ Comandos de conferência (em `portal/`): `npm test`,
 
 ## 7. Próximo passo exato
 
-**Fase B (limpeza):** criar `chore/limpeza-sem-mudanca` a partir de
-`develop`, remover o bloco morto de `#painel-pill-total` em
-`public/atendimento/atendimento.js` (evidência no §Fase-B/B1), varrer outros
-mortos comprovados (ids sem elemento, exports sem uso) um por commit, com
-`npm test` + `npm run typecheck` verdes após cada remoção. Sem push sem OK.
+**Fase C, fatia C1:** criar `refactor/clean-architecture` a partir de
+`develop` e extrair os repositórios D1 de **leitura** de chamados
+(listar/detalhar) de `src/atendimento.ts` para `src/infra/`, mantendo URLs,
+contratos e comportamento idênticos; `npm test` + `typecheck` +
+`build:client` + smoke da leitura verdes antes de mergear a fatia (local,
+sem push).
 
 Se a conversa for restaurada: **“executar plano”** retoma exatamente aqui.
