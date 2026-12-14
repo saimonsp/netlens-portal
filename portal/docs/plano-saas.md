@@ -160,7 +160,9 @@ Fatias independentes, cada uma mergeável sozinha (ordem sugerida):
       `src/infra/chamado-write-repository.ts` (inserir/fechar/atribuir/token/
       envio completo em batch); handlers mantêm validação, auditoria, R2 e
       notificações; +12 testes (72/72)
-- [ ] C3. Casos de uso de aplicação para chamado/submissão (atrás das portas)
+- [x] C3. Casos de uso de aplicação para chamado/submissão (atrás das portas) ✅
+      `src/application/` (criar/fechar/atribuir/novo-link + enviar com
+      `PortasEnvio`); handlers só traduzem HTTP/auditoria; +21 testes (93/93)
 - [ ] C4. Auth como application+infra (sessões/usuários), HTTP só traduz;
       autorização por papel decide no caso de uso, não no handler
 - [ ] C5. Cron/limpeza como job de infra chamando application
@@ -271,7 +273,8 @@ descartado: criaria histórico falso e arriscado para ganho nulo.
 | 2026-12-14 | Fase B | ✅ Branch `chore/limpeza-sem-mudanca`: 3 remoções comprovadas (`painel-pill-total`, CSS órfão da UI de abas, `public/index.html`) mergeadas em `develop` local sem push; candidatos restantes auditados e mantidos por uso interno/dinâmico (ver B2). 52/52 + typecheck + smoke |
 | 2026-12-14 | Fase C1 | ✅ `refactor/clean-architecture`: leitura de chamados em `src/infra/chamado-repository.ts` (listar/detalhar/token/detalhe), `ChamadoResumo` re-exportado, +8 testes; 60/60, typecheck e smoke (lista/filtros/detalhe/404) verdes; merge local sem push |
 | 2026-12-14 | Fase C2 | ✅ `refactor/clean-architecture`: escrita de chamados/envio em `src/infra/chamado-write-repository.ts`, +12 testes; 72/72, typecheck e smoke de escrita (criar→atribuir→novo-link→enviar→409→fechar, teste removido do DB local) verdes; merge local sem push |
-| — | Fases C3–F | ⏳ não iniciadas |
+| 2026-12-14 | Fase C3 | ✅ `refactor/clean-architecture`: casos de uso em `src/application/` (2 commits: chamados do atendente e envio do cliente com portas), +21 testes; 93/93, typecheck e smoke completo (criar→atribuir→status→enviar→409→fechar, teste removido do DB local) verdes; merge local sem push |
+| — | Fases C4–F | ⏳ não iniciadas |
 
 Comandos de conferência (em `portal/`): `npm test`,
 `npm run typecheck`, `npm run build:client`, `./iniciar.sh` (smoke local),
@@ -281,13 +284,14 @@ Comandos de conferência (em `portal/`): `npm test`,
 
 ## 7. Próximo passo exato
 
-**Fase C, fatia C3:** na branch `refactor/clean-architecture`, extrair os
-casos de uso de aplicação de chamado/submissão (criar, fechar, atribuir,
-novo link, enviar) das funções HTTP de `atendimento.ts`/`submissao.ts`
-para `src/application/`, recebendo portas dos repositórios de `infra/`
-e devolvendo resultados tipados (sem `Request`/`Response`); handlers em
-`http/` só traduzem. Manter URLs, contratos e comportamento idênticos;
-`npm test` + `typecheck` + `build:client` + smokes de leitura/escrita
-verdes antes de mergear a fatia (local, sem push).
+**Fase C, fatia C4:** na branch `refactor/clean-architecture`, transformar
+a autenticação em application+infra: casos de uso de sessão/usuários
+(primeiro-admin, entrar, recuperar/redefinir/trocar senha, CRUD de
+usuários, Google) fora dos handlers HTTP de `src/auth.ts`, com a SQL de
+usuários/sessões em `src/infra/` e a decisão de papel (`admin`/
+`atendente`) no caso de uso, não no handler. Manter rotas, cookies,
+mensagens e fail-closed idênticos; `npm test` + `typecheck` +
+`build:client` + smoke de login/CRUD/403 verdes antes de mergear (local,
+sem push).
 
 Se a conversa for restaurada: **“executar plano”** retoma exatamente aqui.
