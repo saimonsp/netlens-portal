@@ -1258,6 +1258,34 @@ ul.lista-chamados li.card-chamado .card-acoes button {
 .foto-item figcaption {
   text-align: center; color: var(--cor-suave); font-size: 0.82rem; margin-top: 4px;
 }
+.foto-botao {
+  display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; font: inherit;
+}
+.foto-botao:focus-visible { outline: 2px solid var(--cor-destaque); outline-offset: 2px; }
+.foto-lightbox {
+  position: fixed; inset: 0; z-index: 1000;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  padding: 16px; background: rgba(8, 10, 20, 0.88);
+}
+.foto-lightbox[hidden] { display: none; }
+.foto-ampliada {
+  max-width: 96vw; max-height: 80vh; object-fit: contain;
+  border-radius: 12px; background: #fff;
+}
+.foto-lightbox-legenda { color: #fff; margin: 0; text-align: center; }
+.foto-lightbox-fechar { align-self: flex-end; }
+body.sem-rolagem { overflow: hidden; }
+.fluxo-teste { margin: 10px 0; }
+.fluxo-teste[hidden] { display: none; }
+.fluxo-teste svg { display: block; width: min(320px, 100%); height: auto; margin: 0 auto; }
+.fluxo-caixa { fill: none; stroke: var(--cor-destaque); stroke-width: 1.6; }
+.fluxo-linha { fill: none; stroke: var(--cor-borda); stroke-width: 2; }
+.fluxo-ponto { fill: var(--cor-destaque); }
+.fluxo-ponto-volta { fill: #8b5cf6; }
+.fluxo-rotulo { text-align: center; color: var(--cor-suave); font-size: 0.88rem; margin: 4px 0 0; }
+@media (prefers-reduced-motion: reduce) {
+  .fluxo-teste { display: none !important; }
+}
 .novo-link-box {
   border: 1px dashed var(--cor-borda); border-radius: 12px;
   padding: 12px 14px; margin: 14px 0; background: var(--cor-cartao);

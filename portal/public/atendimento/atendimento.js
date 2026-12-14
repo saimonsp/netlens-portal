@@ -144,6 +144,48 @@ function formatarNumero(valor) {
   return Number(valor).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
 }
 
+let lightboxFotoEl = null;
+
+function fecharZoomFoto() {
+  if (!lightboxFotoEl) return;
+  lightboxFotoEl.hidden = true;
+  document.body.classList.remove("sem-rolagem");
+}
+
+function abrirZoomFoto(src, alt, legendaTexto) {
+  if (!lightboxFotoEl) {
+    lightboxFotoEl = document.createElement("div");
+    lightboxFotoEl.className = "foto-lightbox";
+    lightboxFotoEl.hidden = true;
+    lightboxFotoEl.setAttribute("role", "dialog");
+    lightboxFotoEl.setAttribute("aria-modal", "true");
+    lightboxFotoEl.setAttribute("aria-label", "Foto ampliada");
+    const imgGrande = document.createElement("img");
+    imgGrande.className = "foto-ampliada";
+    const legendaEl = document.createElement("p");
+    legendaEl.className = "foto-lightbox-legenda";
+    const btnFechar = document.createElement("button");
+    btnFechar.type = "button";
+    btnFechar.className = "foto-lightbox-fechar";
+    btnFechar.textContent = "Fechar ✕";
+    btnFechar.addEventListener("click", fecharZoomFoto);
+    lightboxFotoEl.append(btnFechar, imgGrande, legendaEl);
+    lightboxFotoEl.addEventListener("click", (e) => {
+      if (e.target === lightboxFotoEl) fecharZoomFoto();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") fecharZoomFoto();
+    });
+    document.body.appendChild(lightboxFotoEl);
+  }
+  const imgGrande = lightboxFotoEl.querySelector(".foto-ampliada");
+  imgGrande.src = src;
+  imgGrande.alt = alt;
+  lightboxFotoEl.querySelector(".foto-lightbox-legenda").textContent = legendaTexto;
+  lightboxFotoEl.hidden = false;
+  document.body.classList.add("sem-rolagem");
+}
+
 function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamento) {
   chamadoAtualId = chamado.id;
   $("fech-erro").textContent = "";
@@ -449,7 +491,13 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
       img.src = `/atendimento/api/chamados/${chamado.id}/fotos/${foto.id}`;
       const legenda = document.createElement("figcaption");
       legenda.textContent = `${foto.tipo === "onu" ? "ONU" : "Roteador"} · ${Math.round(foto.tamanhoBytes / 1024)} KB`;
-      figura.append(img, legenda);
+      const botaoFoto = document.createElement("button");
+      botaoFoto.type = "button";
+      botaoFoto.className = "foto-botao";
+      botaoFoto.setAttribute("aria-label", `Ampliar ${img.alt}`);
+      botaoFoto.appendChild(img);
+      botaoFoto.addEventListener("click", () => abrirZoomFoto(img.src, img.alt, legenda.textContent));
+      figura.append(botaoFoto, legenda);
       gradeFotos.appendChild(figura);
     }
     div.appendChild(gradeFotos);

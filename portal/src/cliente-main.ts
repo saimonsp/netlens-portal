@@ -604,7 +604,12 @@ function atualizarChipTeste(tipo: TipoTeste): void {
   }
 }
 
+function definirFluxo(tipo: TipoTeste, rodando: boolean): void {
+  el(`fluxo-${SUFIXO_DOM[tipo]}`).hidden = !rodando;
+}
+
 function limparResultadoTeste(tipo: TipoTeste): void {
+  definirFluxo(tipo, false);
   const s = SUFIXO_DOM[tipo];
   resultadosTestes[tipo] = null;
   atualizarChipTeste(tipo);
@@ -707,6 +712,7 @@ function configurarTeste(tipo: TipoTeste): void {
     erroEl.textContent = "";
     status.textContent =
       "Medindo… aguarde (pode levar até cerca de 1 minuto) e não feche esta página.";
+    definirFluxo(tipo, true);
     void (async () => {
       try {
         const foraRede =
@@ -737,6 +743,7 @@ function configurarTeste(tipo: TipoTeste): void {
         iniciar.disabled = false;
         status.textContent = "";
       } finally {
+        definirFluxo(tipo, false);
         executando.delete(tipo);
       }
     })();
