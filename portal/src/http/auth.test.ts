@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { exigirAtendente } from "./auth";
-import type { Env } from "./env";
+import type { Env } from "../env";
 
 function envParcial(valores: Record<string, unknown>): Env {
   return valores as unknown as Env;
