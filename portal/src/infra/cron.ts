@@ -3,6 +3,7 @@ import {
   limparChamadosAntigos,
   registrarMetricasDiarias,
 } from "../limpeza";
+import { aplicarBloqueios } from "../application/assinatura";
 import { enviarEmailTexto, montarTextoRelatorio } from "../notificacao";
 import { listarTenantsAtivos } from "./tenant-repository";
 import { limparSessoesETokensVencidos } from "./usuario-repository";
@@ -43,6 +44,15 @@ export async function executarCron(env: Env, agora: Date): Promise<ResultadoCron
   }
 
   const tenants = await listarTenantsAtivos(env.DB).catch(() => []);
+
+  try {
+    const bloqueados = await aplicarBloqueios(env.DB, agora);
+    if (bloqueados > 0) {
+      console.log(`cron assinaturas: ${bloqueados} bloqueio(s) aplicado(s)`);
+    }
+  } catch (e) {
+    console.error("cron assinaturas: erro", e);
+  }
 
   try {
     let diasTotal = 0;

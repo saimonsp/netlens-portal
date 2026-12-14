@@ -40,6 +40,8 @@ import { contextoPublico, enviarSubmissao, statusPublico } from "./http/submissa
 import { erro, json } from "./util";
 import { paginaLinkInvalido, servirAsset } from "./http/assets";
 import { criarTenant, listarTenants } from "./http/admin";
+import { webhookAssinatura } from "./http/assinatura";
+import { bloquearSeAssinaturaVencida, tenantBloqueado } from "./http/bloqueio";
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -50,6 +52,9 @@ export default {
     if (pathname.startsWith("/atendimento/api/")) {
       const naoAutorizado = await exigirAtendente(request, env);
       if (naoAutorizado) return naoAutorizado;
+      if (await tenantBloqueado(request, env)) {
+        return erro(403, "Assinatura bloqueada. Regularize o pagamento para continuar.");
+      }
 
       if (pathname === "/atendimento/api/chamados" && request.method === "POST") {
         return criarChamado(request, env);
@@ -159,6 +164,11 @@ export default {
       return criarTenant(request, env);
     }
 
+    // ---- Webhook de assinaturas (gateway; segredo próprio) ----
+    if (pathname === "/api/assinaturas/webhook" && request.method === "POST") {
+      return webhookAssinatura(request, env);
+    }
+
     // ---- Alvos de medição do teste de velocidade (mesma origem) ----
     if (pathname === "/__down") {
       if (request.method !== "GET") return erro(405, "Método não permitido.");
@@ -196,6 +206,9 @@ export default {
       if (!identidade) {
         return Response.redirect(new URL("/login", url.origin).toString(), 302);
       }
+      if (await bloquearSeAssinaturaVencida(env.DB, identidade)) {
+        return servirAsset(env, new URL("/bloqueado.html", url.origin));
+      }
       return servirAsset(env, new URL("/atendimento/", url.origin));
     }
 
@@ -204,6 +217,9 @@ export default {
       const identidade = await identidadeAtendente(request, env);
       if (!identidade) {
         return Response.redirect(new URL("/login", url.origin).toString(), 302);
+      }
+      if (await bloquearSeAssinaturaVencida(env.DB, identidade)) {
+        return servirAsset(env, new URL("/bloqueado.html", url.origin));
       }
       return servirAsset(env, new URL("/atendimento/", url.origin));
     }

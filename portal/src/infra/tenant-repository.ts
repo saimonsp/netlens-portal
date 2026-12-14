@@ -16,6 +16,11 @@ export interface TenantRow {
   access_ativo: number;
   google_permitir_cadastro: number;
   equipamentos_secret: string | null;
+  plano: string;
+  assinatura_status: string;
+  trial_termina_em: string | null;
+  assinatura_expira_em: string | null;
+  gateway_assinatura_id: string | null;
   alerta_email_to: string | null;
   alerta_whatsapp_to: string | null;
   ativo: number;
@@ -24,7 +29,7 @@ export interface TenantRow {
 }
 
 const COLUNAS =
-  "id, nome, slug, asn, whatsapp_number, webhook_url, medicao_url, access_ativo, google_permitir_cadastro, equipamentos_secret, alerta_email_to, alerta_whatsapp_to, ativo, criado_em, atualizado_em";
+  "id, nome, slug, asn, whatsapp_number, webhook_url, medicao_url, access_ativo, google_permitir_cadastro, equipamentos_secret, plano, assinatura_status, trial_termina_em, assinatura_expira_em, gateway_assinatura_id, alerta_email_to, alerta_whatsapp_to, ativo, criado_em, atualizado_em";
 
 /** Tenant-semente: primeiro ativo por id (o provedor atual). */
 export async function buscarTenantPadrao(db: D1Database): Promise<TenantRow | null> {
@@ -82,6 +87,7 @@ export async function criarTenant(
     accessAtivo: boolean;
     googlePermitirCadastro: boolean;
     equipamentosSecret: string | null;
+    trialTerminaEm: string;
     agora: string;
   },
 ): Promise<number> {
@@ -89,8 +95,8 @@ export async function criarTenant(
     .prepare(
       `INSERT INTO tenants
          (nome, slug, asn, whatsapp_number, webhook_url, medicao_url,
-          access_ativo, google_permitir_cadastro, equipamentos_secret, ativo, criado_em, atualizado_em)
-       VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+          access_ativo, google_permitir_cadastro, equipamentos_secret, trial_termina_em, ativo, criado_em, atualizado_em)
+       VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
     )
     .bind(
       dados.nome,
@@ -101,9 +107,50 @@ export async function criarTenant(
       dados.accessAtivo ? 1 : 0,
       dados.googlePermitirCadastro ? 1 : 0,
       dados.equipamentosSecret,
+      dados.trialTerminaEm,
       dados.agora,
       dados.agora,
     )
     .run();
   return Number(inserido.meta.last_row_id);
+}
+
+export async function atualizarStatusAssinatura(
+  db: D1Database,
+  id: number,
+  status: string,
+): Promise<void> {
+  await db
+    .prepare("UPDATE tenants SET assinatura_status = ?, atualizado_em = ? WHERE id = ?")
+    .bind(status, new Date().toISOString(), id)
+    .run();
+}
+
+export async function atualizarAssinaturaCompleta(
+  db: D1Database,
+  id: number,
+  dados: {
+    status: string;
+    assinaturaExpiraEm: string | null;
+    gatewayAssinaturaId: string | null;
+    agora: string;
+  },
+): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE tenants SET
+         assinatura_status = ?,
+         assinatura_expira_em = COALESCE(?, assinatura_expira_em),
+         gateway_assinatura_id = COALESCE(?, gateway_assinatura_id),
+         atualizado_em = ?
+       WHERE id = ?`,
+    )
+    .bind(
+      dados.status,
+      dados.assinaturaExpiraEm,
+      dados.gatewayAssinaturaId,
+      dados.agora,
+      id,
+    )
+    .run();
 }

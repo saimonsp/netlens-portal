@@ -10,6 +10,7 @@ DEV_MODE=1
 # GOOGLE_CLIENT_ID=
 # GOOGLE_CLIENT_SECRET=
 # GOOGLE_PERMITIR_CADASTRO=
+# ASSINATURA_WEBHOOK_SECRET=segredo-do-webhook
 # RESEND_API_KEY=
 # ALERTA_EMAIL_FROM=netlens@provedor.com.br
 # ALERTA_EMAIL_TO=atendimento@provedor.com.br

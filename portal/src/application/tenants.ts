@@ -28,6 +28,9 @@ export interface TenantPublico {
   googlePermitirCadastro: boolean;
   ativo: boolean;
   criadoEm: string;
+  assinaturaStatus: string;
+  trialTerminaEm: string | null;
+  assinaturaExpiraEm: string | null;
 }
 
 export interface PrimeiroAdminResumo {
@@ -55,6 +58,9 @@ function resumoTenant(t: TenantRow): TenantPublico {
     googlePermitirCadastro: t.google_permitir_cadastro === 1,
     ativo: t.ativo === 1,
     criadoEm: t.criado_em,
+    assinaturaStatus: t.assinatura_status,
+    trialTerminaEm: t.trial_termina_em,
+    assinaturaExpiraEm: t.assinatura_expira_em,
   };
 }
 
@@ -146,6 +152,7 @@ export async function criarTenant(
   }
 
   const agora = agoraIso();
+  const trialTerminaEm = new Date(Date.now() + 14 * 86_400_000).toISOString();
   const tenantId = await criarTenantRepo(db, {
     nome,
     asn,
@@ -155,6 +162,7 @@ export async function criarTenant(
     accessAtivo,
     googlePermitirCadastro,
     equipamentosSecret: segredoEquip,
+    trialTerminaEm,
     agora,
   });
 
@@ -186,6 +194,9 @@ export async function criarTenant(
       googlePermitirCadastro,
       ativo: true,
       criadoEm: agora,
+      assinaturaStatus: "trial",
+      trialTerminaEm,
+      assinaturaExpiraEm: null,
     },
     primeiroAdmin: { id: adminId, nome: adminNome, email: adminEmail, papel: "admin" },
   };

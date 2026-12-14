@@ -57,6 +57,7 @@ describe("tenant-repository", () => {
       accessAtivo: false,
       googlePermitirCadastro: true,
       equipamentosSecret: "seg-b",
+      trialTerminaEm: "2026-12-28T10:00:00.000Z",
       agora: "2026-12-14T10:00:00.000Z",
     });
     expect(id).toBe(9);
@@ -69,6 +70,7 @@ describe("tenant-repository", () => {
       0,
       1,
       "seg-b",
+      "2026-12-28T10:00:00.000Z",
       "2026-12-14T10:00:00.000Z",
       "2026-12-14T10:00:00.000Z",
     ]);
