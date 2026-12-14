@@ -85,10 +85,11 @@ export async function registrarMetricasDiarias(
   const atualizado = agora.toISOString();
   const statements = chamadosRes.results.map((r) =>
     env.DB.prepare(
-      `INSERT INTO metricas_diarias (dia, payload, atualizado_em) VALUES (?, ?, ?)
-       ON CONFLICT(dia) DO UPDATE SET payload = excluded.payload, atualizado_em = excluded.atualizado_em`,
+      `INSERT INTO metricas_diarias (dia, tenant_id, payload, atualizado_em) VALUES (?, ?, ?, ?)
+       ON CONFLICT(dia, tenant_id) DO UPDATE SET payload = excluded.payload, atualizado_em = excluded.atualizado_em`,
     ).bind(
       r.dia,
+      1, // tenant-semente até o escopo multi-tenant (Fase D3)
       JSON.stringify({
         total: r.total,
         fechados: r.fechados ?? 0,
