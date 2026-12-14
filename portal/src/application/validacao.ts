@@ -7,6 +7,20 @@
 export const TOKEN_VALIDADE_HORAS = 48;
 export const CODIGO_CONTRATO_REGEX = /^[A-Za-z0-9._-]{1,64}$/;
 
+export const PAPEIS = ["admin", "atendente"] as const;
+
+export function normalizarEmail(valor: unknown): string | null {
+  if (typeof valor !== "string") return null;
+  const email = valor.trim().toLowerCase();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 120 ? email : null;
+}
+
+export function lerNome(valor: unknown): string | null {
+  if (typeof valor !== "string") return null;
+  const nome = valor.trim();
+  return nome.length >= 1 && nome.length <= 80 ? nome : null;
+}
+
 /** Texto curto opcional: null se ausente/vazio; undefined se inválido. */
 export function lerTextoOpcional(
   valor: unknown,

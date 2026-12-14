@@ -31,6 +31,7 @@ import {
   trocarMinhaSenha,
 } from "./auth";
 import { limparChamadosAntigos, registrarMetricasDiarias } from "./limpeza";
+import { limparSessoesETokensVencidos } from "./infra/usuario-repository";
 import { enviarEmailTexto, montarTextoRelatorio } from "./notificacao";
 import {
   contextoRede,
@@ -263,14 +264,11 @@ export default {
   ) {
     const agora = new Date();
     try {
-      await env.DB.prepare("DELETE FROM sessoes WHERE expira_em < ?")
-        .bind(agora.toISOString())
-        .run();
-      await env.DB.prepare(
-        "DELETE FROM tokens_recuperacao WHERE expira_em < ? OR usado_em IS NOT NULL",
-      )
-        .bind(new Date(agora.getTime() - 7 * 86_400_000).toISOString())
-        .run();
+      await limparSessoesETokensVencidos(
+        env.DB,
+        agora.toISOString(),
+        new Date(agora.getTime() - 7 * 86_400_000).toISOString(),
+      );
       console.log("cron sessoes: expiradas removidas");
     } catch (e) {
       console.error("cron sessoes: erro", e);
