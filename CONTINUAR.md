@@ -4,6 +4,16 @@
 > sessão nova: leia este arquivo, depois `portal/README.md` e
 > `portal/docs/roteiro-teste-manual.md`.
 
+> **Plano SaaS (2026-12-14):** o caminho daqui em diante — checkpoint da
+> baseline, limpeza, refactor clean architecture, multi-tenant por
+> `tenant_id`, assinatura com bloqueio automático, campo offline-first com
+> aprovação e só então produção com domínio — está em
+> [`portal/docs/plano-saas.md`](portal/docs/plano-saas.md) (checklist por
+> fases A–F, registro de execução e próximo passo exato). Dizer
+> **“executar plano”** retoma lá. Este arquivo segue como handoff do piloto.
+> ⚠️ O “aplicação PARADA” abaixo está desatualizado: em 2026-12-14 o
+> servidor estava no ar na 8899 — confira a porta ao retomar.
+
 ## Estado atual (conferido em 2026-12-13)
 
 - **Piloto completo localmente (Etapas 1–5), aplicação PARADA.**
@@ -57,6 +67,128 @@
   (antigo removido, recente preservado). Nenhum bug de aplicação foi
   encontrado. O que continua dependendo do usuário está em
   “O que falta” abaixo; `npx wrangler whoami` → **não autenticado**.
+- **Melhorias aplicadas em 2026-12-13** (plano da simulação de operação,
+  `portal/docs/simulacao-provedor-analise.md`): alerta no dashboard com som
+  + atualização automática a cada 15s para novo envio/novo chamado (botão
+  liga/desliga persistido); logo do painel clicável para `/`; regras
+  corrigidas — ENTR-01 precede APAR-01 quando o cabo vai mal, limiar de
+  60% inclusivo e novo código **RADIO-01** (fallback de sinal de rádio);
+  campo **bairro** opcional na criação (migration 0006; CSV agora 41
+  colunas com responsável/prioridade/prazo da 0007); endpoint
+  **`/atendimento/api/analytics`** com cards de inteligência operacional
+  no painel (acurácia, INC-01, evidências, reincidência, tempos, mensagens,
+  bairros, SLA); `PROVIDER_ASN` aceita vários ASNs; `WEBHOOK_URL` notifica
+  o provedor a cada envio; `RETENCAO_DIAS` configurável; **ícone de câmera**
+  nos cards de chamados com fotos (`temFotos` na lista); **acompanhamento
+  do cliente pós-envio** (`/api/public/<token>/status` + widget na tela de
+  sucesso/reabertura); **responsável/prioridade/prazo de SLA** (migration
+  0007; atribuição pelo detalhe; quem fecha vira responsável via Access).
+  **Fase final (migration 0008):** paginação/filtros server-side na lista;
+  integração com equipamentos — endpoint `POST /api/equipamentos/snapshot`
+  (segredo fail-closed), coletor em `portal/coletor/coletor.py` (CSV/SNMP),
+  regras FIBRA-01 pela OLT (LOS remoto/≤−27 dBm) e RADIO-01 pelo sinal da
+  CPE; auditoria de ações do atendente; métricas diárias persistentes +
+  relatório mensal por e-mail no Cron; alertas opcionais por e-mail
+  (Resend) e WhatsApp Cloud API além do webhook; branding via
+  `PROVIDER_NAME` (Worker primeiro nos assets) e `MEDICAO_URL` opcional.
+  `npm test` **44/44**, typecheck limpo; banco local **zerado e refeito**
+  na rerodada final da simulação (48 chamados; acurácia 69,2% — ver
+  `portal/docs/simulacao-provedor.md`).
+- **Visualização + login (2026-12-14):** cards de chamados em 2 linhas
+  (protocolo/badge, meta com contrato/tecnologia/plano/bairro/responsável,
+  chips de prioridade/SLA/reincidente, rodapé com tempo/foto/ações; cartão
+  inteiro clicável e focável), detalhe com testes e fotos em grade e
+  `dl.detalhes` responsivo. **Login próprio** em `/login`: usuários/sessões
+  (migration 0009, senha PBKDF2), primeiro-admin automático, papéis
+  admin/atendente, menu de configurações (engrenagem) no topo do painel
+  para o admin cadastrar usuários, sair; identidade sessão > DEV_MODE >
+  Access cadastrado; auditoria usa a identidade real. `npm test` **48/48**;
+  smoke completo (login/CRUD/403/desativar derruba sessões) verde e base
+  final sem usuários de teste (primeiro acesso cria o admin).
+- **Login com Google (2026-12-14):** botão na tela de login com fluxo
+  OAuth2/OIDC completo (`/api/auth/google` + callback; troca de código,
+  verificação RS256 via JWKS e claims do `id_token`, `state` em cookie).
+  E-mail Google já cadastrado entra; auto-cadastro como atendente só com
+  `GOOGLE_PERMITIR_CADASTRO=1` (padrão desligado). Smoke com IdP falso
+  local (chave RS256/JWKS próprios) cobriu as 3 fases: auto-cadastro,
+  existente com cadastro desligado e desconhecido recusado
+  (`?erro=google_nao_cadastrado`). `npm test` **52/52**. Para ligar em
+  produção: credenciais no Google Cloud + redirect
+  `https://<dominio>/api/auth/google/callback` + secret no Worker.
+- **Segurança, operação e navegação (2026-12-14):** rate-limit de login
+  (5 falhas/15 min → 429, migration 0010), recuperação de senha por e-mail
+  (link 1h, uso único), trocar a própria senha pelo menu, limpeza de
+  sessões/tokens no Cron; **novo link** para chamado não enviado; sugestão
+  de plano/bairro por contrato (snapshot do coletor com `plano_mbps`/`bairro`
+  ou último chamado); limites 60/50/40 configuráveis por env
+  (`LIMITE_*_PCT`); `GET /saude` + headers de segurança; scripts versionados
+  (`scripts/verificar-producao.mjs`, `fake-google.py`, `smoke-google.py`).
+  **Navegação refatorada:** Som/Tema foram para dentro da engrenagem
+  (com “Alterar minha senha”), contador duplicado removido, aba Chamados
+  com badge de enviados para fechar, usuários em modal, “Voltar aos
+  chamados” no detalhe, correção do atalho R (só atualiza; restauração da
+  aba agora ocorre na inicialização) e logo do cliente também clicável.
+  `npm test` **52/52**; banco zerado/remigrado (0001–0010) e smoke completo
+  (rate-limit, recuperação via e-mail capturado, novo link, sugestão,
+  health/headers, Cron) verde; base final limpa (48 da simulação, sem
+  usuários de teste).
+- **Navegação/login refeitos (2026-12-14):** raiz `/` serve o dashboard
+  direto quando há sessão (sem sessão → `/login`); layout com **menu
+  lateral esquerdo** (Visão geral/Chamados com badge/Novo chamado +
+  Configurações: usuários, trocar senha, som, tema, sair) e telas à
+  direita com topbar de título; usuários em modal; login no padrão dos
+  sites (telas separadas entrar/primeiro-admin/recuperar/redefinir, olho
+  de senha, alertas no topo, confirmar senha no cadastro/redefinição) e
+  cadastro de usuários com busca, avatar/status e redefinição inline
+  (sem `prompt()`). `npm test` **52/52**; smoke da raiz nos dois modos
+  (DEV on/off) verde; base final limpa (48 chamados, sem usuários).
+- **UX de login/navegação/usuarios (2026-12-14, 2ª rodada):**
+  - **Login padrão de site:** “Continuar com Google” **sempre visível**
+    (sem `GOOGLE_CLIENT_ID` o clique cai em `?erro=google_nao_configurado`),
+    divisor “ou”, e-mail/senha com olho, “Esqueci minha senha”; sem
+    usuários cadastrados só um **aviso com link** para criar o primeiro
+    acesso (sem trocar a tela sozinho); telas auxiliares com “← Voltar”;
+    `/login` com sessão redireciona para `/` (igual à raiz).
+  - **Router por hash** em `atendimento.js` (`#/`, `#/chamados`,
+    `#/chamado/<id>`, `#/novo`, `#/usuarios`, `#/conta`): refresh e
+    voltar/avançar funcionam; `mostrarAba` virou `irPara`/`processarRota`;
+    detalhe do chamado é sub-tela (lista oculta, “Voltar” navega).
+  - **Sidebar em blocos:** Menu / Administração (Usuários, só admin) /
+    Conta (Alterar senha — **tela com form, `prompt()` eliminado**) /
+    rodapé com usuário + toggles Som/Tema (switch) + Sair; mobile <860px
+    vira **drawer** com hambúrguer e overlay; topbar com título +
+    ações contextuais (Atualizar/Exportar) e sem dica de atalhos.
+  - **Tela de Usuários** (antes modal): form em coluna própria
+    (abre/fecha por “+ Novo usuário”), lista com busca, **select de papel
+    inline**, **switch ativo/inativo com confirmação**, edição de
+    nome/e-mail e redefinição de senha em painéis inline.
+  - Verificação: `npm test` **52/52**, typecheck limpo, smoke de API
+    (login/CRUD usuários/trocar-senha/401) e **Google fake 3 fases**
+    (callback agora cai em `/`); temporários removidos (restou só o
+    usuário real do dono no banco local).
+- **Assistente no Novo chamado (2026-12-14):**
+  - **Wizard em 4 passos** (Contrato → Plano → Atendimento → Enviar) com
+    balão do assistente que muda por etapa, **trilha visual clicável**
+    (mesmas classes `.assistente`/`.trilha` do cliente), validação ao
+    avançar (contrato obrigatório) e **resumo em `dl`** antes de criar.
+    Enter no meio do wizard avança em vez de criar; submit só no passo 4.
+  - **Pré-preenchimento:** sugestão do contrato agora devolve também
+    `tecnologia`/`prioridade` do último chamado (além de plano/bairro);
+    último uso do atendente em `localStorage` (`netlens-novo-ultimo`);
+    **responsável pré-preenchido com o e-mail logado**. Campos tocados
+    pelo atendente não são sobrescritos (`dataset.tocado`).
+  - **Após criar:** botão **“Enviar e-mail com resumo”** (`mailto:` com
+    assunto/protocolo/contrato/link/validade; destino = responsável se
+    tiver `@`), pré-visualização em `<details>`, “Copiar link” renomeado,
+    “Criar outro” volta ao passo 1 reaplicando o último uso.
+  - Corrigido bug: `processarRota()` tinha sido aninhado dentro do
+    handler da tecla `R` e **não rodava na carga** (telas com hash caíam
+    sempre na Visão geral); restaurado no fim do script junto com
+    `carregarLista()`. Marcadores de debug de screenshot removidos
+    (`MARKER-V2`, `#debug-hash`, `hash-test.html`).
+  - Verificação: `npm test` **52/52**, typecheck limpo, smoke de API
+    (criar + `/sugerir` com tecnologia/prioridade) e screenshot headless
+    de `#/novo` com trilha/assistente renderizando.
 
 ## Como subir / parar (só rodar)
 
@@ -94,9 +226,10 @@ cd /home/saimon/projects/netlens/portal
    lado, Wi-Fi no cômodo. Antes de cada um, checagem `request.cf.asn` ×
    `PROVIDER_ASN`; fora da rede é avisado e marcado. Sem teste por cabo,
    confiança no máximo média; sintoma “sem internet” recomenda pular testes.
-4. **Regras/resumo/WhatsApp:** `src/diagnostico.ts` puro (FIBRA-01, APAR-01,
-   ENTR-01, WIFI-01, WIFI-02, INC-01; precedência nessa ordem; rádio sempre
-   ganha “conferir o sinal da antena no sistema do provedor”), limites em
+4. **Regras/resumo/WhatsApp:** `src/diagnostico.ts` puro (FIBRA-01, ENTR-01,
+   APAR-01, WIFI-01, WIFI-02, RADIO-01, INC-01; precedências ajustadas —
+   ENTR-01 antes de APAR-01 com cabo ruim; rádio sempre ganha “conferir o
+   sinal da antena no sistema do provedor”), limites em
    `LIMITES_PADRAO` (60%/50%/40%, iniciais, não calibrados). Servidor calcula
    ao submeter, grava `diagnostico_json`, e a tela de sucesso mostra
    diagnóstico + botão `wa.me` — **o chamado grava antes** de abrir o WhatsApp.
@@ -119,7 +252,7 @@ cd /home/saimon/projects/netlens/portal
 | `src/cliente-main.ts` | Fluxo do cliente (bundle via esbuild → `public/cliente-bundle.js`) |
 | `src/config.ts` | Consentimento (versão), limites de tamanho, retenção |
 | `public/cliente.html`, `public/atendimento/` | Telas (pt-BR, mobile-first) |
-| `migrations/0001–0005` | Schema completo |
+| `migrations/0001–0009` | Schema completo (0006: bairro + RADIO-01; 0007: responsável/prioridade/SLA; 0008: equipamentos/auditoria/métricas; 0009: usuários/sessões) |
 | `wrangler.jsonc` | Bindings (DB/PHOTOS/ASSETS), Cron, `vars` do provedor |
 | `iniciar.sh` / `parar.sh` | Sobe/para o app local (ver acima) |
 
@@ -155,14 +288,18 @@ Testes: `npm test` (Vitest: regras, token/util, resumo/WhatsApp, limpeza, auth d
    mesmo no free tier). Fazer o smoke test do roteiro em produção.
 3. Rodar o piloto com ~10 chamados reais e preencher a ficha do roteiro
    (tempo do cliente, concluiu sozinho?, mensagens, ajudou?, diagnóstico × causa real).
+4. (Opcional) Ligar a integração de equipamentos em produção: definir
+   `EQUIPAMENTOS_SECRET` (secret) e rodar `portal/coletor/coletor.py` na
+   rede do provedor; idem alertas por e-mail/WhatsApp e `MEDICAO_URL`.
 
 ## Limitações a lembrar
 
 - Velocidade mede até a borda Cloudflare mais próxima (em local, até
   `localhost` — valores de loopback não servem para diagnosticar link).
   Celular no Wi-Fi baixo **não** prova falha do provedor; sem cabo, confiança ≤ média.
-- Um único `PROVIDER_ASN`: se os clientes saem por ASN de parceiro/upstream,
-  tudo será marcado “fora da rede” — validar nos primeiros testes reais.
+- Vários `PROVIDER_ASN` são aceitos (lista por vírgula), mas ASN não
+  listado (parceiro/upstream) ainda marca tudo como “fora da rede” —
+  validar nos primeiros testes reais.
 - `request.cf.asn`/Access só existem de verdade em produção; localmente o
   ASN é o da máquina de desenvolvimento e a comparação fica “não medida”
   enquanto `PROVIDER_ASN=0`.
@@ -180,6 +317,6 @@ O `.gitignore` em `portal/` já cobre isso.
 
 ---
 
-Ao retomar: rode `./iniciar.sh`, abra http://localhost:8899/atendimento e
-siga o roteiro manual. Se algo falhar ao subir, o log está em
-`portal/.run/wrangler.log`.
+Ao retomar: rode `./iniciar.sh`, abra http://localhost:8899 (a raiz cai no
+painel com sessão/DEV_MODE; sem sessão abre o login) e siga o roteiro
+manual. Se algo falhar ao subir, o log está em `portal/.run/wrangler.log`.
