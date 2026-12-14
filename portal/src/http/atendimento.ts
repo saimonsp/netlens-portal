@@ -30,6 +30,11 @@ import { fecharChamado as fecharChamadoApp } from "../application/fechar-chamado
 import { atribuirChamado as atribuirChamadoApp } from "../application/atribuir-chamado";
 import { gerarNovoLink as gerarNovoLinkApp } from "../application/gerar-novo-link";
 import { solicitarConfirmacao as solicitarConfirmacaoApp } from "../application/confirmacao";
+import {
+  listarColetasDoChamado as listarColetasDoChamadoRepo,
+  listarEquipamentosProvedor,
+} from "../infra/equipamento-repository";
+import { resumoColeta } from "../application/equipamentos";
 import { analisarChamado } from "../application/analise-chamado";
 import {
   CODIGO_CONTRATO_REGEX,
@@ -234,9 +239,21 @@ export async function detalharChamado(
       : null,
   });
 
+  const coletasRows = await listarColetasDoChamadoRepo(env.DB, id, tenantId);
+  const provedoresRows = await listarEquipamentosProvedor(env.DB, tenantId);
+
   return json({
     chamado,
     analiseOperador,
+    coletas: coletasRows.map(resumoColeta),
+    equipamentosProvedor: provedoresRows.map((e) => ({
+      id: e.id,
+      identificacao: e.identificacao,
+      nome: e.nome,
+      tipo: e.tipo,
+      endereco: e.endereco,
+      local: e.local,
+    })),
     equipamento: equipRow
       ? {
           tipo: equipRow.tipo,

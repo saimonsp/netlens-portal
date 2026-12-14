@@ -1305,6 +1305,13 @@ body.sem-rolagem { overflow: hidden; }
 .faixa-semContratada { background: var(--cor-borda); }
 .alertas-anatel li { margin: 4px 0; }
 .badge-confirmacao-pendente { background: #d97706; color: #fff; }
+.coleta-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.coleta-form input, .coleta-form select { flex: 1 1 180px; }
+.coleta-json {
+  background: var(--cor-fundo); padding: 10px; border-radius: 8px;
+  overflow: auto; font-size: 0.8rem; white-space: pre-wrap; word-break: break-word;
+}
+.coletas-lista li { margin: 8px 0; }
 .badge-confirmacao-ok { background: #16a34a; color: #fff; }
 .confirmacao-ok {
   border: 1px solid #16a34a; border-radius: 10px;

@@ -46,6 +46,14 @@ import {
 import { erro, json } from "./util";
 import { paginaLinkInvalido, servirAsset } from "./http/assets";
 import { criarTenant, listarTenants } from "./http/admin";
+import {
+  cadastrarEquipamento,
+  coletorConcluir,
+  coletorPendentes,
+  listarColetasDoChamado,
+  listarEquipamentos,
+  solicitarColeta,
+} from "./http/equipamentos";
 import { webhookAssinatura } from "./http/assinatura";
 import { decidirCampo, listarPendentes, registrarCampo } from "./http/campo";
 import { bloquearSeAssinaturaVencida, tenantBloqueado } from "./http/bloqueio";
@@ -68,6 +76,21 @@ export default {
       );
       if (solicitarConf && request.method === "POST") {
         return solicitarConfirmacaoDoChamado(request, env, Number(solicitarConf[1]));
+      }
+      if (pathname === "/atendimento/api/equipamentos" && request.method === "GET") {
+        return listarEquipamentos(request, env);
+      }
+      if (pathname === "/atendimento/api/equipamentos" && request.method === "POST") {
+        return cadastrarEquipamento(request, env);
+      }
+      const coletasDoChamado = pathname.match(
+        /^\/atendimento\/api\/chamados\/(\d+)\/coletas$/,
+      );
+      if (coletasDoChamado && request.method === "GET") {
+        return listarColetasDoChamado(request, env, Number(coletasDoChamado[1]));
+      }
+      if (coletasDoChamado && request.method === "POST") {
+        return solicitarColeta(request, env, Number(coletasDoChamado[1]));
       }
       if (pathname === "/atendimento/api/chamados" && request.method === "POST") {
         return criarChamado(request, env);
@@ -197,6 +220,15 @@ export default {
         return erro(403, "Assinatura bloqueada. Regularize o pagamento para continuar.");
       }
       return registrarCampo(request, env);
+    }
+
+    // ---- Coletor na rede do provedor (segredo do tenant/global) ----
+    if (pathname === "/api/coletor/coletas/pendentes" && request.method === "GET") {
+      return coletorPendentes(request, env);
+    }
+    const concluirColeta = pathname.match(/^\/api\/coletor\/coletas\/(\d+)\/resultado$/);
+    if (concluirColeta && request.method === "POST") {
+      return coletorConcluir(request, env, Number(concluirColeta[1]));
     }
 
     // ---- Webhook de assinaturas (gateway; segredo próprio) ----

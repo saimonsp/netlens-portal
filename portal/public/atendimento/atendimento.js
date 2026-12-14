@@ -186,7 +186,7 @@ function abrirZoomFoto(src, alt, legendaTexto) {
   document.body.classList.add("sem-rolagem");
 }
 
-function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamento, analiseOperador) {
+function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamento, analiseOperador, coletas, equipamentosProvedor) {
   chamadoAtualId = chamado.id;
   $("fech-erro").textContent = "";
   $("atrib-erro").textContent = "";
@@ -373,6 +373,101 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
       cartaoAnalise.append(tituloAlertas, ulAlertas);
     }
     div.appendChild(cartaoAnalise);
+  }
+
+  // ---- Coleta técnica de equipamentos ----
+  {
+    const caixaColeta = document.createElement("div");
+    caixaColeta.className = "cartao-analise";
+    const tituloColeta = document.createElement("h3");
+    tituloColeta.textContent = "Coleta técnica de equipamentos";
+    caixaColeta.appendChild(tituloColeta);
+    const textoColeta = document.createElement("p");
+    textoColeta.className = "chamado-meta";
+    textoColeta.textContent =
+      "Solicite a coleta remota identificando o equipamento do cliente (contrato, serial ou MAC). Quem executa é o coletor na rede do provedor; o resultado aparece aqui quando concluir.";
+    caixaColeta.appendChild(textoColeta);
+    const formColeta = document.createElement("div");
+    formColeta.className = "coleta-form";
+    const inputIdent = document.createElement("input");
+    inputIdent.type = "text";
+    inputIdent.value = chamado.codigoContrato;
+    inputIdent.setAttribute("aria-label", "Identificação do equipamento do cliente (contrato, serial ou MAC)");
+    const selectProv = document.createElement("select");
+    selectProv.setAttribute("aria-label", "Equipamento do provedor");
+    const opt0 = document.createElement("option");
+    opt0.value = "";
+    opt0.textContent = "Nenhum provedor específico";
+    selectProv.appendChild(opt0);
+    for (const e of equipamentosProvedor || []) {
+      const opt = document.createElement("option");
+      opt.value = String(e.id);
+      opt.textContent = `${e.nome} (${e.identificacao})`;
+      selectProv.appendChild(opt);
+    }
+    const btnColeta = document.createElement("button");
+    btnColeta.type = "button";
+    btnColeta.className = "secundario";
+    btnColeta.textContent = "Solicitar coleta remota";
+    const erroColeta = document.createElement("p");
+    erroColeta.className = "mensagem-erro";
+    erroColeta.setAttribute("role", "alert");
+    btnColeta.addEventListener("click", async () => {
+      btnColeta.disabled = true;
+      erroColeta.textContent = "";
+      try {
+        await lerJson(
+          await fetch(`/atendimento/api/chamados/${chamado.id}/coletas`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              identificacaoCliente: inputIdent.value.trim(),
+              equipamentoProvedorId: selectProv.value ? Number(selectProv.value) : null,
+            }),
+          }),
+        );
+        await abrirDetalhe(chamado.id);
+      } catch (e) {
+        erroColeta.textContent = e.message;
+        btnColeta.disabled = false;
+      }
+    });
+    formColeta.append(inputIdent, selectProv, btnColeta);
+    caixaColeta.append(formColeta, erroColeta);
+    if (coletas && coletas.length) {
+      const ul = document.createElement("ul");
+      ul.className = "coletas-lista";
+      for (const c of coletas) {
+        const li = document.createElement("li");
+        const rot = document.createElement("span");
+        rot.textContent = `${c.status} · cliente: ${c.identificacaoCliente} · provedor: ${c.equipamentoProvedor || "—"} · ${formatarData(c.criadaEm)}`;
+        li.appendChild(rot);
+        if (c.status === "coletado" && c.resultado) {
+          const det = document.createElement("details");
+          const sum = document.createElement("summary");
+          sum.textContent = "Ver dados técnicos";
+          const pre = document.createElement("pre");
+          pre.className = "coleta-json";
+          pre.textContent = JSON.stringify(c.resultado, null, 2);
+          det.append(sum, pre);
+          li.appendChild(det);
+        }
+        if (c.status === "erro" && c.erro) {
+          const sp = document.createElement("span");
+          sp.className = "mensagem-erro";
+          sp.textContent = ` Falha: ${c.erro}`;
+          li.appendChild(sp);
+        }
+        ul.appendChild(li);
+      }
+      caixaColeta.appendChild(ul);
+    } else {
+      const p = document.createElement("p");
+      p.className = "chamado-meta";
+      p.textContent = "Nenhuma coleta solicitada ainda.";
+      caixaColeta.appendChild(p);
+    }
+    div.appendChild(caixaColeta);
   }
 
   // ---- Confirmação do cliente antes de finalizar ----
@@ -689,7 +784,7 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
 async function abrirDetalhe(id) {
   try {
     const corpo = await lerJson(await fetch(`/atendimento/api/chamados/${id}`));
-    mostrarDetalhe(corpo.chamado, corpo.submissao, corpo.fotos, corpo.testes, corpo.fechamento, corpo.equipamento, corpo.analiseOperador);
+    mostrarDetalhe(corpo.chamado, corpo.submissao, corpo.fotos, corpo.testes, corpo.fechamento, corpo.equipamento, corpo.analiseOperador, corpo.coletas, corpo.equipamentosProvedor);
     renderizarLista();
   } catch (e) {
     $("area-lista").hidden = false;
@@ -1329,6 +1424,31 @@ $("form-atribuicao").addEventListener("submit", async (evento) => {
   }
 });
 
+$("form-equipamento").addEventListener("submit", async (evento) => {
+  evento.preventDefault();
+  $("eq-erro").textContent = "";
+  $("eq-ok").textContent = "";
+  try {
+    await lerJson(
+      await fetch("/atendimento/api/equipamentos", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          identificacao: $("eq-id").value,
+          nome: $("eq-nome").value,
+          tipo: $("eq-tipo").value,
+          endereco: $("eq-endereco").value.trim() || null,
+        }),
+      }),
+    );
+    $("eq-ok").textContent = "Equipamento cadastrado.";
+    $("form-equipamento").reset();
+    if (chamadoAtualId !== null) await abrirDetalhe(chamadoAtualId);
+  } catch (e) {
+    $("eq-erro").textContent = e.message;
+  }
+});
+
 $("form-fechamento").addEventListener("submit", async (evento) => {
   evento.preventDefault();
   $("fech-erro").textContent = "";
@@ -1351,7 +1471,7 @@ $("form-fechamento").addEventListener("submit", async (evento) => {
     const corpo = await lerJson(
       await fetch(`/atendimento/api/chamados/${chamadoAtualId}`),
     );
-    mostrarDetalhe(corpo.chamado, corpo.submissao, corpo.fotos, corpo.testes, corpo.fechamento, corpo.equipamento, corpo.analiseOperador);
+    mostrarDetalhe(corpo.chamado, corpo.submissao, corpo.fotos, corpo.testes, corpo.fechamento, corpo.equipamento, corpo.analiseOperador, corpo.coletas, corpo.equipamentosProvedor);
     await carregarLista();
   } catch (e) {
     $("fech-erro").textContent = e.message;
