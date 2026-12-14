@@ -12,6 +12,10 @@ import {
   MAX_FOTO_BYTES,
 } from "./config";
 import type { Env } from "./env";
+import {
+  statusAtualDoChamado,
+  gravarEnvioDoCliente,
+} from "./infra/chamado-write-repository";
 import { agoraIso, erro, json } from "./util";
 
 const SINTOMAS = ["sem_internet", "lenta", "caindo", "um_aparelho"] as const;
@@ -417,13 +421,9 @@ export async function enviarSubmissao(
   const whatsappUrl = montarLinkWhatsApp(env.WHATSAPP_NUMBER, resumoTexto);
 
   // Um link só pode ser enviado uma vez.
-  const atual = await env.DB.prepare(
-    "SELECT status FROM chamados WHERE id = ?",
-  )
-    .bind(chamado.id)
-    .first<{ status: string }>();
-  if (!atual) return erro(404, "Link inválido ou expirado.");
-  if (atual.status !== "aguardando") {
+  const statusAtual = await statusAtualDoChamado(env.DB, chamado.id);
+  if (statusAtual === null) return erro(404, "Link inválido ou expirado.");
+  if (statusAtual !== "aguardando") {
     return erro(409, "Este chamado já foi enviado. Se precisar corrigir algo, avise o atendimento.");
   }
 
@@ -443,62 +443,24 @@ export async function enviarSubmissao(
     return erro(500, "Não foi possível guardar a foto. Tente novamente.");
   }
 
-  const statements: D1PreparedStatement[] = [
-    env.DB.prepare(
-      `INSERT INTO submissoes
-         (chamado_id, sintoma, desde_quando, horario, afeta_todos,
-          ja_reiniciou, luz_vermelha_los, consentimento, consentimento_versao,
-          diagnostico_json, criado_em)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
-    ).bind(
-      chamado.id,
-      dados.sintoma,
-      dados.desdeQuando,
-      dados.horario,
-      dados.afetaTodos,
-      dados.jaReiniciou,
-      dados.luzVermelhaLos,
-      CONSENTIMENTO_VERSAO,
-      JSON.stringify(diagnostico),
-      agora,
-    ),
-  ];
-  for (const foto of chaves) {
-    statements.push(
-      env.DB.prepare(
-        `INSERT INTO fotos (chamado_id, tipo, r2_key, content_type, tamanho_bytes, criado_em)
-         VALUES (?, ?, ?, 'image/jpeg', ?, ?)`,
-      ).bind(chamado.id, foto.tipo, foto.chave, foto.tamanho, agora),
-    );
-  }
-  for (const teste of testes) {
-    statements.push(
-      env.DB.prepare(
-        `INSERT INTO resultados_testes
-           (chamado_id, tipo, download_mbps, upload_mbps, latencia_ms,
-            jitter_ms, fora_da_rede, asn_origem, criado_em)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).bind(
-        chamado.id,
-        teste.tipo,
-        teste.downloadMbps,
-        teste.uploadMbps,
-        teste.latenciaMs,
-        teste.jitterMs,
-        teste.foraRede ? 1 : 0,
-        teste.asnOrigem,
-        agora,
-      ),
-    );
-  }
-  statements.push(
-    env.DB.prepare(
-      "UPDATE chamados SET status = 'enviado', atualizado_em = ? WHERE id = ?",
-    ).bind(agora, chamado.id),
-  );
-
   try {
-    await env.DB.batch(statements);
+    await gravarEnvioDoCliente(
+      env.DB,
+      {
+        chamadoId: chamado.id,
+        sintoma: dados.sintoma,
+        desdeQuando: dados.desdeQuando,
+        horario: dados.horario,
+        afetaTodos: dados.afetaTodos,
+        jaReiniciou: dados.jaReiniciou,
+        luzVermelhaLos: dados.luzVermelhaLos,
+        consentimentoVersao: CONSENTIMENTO_VERSAO,
+        diagnosticoJson: JSON.stringify(diagnostico),
+        agora,
+      },
+      chaves,
+      testes,
+    );
   } catch {
     await Promise.allSettled(chaves.map((c) => env.PHOTOS.delete(c.chave)));
     return erro(500, "Não foi possível registrar o envio. Tente novamente.");

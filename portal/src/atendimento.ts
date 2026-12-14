@@ -23,6 +23,15 @@ import {
   buscarEquipamentoDoChamado,
   type ChamadoResumo,
 } from "./infra/chamado-repository";
+import {
+  inserirChamado,
+  chamadoExiste,
+  salvarFechamento as salvarFechamentoRepo,
+  buscarParaAtribuicao,
+  atualizarAtribuicao,
+  buscarParaNovoLink,
+  atualizarTokenDoChamado,
+} from "./infra/chamado-write-repository";
 
 export type { ChamadoResumo };
 
@@ -150,15 +159,25 @@ export async function criarChamado(
   for (let tentativa = 0; tentativa < 5; tentativa++) {
     const protocolo = gerarProtocolo();
     const prazoAtendimentoEm = prazoSlaIso(agora, prioridade);
-    try {
-      const resultado = await env.DB.prepare(
-        `INSERT INTO chamados
-           (protocolo, codigo_contrato, tecnologia, plano_download_mbps, bairro,
-             responsavel, prioridade, prazo_atendimento_em,
-             token_hash, token_expira_em, status, criado_em, atualizado_em)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'aguardando', ?, ?)`,
-      )
-        .bind(
+    const idNovo = await inserirChamado(env.DB, {
+      protocolo,
+      codigoContrato,
+      tecnologia,
+      planoDownloadMbps,
+      bairro,
+      responsavel,
+      prioridade,
+      prazoAtendimentoEm,
+      tokenHash,
+      tokenExpiraEm: isoDaquiPorHoras(TOKEN_VALIDADE_HORAS),
+      agora,
+    });
+    if (idNovo !== null) {
+      await registrarAuditoria(env, request, "criar", idNovo, protocolo);
+      const url = new URL(request.url);
+      return json(
+        {
+          id: idNovo,
           protocolo,
           codigoContrato,
           tecnologia,
@@ -167,38 +186,15 @@ export async function criarChamado(
           responsavel,
           prioridade,
           prazoAtendimentoEm,
-          tokenHash,
-          isoDaquiPorHoras(TOKEN_VALIDADE_HORAS),
-          agora,
-          agora,
-        )
-        .run();
-      if (resultado.success) {
-        await registrarAuditoria(env, request, "criar", Number(resultado.meta.last_row_id), protocolo);
-        const url = new URL(request.url);
-        return json(
-          {
-            id: resultado.meta.last_row_id,
-            protocolo,
-            codigoContrato,
-            tecnologia,
-            planoDownloadMbps,
-            bairro,
-            responsavel,
-            prioridade,
-            prazoAtendimentoEm,
-            temFotos: false,
-            fotosCount: 0,
-            status: "aguardando",
-            criadoEm: agora,
-            tokenExpiraEm: isoDaquiPorHoras(TOKEN_VALIDADE_HORAS),
-            link: `${url.origin}/c/${token}`,
-          },
-          201,
-        );
-      }
-    } catch {
-      // UNIQUE em protocolo/token_hash: tenta outro protocolo.
+          temFotos: false,
+          fotosCount: 0,
+          status: "aguardando",
+          criadoEm: agora,
+          tokenExpiraEm: isoDaquiPorHoras(TOKEN_VALIDADE_HORAS),
+          link: `${url.origin}/c/${token}`,
+        },
+        201,
+      );
     }
   }
   return erro(500, "Não foi possível criar o chamado. Tente novamente.");
@@ -358,10 +354,9 @@ export async function salvarFechamento(
   env: Env,
   chamadoId: number,
 ): Promise<Response> {
-  const existente = await env.DB.prepare("SELECT id FROM chamados WHERE id = ?")
-    .bind(chamadoId)
-    .first<{ id: number }>();
-  if (!existente) return erro(404, "Chamado não encontrado.");
+  if (!(await chamadoExiste(env.DB, chamadoId))) {
+    return erro(404, "Chamado não encontrado.");
+  }
 
   let corpoJson: Record<string, unknown>;
   try {
@@ -385,29 +380,15 @@ export async function salvarFechamento(
 
   const agora = agoraIso();
   try {
-    const statements: D1PreparedStatement[] = [
-      env.DB.prepare(
-        `INSERT INTO fechamentos
-           (chamado_id, causa_real, numero_mensagens, resumo_ajudou, fechado_em)
-         VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT(chamado_id) DO UPDATE SET
-           causa_real = excluded.causa_real,
-           numero_mensagens = excluded.numero_mensagens,
-           resumo_ajudou = excluded.resumo_ajudou,
-           fechado_em = excluded.fechado_em`,
-      ).bind(chamadoId, causaReal, numeroMensagens, resumoAjudou, agora),
-      env.DB.prepare(
-        "UPDATE chamados SET status = 'fechado', atualizado_em = ? WHERE id = ?",
-      ).bind(agora, chamadoId),
-    ];
     // Quem fechou vira o responsável registrado (quando vem do Access).
     const email = (await identidadeAtendente(request, env))?.email ?? null;
-    if (email) {
-      statements.push(
-        env.DB.prepare("UPDATE chamados SET responsavel = ? WHERE id = ?").bind(email, chamadoId),
-      );
-    }
-    await env.DB.batch(statements);
+    await salvarFechamentoRepo(env.DB, chamadoId, {
+      causaReal,
+      numeroMensagens,
+      resumoAjudou,
+      fechadoEm: agora,
+      responsavel: email,
+    });
   } catch {
     return erro(500, "Não foi possível salvar o fechamento.");
   }
@@ -429,11 +410,7 @@ export async function atribuirChamado(
   env: Env,
   chamadoId: number,
 ): Promise<Response> {
-  const atual = await env.DB.prepare(
-    "SELECT id, criado_em, responsavel, prioridade FROM chamados WHERE id = ?",
-  )
-    .bind(chamadoId)
-    .first<{ id: number; criado_em: string; responsavel: string | null; prioridade: string }>();
+  const atual = await buscarParaAtribuicao(env.DB, chamadoId);
   if (!atual) return erro(404, "Chamado não encontrado.");
 
   let corpoJson: Record<string, unknown>;
@@ -466,12 +443,12 @@ export async function atribuirChamado(
     return erro(400, "Informe o responsável ou a prioridade.");
   }
 
-  const prazoAtendimentoEm = prazoSlaIso(atual.criado_em, prioridade);
-  await env.DB.prepare(
-    "UPDATE chamados SET responsavel = ?, prioridade = ?, prazo_atendimento_em = ? WHERE id = ?",
-  )
-    .bind(responsavelLido, prioridade, prazoAtendimentoEm, chamadoId)
-    .run();
+  const prazoAtendimentoEm = prazoSlaIso(atual.criadoEm, prioridade);
+  await atualizarAtribuicao(env.DB, chamadoId, {
+    responsavel: responsavelLido,
+    prioridade,
+    prazoAtendimentoEm,
+  });
 
   await registrarAuditoria(env, request, "atribuir", chamadoId, prioridade);
   return json({
@@ -491,22 +468,19 @@ export async function gerarNovoLink(
   env: Env,
   chamadoId: number,
 ): Promise<Response> {
-  const atual = await env.DB.prepare(
-    "SELECT id, protocolo, status FROM chamados WHERE id = ?",
-  )
-    .bind(chamadoId)
-    .first<{ id: number; protocolo: string; status: string }>();
+  const atual = await buscarParaNovoLink(env.DB, chamadoId);
   if (!atual) return erro(404, "Chamado não encontrado.");
   if (atual.status !== "aguardando") {
     return erro(409, "Este chamado já foi enviado e não aceita novo link.");
   }
   const token = gerarToken();
   const expiraEm = isoDaquiPorHoras(TOKEN_VALIDADE_HORAS);
-  await env.DB.prepare(
-    "UPDATE chamados SET token_hash = ?, token_expira_em = ?, atualizado_em = ? WHERE id = ?",
-  )
-    .bind(await hashToken(token), expiraEm, agoraIso(), chamadoId)
-    .run();
+  const tokenHash = await hashToken(token);
+  await atualizarTokenDoChamado(env.DB, chamadoId, {
+    tokenHash,
+    tokenExpiraEm: expiraEm,
+    atualizadoEm: agoraIso(),
+  });
   await registrarAuditoria(env, request, "novo_link", chamadoId, atual.protocolo);
   const url = new URL(request.url);
   return json({
