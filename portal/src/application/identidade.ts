@@ -3,6 +3,7 @@ import {
   buscarIdentidadePorSessao,
   registrarAcessoSessao,
 } from "../infra/usuario-repository";
+import { resolverTenantPadraoId } from "../infra/tenant-repository";
 import { agoraIso, hashToken } from "../util";
 
 /**
@@ -17,6 +18,7 @@ export interface Identidade {
   email: string;
   nome: string;
   papel: "admin" | "atendente";
+  tenantId: number;
 }
 
 export interface EntradaIdentidade {
@@ -40,6 +42,7 @@ export async function resolverIdentidade(
           email: row.email,
           nome: row.nome,
           papel: row.papel === "admin" ? "admin" : "atendente",
+          tenantId: row.tenant_id ?? 1,
         };
       }
     } catch {
@@ -48,7 +51,13 @@ export async function resolverIdentidade(
   }
 
   if (entrada.devMode) {
-    return { usuarioId: null, email: "dev@localhost", nome: "Dev local", papel: "admin" };
+    return {
+      usuarioId: null,
+      email: "dev@localhost",
+      nome: "Dev local",
+      papel: "admin",
+      tenantId: await resolverTenantPadraoId(db),
+    };
   }
 
   const emailAccess = entrada.emailAccess?.trim().toLowerCase();
@@ -61,6 +70,7 @@ export async function resolverIdentidade(
           email: row.email,
           nome: row.nome,
           papel: row.papel === "admin" ? "admin" : "atendente",
+          tenantId: row.tenant_id ?? 1,
         };
       }
     } catch {

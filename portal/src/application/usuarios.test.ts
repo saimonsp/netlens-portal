@@ -7,12 +7,14 @@ const ADMIN: Identidade = {
   nome: "Admin",
   email: "admin@provedor.ex",
   papel: "admin",
+  tenantId: 1,
 };
 const ATENDENTE: Identidade = {
   usuarioId: 2,
   nome: "Atendente",
   email: "at@provedor.ex",
   papel: "atendente",
+  tenantId: 1,
 };
 
 function dbFalso(

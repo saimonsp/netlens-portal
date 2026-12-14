@@ -3,7 +3,8 @@ import {
   contarUsuarios,
   criarSessao as criarSessaoRepo,
   destruirSessao as destruirSessaoRepo,
-  buscarIdUsuarioAtivoPorEmail,
+  buscarUsuarioAtivoPorEmail,
+  buscarUsuarioPorEmailGlobal,
   buscarTentativasLogin,
   buscarTokenRecuperacao,
   buscarUsuarioPorEmail,
@@ -23,6 +24,7 @@ import {
   isoDaquiPorHoras,
   verificarSenha,
 } from "../util";
+import { resolverTenantPadraoId } from "../infra/tenant-repository";
 import type { Identidade } from "./identidade";
 import { lerNome, normalizarEmail } from "./validacao";
 
@@ -37,13 +39,18 @@ const SESSAO_VALIDADE_HORAS = 24 * 7;
 const LIMITE_FALHAS_LOGIN = 5;
 const JANELA_FALHAS_MIN = 15;
 
-export async function criarSessao(db: D1Database, usuarioId: number): Promise<string> {
+export async function criarSessao(
+  db: D1Database,
+  usuarioId: number,
+  tenantId: number,
+): Promise<string> {
   const token = gerarToken();
   const hash = await hashToken(token);
   const agora = agoraIso();
   await criarSessaoRepo(db, {
     tokenHash: hash,
     usuarioId,
+    tenantId,
     agora,
     expiraEm: isoDaquiPorHoras(SESSAO_VALIDADE_HORAS),
   });
@@ -88,6 +95,7 @@ function falha(status: number, erro: string): Falha {
 export async function primeiroAdmin(
   db: D1Database,
   entrada: { corpoValido: boolean; corpo?: Record<string, unknown> },
+  tenantId: number,
 ): Promise<{ ok: true; usuario: UsuarioAutenticado; token: string } | Falha> {
   if ((await contarUsuarios(db)) > 0) {
     return falha(409, "Já existe um usuário cadastrado. Faça login.");
@@ -108,9 +116,10 @@ export async function primeiroAdmin(
     email,
     senhaHash: hash,
     papel: "admin",
+    tenantId,
     agora,
   });
-  const token = await criarSessao(db, usuarioId);
+  const token = await criarSessao(db, usuarioId, tenantId);
   return {
     ok: true,
     usuario: { id: usuarioId, nome, email, papel: "admin" },
@@ -119,23 +128,37 @@ export async function primeiroAdmin(
 }
 
 /** Falhas recentes de login para o e-mail (janela deslizante simples). */
-async function tentativasRecentes(db: D1Database, email: string): Promise<number> {
+async function tentativasRecentes(
+  db: D1Database,
+  email: string,
+  tenantId: number,
+): Promise<number> {
   if (!email) return 0;
-  const row = await buscarTentativasLogin(db, email);
+  const row = await buscarTentativasLogin(db, email, tenantId);
   if (!row) return 0;
   const idadeMin = (Date.now() - new Date(row.atualizadoEm).getTime()) / 60000;
   return idadeMin <= JANELA_FALHAS_MIN ? row.tentativas : 0;
 }
 
-async function registrarFalhaLogin(db: D1Database, email: string): Promise<void> {
+async function registrarFalhaLogin(
+  db: D1Database,
+  email: string,
+  tenantId: number,
+): Promise<void> {
   if (!email) return;
-  const atual = await tentativasRecentes(db, email);
-  await registrarTentativaLogin(db, email, atual + 1, agoraIso()).catch(() => undefined);
+  const atual = await tentativasRecentes(db, email, tenantId);
+  await registrarTentativaLogin(db, email, tenantId, atual + 1, agoraIso()).catch(
+    () => undefined,
+  );
 }
 
-async function limparFalhasLogin(db: D1Database, email: string): Promise<void> {
+async function limparFalhasLogin(
+  db: D1Database,
+  email: string,
+  tenantId: number,
+): Promise<void> {
   if (!email) return;
-  await limparTentativasLogin(db, email).catch(() => undefined);
+  await limparTentativasLogin(db, email, tenantId).catch(() => undefined);
 }
 
 /** POST /api/auth/login */
@@ -147,21 +170,28 @@ export async function entrar(
   const senha = typeof corpo.senha === "string" ? corpo.senha : "";
   const chaveTentativas =
     typeof corpo.email === "string" ? corpo.email.trim().toLowerCase().slice(0, 120) : "";
-  if ((await tentativasRecentes(db, chaveTentativas)) >= LIMITE_FALHAS_LOGIN) {
+  // Sem slug: o tenant do login é o do usuário daquele e-mail
+  // (primeiro por id), ou o tenant padrão se o e-mail é desconhecido.
+  const usuarioGlobal = email
+    ? await buscarUsuarioPorEmailGlobal(db, email).catch(() => null)
+    : null;
+  const tenantId = usuarioGlobal?.tenant_id ?? (await resolverTenantPadraoId(db));
+
+  if ((await tentativasRecentes(db, chaveTentativas, tenantId)) >= LIMITE_FALHAS_LOGIN) {
     return falha(429, "Muitas tentativas de login. Aguarde 15 minutos e tente de novo.");
   }
   if (!email || !senha) {
-    await registrarFalhaLogin(db, chaveTentativas);
+    await registrarFalhaLogin(db, chaveTentativas, tenantId);
     return falha(401, "E-mail ou senha inválidos.");
   }
 
-  const row = await buscarUsuarioPorEmail(db, email);
+  const row = await buscarUsuarioPorEmail(db, email, tenantId);
   if (!row || row.ativo !== 1 || !(await verificarSenha(senha, row.senha_hash))) {
-    await registrarFalhaLogin(db, chaveTentativas);
+    await registrarFalhaLogin(db, chaveTentativas, tenantId);
     return falha(401, "E-mail ou senha inválidos.");
   }
-  await limparFalhasLogin(db, chaveTentativas);
-  const token = await criarSessao(db, row.id);
+  await limparFalhasLogin(db, chaveTentativas, tenantId);
+  const token = await criarSessao(db, row.id, tenantId);
   return {
     ok: true,
     usuario: {
@@ -188,12 +218,13 @@ export async function recuperarSenha(
 ): Promise<{ ok: true }> {
   const email = normalizarEmail(corpo.email);
   if (email) {
-    const usuarioId = await buscarIdUsuarioAtivoPorEmail(db, email).catch(() => null);
-    if (usuarioId) {
+    const encontrado = await buscarUsuarioAtivoPorEmail(db, email).catch(() => null);
+    if (encontrado) {
       const token = gerarToken();
       await inserirTokenRecuperacao(db, {
         tokenHash: await hashToken(token),
-        usuarioId,
+        usuarioId: encontrado.id,
+        tenantId: encontrado.tenantId,
         agora: agoraIso(),
         expiraEm: isoDaquiPorHoras(1),
       });
@@ -225,6 +256,7 @@ export async function redefinirSenha(
   const agora = agoraIso();
   await aplicarRedefinicaoSenha(db, {
     usuarioId: row.usuarioId,
+    tenantId: row.tenantId,
     senhaHash: await hashSenha(novaSenha),
     agora,
     tokenHash: hash,
@@ -249,17 +281,24 @@ export async function trocarMinhaSenha(
   const novaSenha = typeof corpo.novaSenha === "string" ? corpo.novaSenha : "";
   if (novaSenha.length < 8) return falha(400, "A nova senha precisa de ao menos 8 caracteres.");
 
-  const row = await buscarUsuarioPorId(db, identidade.usuarioId);
+  const row = await buscarUsuarioPorId(db, identidade.usuarioId, identidade.tenantId);
   if (!row || !(await verificarSenha(senhaAtual, row.senha_hash))) {
     return falha(401, "Senha atual incorreta.");
   }
-  await atualizarSenha(db, identidade.usuarioId, await hashSenha(novaSenha), agoraIso());
+  await atualizarSenha(
+    db,
+    identidade.usuarioId,
+    identidade.tenantId,
+    await hashSenha(novaSenha),
+    agoraIso(),
+  );
 
   // Mantém a sessão atual; derruba as demais.
   if (tokenSessaoAtual) {
     await apagarSessoesDoUsuario(
       db,
       identidade.usuarioId,
+      identidade.tenantId,
       await hashToken(tokenSessaoAtual),
     ).catch(() => undefined);
   }
@@ -273,9 +312,17 @@ export async function trocarMinhaSenha(
  */
 export async function entrarComGoogle(
   db: D1Database,
-  entrada: { email: string; nomeClaims: string; permitirCadastro: boolean },
-): Promise<{ ok: true; usuarioId: number } | { ok: false; erroCodigo: string }> {
-  let usuario = await buscarUsuarioPorEmail(db, entrada.email);
+  entrada: {
+    email: string;
+    nomeClaims: string;
+    permitirCadastro: boolean;
+    tenantPadraoId: number;
+  },
+): Promise<
+  { ok: true; usuarioId: number; tenantId: number } | { ok: false; erroCodigo: string }
+> {
+  let usuario = await buscarUsuarioPorEmailGlobal(db, entrada.email);
+  const tenantId = usuario?.tenant_id ?? entrada.tenantPadraoId;
   if (!usuario) {
     if (!entrada.permitirCadastro) {
       return { ok: false, erroCodigo: "google_nao_cadastrado" };
@@ -287,6 +334,7 @@ export async function entrarComGoogle(
       email: entrada.email,
       senhaHash: await hashSenha(gerarToken()),
       papel: "atendente",
+      tenantId,
       agora,
     });
     usuario = {
@@ -298,8 +346,9 @@ export async function entrarComGoogle(
       ativo: 1,
       criado_em: agora,
       atualizado_em: agora,
+      tenant_id: tenantId,
     };
   }
   if (usuario.ativo !== 1) return { ok: false, erroCodigo: "conta_desativada" };
-  return { ok: true, usuarioId: usuario.id };
+  return { ok: true, usuarioId: usuario.id, tenantId };
 }

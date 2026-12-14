@@ -36,7 +36,7 @@ export async function listarUsuarios(
 ): Promise<{ ok: true; usuarios: UsuarioResumo[] } | Falha> {
   const negado = negarSeNaoAdmin(identidade);
   if (negado) return negado;
-  const usuarios = await listarUsuariosRepo(db);
+  const usuarios = await listarUsuariosRepo(db, (identidade as Identidade).tenantId);
   return { ok: true, usuarios: usuarios.map(resumoUsuario) };
 }
 
@@ -68,6 +68,7 @@ export async function criarUsuario(
       email,
       senhaHash: await hashSenha(senha),
       papel: papel as string,
+      tenantId: (identidade as Identidade).tenantId,
       agora,
     });
     return {
@@ -87,7 +88,8 @@ export async function atualizarUsuario(
 ): Promise<{ ok: true; usuario: UsuarioResumo } | Falha> {
   const negado = negarSeNaoAdmin(identidade);
   if (negado) return negado;
-  const atual = await buscarUsuarioPorId(db, usuarioId);
+  const tenantId = (identidade as Identidade).tenantId;
+  const atual = await buscarUsuarioPorId(db, usuarioId, tenantId);
   if (!atual) return falha(404, "Usuário não encontrado.");
   if (!entrada.corpoValido) return falha(400, "Corpo inválido: esperado JSON.");
   const corpo = entrada.corpo as Record<string, unknown>;
@@ -130,14 +132,14 @@ export async function atualizarUsuario(
   campos.push("atualizado_em = ?");
   valores.push(agoraIso(), usuarioId);
   try {
-    await atualizarUsuarioRepo(db, usuarioId, campos, valores);
+    await atualizarUsuarioRepo(db, usuarioId, tenantId, campos, valores);
   } catch {
     return falha(409, "Já existe um usuário com este e-mail.");
   }
   if (corpo.ativo === false) {
-    await apagarSessoesDoUsuario(db, usuarioId).catch(() => undefined);
+    await apagarSessoesDoUsuario(db, usuarioId, tenantId).catch(() => undefined);
   }
 
-  const atualizado = await buscarUsuarioPorId(db, usuarioId);
+  const atualizado = await buscarUsuarioPorId(db, usuarioId, tenantId);
   return { ok: true, usuario: resumoUsuario(atualizado!) };
 }

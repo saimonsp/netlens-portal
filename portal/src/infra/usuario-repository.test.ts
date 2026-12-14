@@ -48,6 +48,7 @@ const ROW: UsuarioRow = {
   ativo: 1,
   criado_em: "2026-12-14T10:00:00.000Z",
   atualizado_em: "2026-12-14T10:00:00.000Z",
+  tenant_id: 1,
 };
 
 describe("usuario-repository", () => {
@@ -71,14 +72,15 @@ describe("usuario-repository", () => {
 
   it("buscarUsuarioPorEmail liga o e-mail; inserirUsuario devolve o id", async () => {
     const { db, stmts } = dbFalso({ linha: ROW });
-    expect(await buscarUsuarioPorEmail(db, "ana@provedor.ex")).toMatchObject({ id: 3 });
-    expect(stmts[0].binds).toEqual(["ana@provedor.ex"]);
+    expect(await buscarUsuarioPorEmail(db, "ana@provedor.ex", 1)).toMatchObject({ id: 3 });
+    expect(stmts[0].binds).toEqual(["ana@provedor.ex", 1]);
 
     const id = await inserirUsuario(db, {
       nome: "Beto",
       email: "beto@provedor.ex",
       senhaHash: "h",
       papel: "atendente",
+      tenantId: 1,
       agora: "2026-12-14T11:00:00.000Z",
     });
     expect(id).toBe(77);
@@ -89,6 +91,7 @@ describe("usuario-repository", () => {
       "atendente",
       "2026-12-14T11:00:00.000Z",
       "2026-12-14T11:00:00.000Z",
+      1,
     ]);
   });
 
@@ -96,6 +99,7 @@ describe("usuario-repository", () => {
     const { db, batches } = dbFalso();
     await aplicarRedefinicaoSenha(db, {
       usuarioId: 3,
+      tenantId: 1,
       senhaHash: "nova",
       agora: "2026-12-14T12:00:00.000Z",
       tokenHash: "th",
