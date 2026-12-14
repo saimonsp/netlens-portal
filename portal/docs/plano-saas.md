@@ -1,0 +1,274 @@
+# Plano SaaS — NetLens (retomável)
+
+> **Como retomar:** diga **“executar plano”** (ou “continuar o plano SaaS”).
+> Leia, nesta ordem: este arquivo → `CONTINUAR.md` (handoff histórico) →
+> `AGENTS.md`. O **próximo passo exato** está na seção 7 e no registro de
+> execução (seção 6). Não recomece do zero nem descarte o working tree.
+>
+> Criado em 2026-12-14 a pedido do dono. Este arquivo é a fonte do plano;
+> `CONTINUAR.md` aponta para cá. Se divergirem sobre o futuro (SaaS), vale
+> este plano; sobre o passado do piloto, vale o `CONTINUAR.md`.
+
+---
+
+## 1. Snapshot verificado da baseline (2026-12-14, início da Fase A)
+
+Conferido nesta sessão — não assuma sem reconferir (`git status`, porta, testes):
+
+| Item | Valor verificado |
+|---|---|
+| Branch atual | `develop` @ `29455f5` (= `origin/develop`), limpa de commits locais |
+| `main` / tag | `main` @ `311db32`, tag `v0.1.0` |
+| Remote | `origin` = `github.com/saimonsp/netlens-portal` |
+| Working tree | **Sujo, propositadamente preservado:** 23 arquivos modificados + 20 não rastreados; `git diff --stat` dos rastreados: +3905/−328 |
+| Conteúdo não commitado | migrations `0006`–`0010`, `src/auth.ts` (+teste), `src/notificacao.ts` (+teste), login próprio + Google, coletor (`portal/coletor/`), `portal/scripts/`, wizard do Novo chamado, router por hash/sidebar no painel, docs de simulação |
+| Testes | `npm test` em `portal/`: **52/52** (7 arquivos), TypeScript limpo (`npm run typecheck`) — reverificado em 2026-12-14 |
+| Servidor local | **No ar** nesta conferência (workerd ouvindo em `127.0.0.1:8899`). O `AGENTS.md`/`CONTINUAR.md` dizem “parada” — estão desatualizados nesse ponto; confira a porta ao retomar, não assuma |
+| GitFlow já existente | `README.md` (raiz) já documenta `main`/`develop`/`feature`/`release`/`hotfix`; falta `refactor/*` e `chore/*` |
+| CHANGELOG já existente | Keep a Changelog + SemVer, com `[0.1.0]`; seção `[Não lançado]` é placeholder e **não descreve a baseline não commitada** — será atualizada na Fase A |
+| Código (tamanhos) | `src/atendimento.ts` 1257 linhas, `src/auth.ts` 806, `src/cliente-main.ts` 1206, `public/atendimento/atendimento.js` 1839 — concentração que motiva a Fase C |
+
+**Arquivos que nunca entram em commit:** `.dev.vars`, `.run/`, `.wrangler/`,
+`node_modules/`, `public/cliente-bundle.js` (gerado). O `.gitignore` cobre.
+
+---
+
+## 2. Decisões (não reabrir sem registrar aqui)
+
+### 2.1 Herdadas do piloto (de `CONTINUAR.md`, continuam valendo)
+
+- Local-first: desenvolver/testar tudo local (`wrangler dev`); produção só na
+  Fase F, com domínio.
+- Stack Cloudflare mínima, TS vanilla sem framework de front; sem IA no
+  diagnóstico (regras puras em `src/diagnostico.ts`).
+- Speedtest pela lib oficial **só nos endpoints do próprio Worker**
+  (`/__down`, `/__up`), `logAimApiUrl: null` (nada para `speed.cloudflare.com`).
+- Retenção de 30 dias **da criação** do chamado (cron limpa D1 + R2).
+- WhatsApp só depois de o chamado ser gravado (dois passos de propósito).
+- `DEV_MODE=1` só no `.dev.vars` local — **nunca** em produção.
+- Token do cliente: hash SHA-256 no D1, 48h, um único envio; foto validada
+  por magic bytes, servida só pela rota do atendente (`private, no-store`).
+
+### 2.2 Novas (2026-12-14, dono do projeto)
+
+1. **SaaS multi-tenant por `tenant_id`** — cada provedor é um tenant isolado
+   (dados, usuários, fotos, métricas, configurações).
+2. **Testes de velocidade reais no Worker** — em produção, os endpoints do
+   próprio Worker medem de verdade; localmente os valores são loopback e não
+   servem para diagnóstico (só para smoke do fluxo).
+3. **Cobrança/assinatura com bloqueio automático** — tenant inadimplente é
+   bloqueado pelo sistema (cron + verificação em runtime), não manualmente.
+4. **Tela de campo offline-first com aprovação** — técnico em campo coleta
+   sem rede, sincroniza depois; o envio fica sujeito à aprovação do atendente.
+5. **Tudo local primeiro.** Produção/domínio são a última fase (F).
+
+### 2.3 Decisões pendentes (resolver na fase indicada, registrar aqui)
+
+| Decisão | Fase | Estado |
+|---|---|---|
+| Gateway de pagamento (Stripe/Asaas/outro), planos, trial e período de graça do bloqueio | E | ⏳ pendente — não presumir |
+| E-mail único global ou único por tenant; slug/domínio por tenant | D | ⏳ pendente |
+| Cloudflare Access: vira camada opcional/legada ou sai? Hoje protege produção; o login próprio (0009) já é a identidade principal em dev | D | ⏳ pendente — nunca ligar `DEV_MODE` em prod |
+| Papéis do fluxo de aprovação em campo (quem aprova/rejeita) | E | ⏳ pendente |
+| `PROVIDER_*`/ASN/WhatsApp/webhook por tenant (tabela de configuração vs env) | D | ⏳ pendente |
+
+---
+
+## 3. Arquitetura-alvo (Fase C entrega o desenho; D/E a estendem)
+
+Clean architecture gradual, **sem trocar URLs nem comportamento** na Fase C:
+
+```
+portal/src/
+├── domain/        # regras puras, sem D1/R2/Request: diagnostico (já puro ✅),
+│                  #   tipos de chamado/usuário/tenant/assinatura, SLA/prioridade
+├── application/   # casos de uso (criar chamado, submeter, fechar, login,
+│                  #   verificar assinatura): recebem portas (interfaces),
+│                  #   não conhecem HTTP nem SQL
+├── infra/         # adaptadores: repositórios D1 (SQL sai de atendimento.ts/
+│                  #   auth.ts), fotos R2, notificações (notificacao.ts já é
+│                  #   quase isso ✅), endpoints de medição, cron/limpeza
+└── http/          # index.ts fino = roteador; handlers traduzem
+                   #   Request→caso de uso→Response; guardas de papel (auth)
+                   #   e de assinatura (bloqueio) moram aqui decidindo
+                   #   *se* chama, nunca a regra em si
+```
+
+- `src/diagnostico.ts` já é domain puro — preservar como está.
+- Front (vanilla em `public/`) fica fora do refactor de backend; modularizar
+  `atendimento.js` (1839 linhas) é backlog opcional da Fase C, em commit
+  separado, sem misturar com mudanças de API.
+- Toda fatia da Fase C: comportamento idêntico, `npm test` + `typecheck` +
+  `build:client` + smoke local verdes antes do próximo passo.
+
+---
+
+## 4. Fases (checklist)
+
+### Fase A — Baseline: GitFlow + CHANGELOG + checkpoint lógico
+
+Preservar o working tree; checkpoint em commits convencionais separados,
+**sem commit/push sem mostrar o diff resumido ao dono antes**.
+
+- [ ] A1. Este plano salvo + ponteiro no `CONTINUAR.md` ✅ (2026-12-14)
+- [x] A2. Branch do checkpoint criada a partir de `develop` (ver §5) — trocar
+      de branch com `git switch -c` **preserva** o working tree sujo; nada de
+      `stash`/`reset`/`checkout` destrutivo ✅ (2026-12-14)
+- [x] A3. Diff resumido por grupo lógico apresentado e granularidade aprovada ✅
+- [x] A4. Commits do checkpoint (§5.3), um grupo por vez, testes ao final ✅
+- [x] A5. `CHANGELOG.md`: preencher `[Não lançado]` com a baseline
+      (0006–0010, auth/Google, notificações, coletor, wizard, navegação);
+      `README.md` raiz: adicionar `refactor/*` e `chore/*` ao GitFlow ✅
+- [x] A6. Merge `--no-ff` do checkpoint em `develop` (local; push só com OK) ✅
+
+**Aceite:** `git log --oneline develop` mostra o checkpoint em commits
+legíveis; working tree limpo; 52/52 + typecheck verdes; nenhuma divergência
+de conteúdo (diff total antes/depois idêntico).
+
+### Fase B — Auditoria/limpeza (só código comprovadamente morto)
+
+- [ ] B1. `painel-pill-total` em `public/atendimento/atendimento.js:671` —
+      o elemento `#painel-pill-total` **não existe** em nenhum HTML (só a
+      classe `.painel-pill`, usada no cliente, está viva). Bloco guardado
+      `if (pill)` é morto → remover só ele
+- [ ] B2. Varrer mais mortos com evidência: símbolos/export não usados
+      (`grep` + typecheck), ids referenciados no JS sem elemento no HTML,
+      arquivos não referenciados. Cada remoção com a evidência escrita no
+      commit; na dúvida, **mantém**
+- [ ] B3. Rodar suíte completa + smoke após cada remoção
+
+**Aceite:** zero mudança de comportamento visível; testes ≥52 (só cai se o
+teste cobria código morto, justificando); diff pequeno e revisável.
+Branch: `chore/limpeza-sem-mudanca` a partir de `develop`.
+
+### Fase C — Clean architecture gradual (domain/application/infra/http)
+
+Fatias independentes, cada uma mergeável sozinha (ordem sugerida):
+
+- [ ] C1. Extrair repositórios D1 de leitura (listar/detalhar chamados)
+- [ ] C2. Extrair repositórios D1 de escrita (criar/fechar/atribuir, submissão)
+- [ ] C3. Casos de uso de aplicação para chamado/submissão (atrás das portas)
+- [ ] C4. Auth como application+infra (sessões/usuários), HTTP só traduz;
+      autorização por papel decide no caso de uso, não no handler
+- [ ] C5. Cron/limpeza como job de infra chamando application
+- [ ] C6. `index.ts` vira roteador fino sobre handlers em `http/`
+
+**Aceite por fatia:** testes verdes, typecheck limpo, `build:client` ok,
+smoke local do fluxo afetado ok, nenhuma URL/contrato de API alterado.
+Branch: `refactor/clean-architecture` (commits por fatia).
+
+### Fase D — SaaS multi-tenant (`tenant_id`)
+
+- [ ] D1. Migration: tabela `tenants` + `tenant_id` em chamados, usuários,
+      sessões, fotos (metadado), equipamentos, auditoria, métricas,
+      tokens/links; backfill com tenant-semente (provedor atual) e só então
+      `NOT NULL` + índices compostos `(tenant_id, …)`
+- [ ] D2. Resolver pendências §2.3 (e-mail único, slug, Access, config por tenant)
+- [ ] D3. Toda query/rota escopada por tenant; sessão carrega `tenant_id`
+- [ ] D4. Testes de isolamento: recurso de outro tenant = 404 (IDOR),
+      token de cliente de outro tenant não vaza, coletor com segredo de
+      outro tenant recusado, CSV/analytics/cron escopados
+- [ ] D5. Admin de plataforma (criar tenant/provedor) mínimo viável
+
+**Aceite:** suíte verde incluindo testes cross-tenant; banco 0001–0005
+atual sobe até a nova migration com dados preservados; smoke com 2 tenants
+locais sem vazamento entre eles.
+
+### Fase E — Assinatura/bloqueio + campo offline-first (+ speedtest por tenant)
+
+Trilhas paralelizáveis; E1 bloqueia antes de E2 ser construída sobre ela.
+
+- [ ] E1. **Assinatura:** entidades plano/assinatura/status
+      (`trial`/`ativa`/`past_due`/`bloqueada`), gateway escolhido (§2.3),
+      webhook de pagamento idempotente, cron de verificação →
+      **bloqueio automático** (guarda em `http/` nega API do tenant
+      bloqueado, fail-closed; tela de bloqueio com caminho de pagamento;
+      leitura/exportação: decisão §2.3)
+- [ ] E2. **Campo offline-first:** fila local (IndexedDB) na tela do técnico,
+      sincronização idempotente ao reconectar (chave do cliente), fotos
+      coletadas offline, estado `aguardando aprovação` → atendente
+      aprova/rejeita — nenhum registro de campo entra sem aprovação
+- [ ] E3. **Speedtest por tenant:** ASN/`MEDICAO_URL`/provedor configuráveis
+      por tenant; invariante dos logs desligados verificada em prod
+
+**Aceite:** tenant bloqueado não acessa API (teste), desbloqueio via webhook
+demostrado localmente (gateway falso/seed); campo sem rede → sincroniza →
+aparece só após aprovação; suíte + smoke verdes.
+
+### Fase F — Produção com domínio (só no fim)
+
+- [ ] F1. D1/R2 reais, `database_id`s no `wrangler.jsonc`, `workers_dev`
+      desligado, domínio + DNS, HTTPS
+- [ ] F2. Secrets reais (Google, Resend/WhatsApp, gateway, coletor),
+      `PROVIDER_ASN`/`WHATSAPP_NUMBER` reais, **sem** `DEV_MODE`
+- [ ] F3. `db:migrate:remote` do zero + `npm run verificar:producao`
+      (`scripts/verificar-producao.mjs`)
+- [ ] F4. Smoke completo em produção (roteiro manual em
+      `portal/docs/roteiro-teste-manual.md`, Android/iPhone) + plano de
+      rollback (tag/versão anterior identificável)
+
+**Aceite:** piloto com ~10 chamados reais do primeiro tenant pagante;
+critérios do roteiro manual atendidos; `GET /saude` e headers ok.
+
+---
+
+## 5. GitFlow e checkpoint proposto (Fase A)
+
+### 5.1 Branches
+
+- `main` (tag `vX.Y.Z` por release) ← `release/*`, `hotfix/*`
+- `develop` — integração
+- `feature/<nome>`, `refactor/<nome>`, `chore/<nome>` — de `develop`, volta
+  com merge `--no-ff`
+
+### 5.2 Branch do checkpoint (proposta — aguardando OK)
+
+**`chore/baseline-pre-refactor`**, criada de `develop` (`29455f5`) com
+`git switch -c chore/baseline-pre-refactor` (preserva o working tree sujo).
+
+### 5.3 Commits lógicos executados (2026-12-14)
+
+Partição por arquivo inteiro, em ordem de dependência (fundação → topo),
+para cada commit isolado compilar: `atendimento.ts`+`index.ts` foram juntos
+porque `exigirAtendente` saiu de `atendimento.ts` para `auth.ts` (mover um
+sem o outro quebra o import). Dividir por hunks (`git add -p`) foi
+descartado: criaria histórico falso e arriscado para ganho nulo.
+
+| # | Commit | Conteúdo principal |
+|---|---|---|
+| 1 | `feat(db): migrations 0006-0010 (bairro/SLA/equipamentos/auth)…` | `migrations/0006…0010` |
+| 2 | `feat(diagnostico): RADIO-01, bairro e precedências …` | `diagnostico.ts`(+teste) |
+| 3 | `feat(infra): prioridade/SLA/senha em util e env de integrações …` | `util.ts`(+teste), `env.ts` |
+| 4 | `feat(notificacao): webhook/e-mail/WhatsApp, coletor e scripts …` | `notificacao.ts`(+teste), `coletor/`, `scripts/`, `package.json`, `wrangler.jsonc`, `.dev.vars.example` |
+| 5 | `feat(auth): login próprio, Google e recuperação de senha …` | `auth.ts`(+teste), `login.html/js` |
+| 6 | `feat(api): limpeza/medição/resumo operacionais …` | `limpeza.ts`, `medicao.ts`, `resumo.ts` |
+| 7 | `feat(atendimento): SLA/analytics/novo-link e fiação HTTP …` | `atendimento.ts`(+teste), `submissao.ts`, `index.ts` |
+| 8 | `feat(painel): sidebar, router por hash, wizard e fluxo do cliente …` | `atendimento.js/html`, `cliente-main.ts`, `cliente.html`, `style.css` |
+| 9 | `docs: simulação, README e roteiro atualizados …` | `docs/simulacao-*`, `portal/README.md`, `roteiro-teste-manual.md`, `CONTINUAR.md` |
+| 10 | `chore(release): changelog da baseline, GitFlow e plano SaaS …` | `CHANGELOG.md`, `README.md` (raiz), este plano |
+
+---
+
+## 6. Registro de execução
+
+| Data | Etapa | Resultado / evidência |
+|---|---|---|
+| 2026-12-14 | Passo 1 (plano) | Este arquivo criado; ponteiro adicionado no `CONTINUAR.md`; baseline reconferida: 52/52 testes, typecheck limpo, `develop` @ `29455f5`, working tree preservado (23 mod. + 20 untracked), servidor no ar na 8899 |
+| 2026-12-14 | Fase A2–A6 | ✅ Branch `chore/baseline-pre-refactor` criada de `develop` (working tree intacto; backup patch+untracked em `/tmp/opencode/netlens-backup/`); checkpoint executado nos 10 commits do §5.3 (partição por dependência, changelog/GitFlow atualizados); merge `--no-ff` em `develop` **local, sem push** (push aguarda OK do dono). Testes/typecheck/build reverificados ao final |
+| — | Fases B–F | ⏳ não iniciadas |
+
+Comandos de conferência (em `portal/`): `npm test`,
+`npm run typecheck`, `npm run build:client`, `./iniciar.sh` (smoke local),
+`./parar.sh`. Após editar `public/` com servidor antigo no ar: reiniciar.
+
+---
+
+## 7. Próximo passo exato
+
+**Fase B (limpeza):** criar `chore/limpeza-sem-mudanca` a partir de
+`develop`, remover o bloco morto de `#painel-pill-total` em
+`public/atendimento/atendimento.js` (evidência no §Fase-B/B1), varrer outros
+mortos comprovados (ids sem elemento, exports sem uso) um por commit, com
+`npm test` + `npm run typecheck` verdes após cada remoção. Sem push sem OK.
+
+Se a conversa for restaurada: **“executar plano”** retoma exatamente aqui.
