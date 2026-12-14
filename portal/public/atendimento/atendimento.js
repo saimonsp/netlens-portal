@@ -6,8 +6,31 @@ let ultimoCriadoId = null;
 let paginaAtual = 1;
 const POR_PAGINA = 10;
 
+// Alerta de novidade: a 1ª carga só define a base (sem apitar);
+let baseAlertasDefinida = false;
+let carregandoAutomatico = false;
+let alertaUltimoChamadoId = null;
+let alertaTimer = null;
+const idsCriadosPorMim = new Set();
+const INTERVALO_ATUALIZACAO_MS = 15000;
+
 function textoTecnologia(t) {
   return t === "radio" ? "Rádio" : "Fibra";
+}
+
+/** Selo de câmera quando o cliente anexou foto(s) de evidência. */
+function criarSeloFoto(chamado) {
+  if (!chamado || !chamado.temFotos) return null;
+  const selo = document.createElement("span");
+  selo.className = "card-foto";
+  selo.title = chamado.fotosCount > 1
+    ? `Cliente anexou ${chamado.fotosCount} fotos de evidência`
+    : "Cliente anexou foto de evidência";
+  selo.setAttribute("aria-label", selo.title);
+  selo.innerHTML =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>' +
+    (chamado.fotosCount > 1 ? `<span>${chamado.fotosCount}</span>` : "");
+  return selo;
 }
 
 function formatarData(iso) {
@@ -121,9 +144,13 @@ function formatarNumero(valor) {
   return Number(valor).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
 }
 
-function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento) {
+function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamento) {
   chamadoAtualId = chamado.id;
   $("fech-erro").textContent = "";
+  $("atrib-erro").textContent = "";
+  $("atrib-ok").textContent = "";
+  $("atrib-responsavel").value = chamado.responsavel || "";
+  $("atrib-prioridade").value = chamado.prioridade || "normal";
   if (fechamento) {
     $("fech-causa").value = fechamento.causaReal;
     $("fech-msgs").value = fechamento.numeroMensagens;
@@ -145,6 +172,10 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento) {
     ["Contrato", chamado.codigoContrato],
     ["Tecnologia", textoTecnologia(chamado.tecnologia)],
     ["Plano (download)", chamado.planoDownloadMbps ? `${chamado.planoDownloadMbps} Mbps` : "não informado"],
+    ["Bairro", chamado.bairro || "não informado"],
+    ["Responsável", chamado.responsavel || "não atribuído"],
+    ["Prioridade", chamado.prioridade || "normal"],
+    ["Prazo de SLA", chamado.prazoAtendimentoEm ? formatarData(chamado.prazoAtendimentoEm) : "—"],
     ["Status", rotuloStatus(statusEfetivo(chamado))],
     ["Criado em", formatarData(chamado.criadoEm)],
     ["Link expira em", formatarData(chamado.tokenExpiraEm)],
@@ -185,24 +216,169 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento) {
   chipStatus.className = `badge badge-${efetivo}`;
   chipStatus.textContent = rotuloStatus(efetivo);
   chips.appendChild(chipStatus);
+  if (chamado.prioridade === "alta" || chamado.prioridade === "urgente") {
+    const chipPrio = document.createElement("span");
+    chipPrio.className = `badge badge-prioridade-${chamado.prioridade}`;
+    chipPrio.textContent = `prioridade ${chamado.prioridade}`;
+    chips.appendChild(chipPrio);
+  }
+  if (
+    chamado.status === "enviado" &&
+    chamado.prazoAtendimentoEm &&
+    new Date(chamado.prazoAtendimentoEm).getTime() <= Date.now()
+  ) {
+    const chipSla = document.createElement("span");
+    chipSla.className = "badge badge-sla";
+    chipSla.textContent = "SLA em atraso";
+    chips.appendChild(chipSla);
+  }
+  if (chamado.responsavel) {
+    const chipResp = document.createElement("span");
+    chipResp.className = "badge";
+    chipResp.textContent = chamado.responsavel;
+    chips.appendChild(chipResp);
+  }
   div.append(chips, dl);
+
+  if (efetivo === "aguardando" || efetivo === "expirado") {
+    const caixaLink = document.createElement("div");
+    caixaLink.className = "novo-link-box";
+    const textoLink = document.createElement("p");
+    textoLink.className = "chamado-meta";
+    textoLink.textContent =
+      efetivo === "expirado"
+        ? "O link deste chamado expirou sem envio. Gere um novo para reenviar ao cliente."
+        : "Se o cliente perdeu o link, gere um novo (o anterior para de valer).";
+    const btnLink = document.createElement("button");
+    btnLink.type = "button";
+    btnLink.className = "secundario";
+    btnLink.textContent = "Gerar novo link";
+    const areaLink = document.createElement("div");
+    areaLink.className = "link-gerado";
+    areaLink.hidden = true;
+    const inputLink = document.createElement("input");
+    inputLink.type = "text";
+    inputLink.readOnly = true;
+    inputLink.setAttribute("aria-label", "Novo link do cliente");
+    const btnCopiarLink = document.createElement("button");
+    btnCopiarLink.type = "button";
+    btnCopiarLink.className = "secundario";
+    btnCopiarLink.textContent = "Copiar";
+    btnCopiarLink.addEventListener("click", async () => {
+      inputLink.select();
+      try {
+        await navigator.clipboard.writeText(inputLink.value);
+        btnCopiarLink.textContent = "Copiado!";
+        setTimeout(() => (btnCopiarLink.textContent = "Copiar"), 2000);
+      } catch {
+        document.execCommand("copy");
+      }
+    });
+    areaLink.append(inputLink, btnCopiarLink);
+    btnLink.addEventListener("click", async () => {
+      btnLink.disabled = true;
+      try {
+        const corpo = await lerJson(
+          await fetch(`/atendimento/api/chamados/${chamado.id}/novo-link`, { method: "POST" }),
+        );
+        inputLink.value = corpo.link;
+        areaLink.hidden = false;
+        btnLink.textContent = "Link gerado (válido 48h)";
+        await carregarLista();
+      } catch (e) {
+        textoLink.textContent = e.message;
+        btnLink.disabled = false;
+      }
+    });
+    caixaLink.append(textoLink, btnLink, areaLink);
+    div.appendChild(caixaLink);
+  }
 
   if (testes && testes.length) {
     const tituloTestes = document.createElement("h3");
     tituloTestes.textContent = "Testes de velocidade";
     div.appendChild(tituloTestes);
+    const gradeTestes = document.createElement("div");
+    gradeTestes.className = "testes-grid";
     for (const t of testes) {
-      const p = document.createElement("p");
-      p.textContent =
-        `${ROTULOS_TESTE[t.tipo] || t.tipo}: ` +
-        `download ${formatarNumero(t.downloadMbps)} Mbps, ` +
-        `upload ${formatarNumero(t.uploadMbps)} Mbps, ` +
-        `latência ${formatarNumero(t.latenciaMs)} ms, ` +
-        `jitter ${formatarNumero(t.jitterMs)} ms` +
-        (t.foraRede ? " — fora da rede do provedor" : "") +
-        (t.asnOrigem ? ` (ASN ${t.asnOrigem})` : "");
-      div.appendChild(p);
+      const item = document.createElement("div");
+      item.className = "teste-item";
+      const tituloItem = document.createElement("h4");
+      tituloItem.textContent = ROTULOS_TESTE[t.tipo] || t.tipo;
+      item.appendChild(tituloItem);
+      const metricas = document.createElement("div");
+      metricas.className = "teste-metricas";
+      const metrica = (rotulo, valor) => {
+        const celula = document.createElement("div");
+        const rot = document.createElement("span");
+        rot.textContent = rotulo;
+        const val = document.createElement("strong");
+        val.textContent = valor;
+        celula.append(rot, val);
+        return celula;
+      };
+      metricas.append(
+        metrica("Download", `${formatarNumero(t.downloadMbps)} Mbps`),
+        metrica("Upload", `${formatarNumero(t.uploadMbps)} Mbps`),
+        metrica("Latência", `${formatarNumero(t.latenciaMs)} ms`),
+        metrica("Jitter", `${formatarNumero(t.jitterMs)} ms`),
+      );
+      item.appendChild(metricas);
+      if (t.foraRede) {
+        const avisoRede = document.createElement("span");
+        avisoRede.className = "badge badge-expirado teste-aviso";
+        avisoRede.textContent = "fora da rede do provedor";
+        item.appendChild(avisoRede);
+      }
+      if (t.asnOrigem) {
+        const asn = document.createElement("span");
+        asn.className = "chamado-meta teste-asn";
+        asn.textContent = `ASN ${t.asnOrigem}`;
+        item.appendChild(asn);
+      }
+      gradeTestes.appendChild(item);
     }
+    div.appendChild(gradeTestes);
+  }
+
+  if (equipamento) {
+    const cartaoEquip = document.createElement("div");
+    cartaoEquip.className = "diagnostico-card";
+    const tituloEquip = document.createElement("h3");
+    tituloEquip.textContent = "Equipamento (coleta automática do provedor)";
+    cartaoEquip.appendChild(tituloEquip);
+    const dlEquip = document.createElement("dl");
+    dlEquip.className = "detalhes";
+    const itensEquip = [
+      ["Tipo", equipamento.tipo],
+      ["Modelo", equipamento.modelo || "—"],
+    ];
+    if (equipamento.sinalDbm !== null && equipamento.sinalDbm !== undefined) {
+      itensEquip.push(["Sinal da antena", `${formatarNumero(equipamento.sinalDbm)} dBm`]);
+    }
+    if (equipamento.nivelOpticoDbm !== null && equipamento.nivelOpticoDbm !== undefined) {
+      itensEquip.push(["Nível óptico (OLT)", `${formatarNumero(equipamento.nivelOpticoDbm)} dBm`]);
+    }
+    itensEquip.push(["LOS remoto", equipamento.losRemoto ? "sim" : "não"]);
+    if (equipamento.uptimeSeg !== null && equipamento.uptimeSeg !== undefined) {
+      itensEquip.push(["Uptime", `${Math.floor(equipamento.uptimeSeg / 86400)} dias`]);
+    }
+    if (equipamento.clientesWifi) {
+      itensEquip.push(["Clientes Wi-Fi", String(equipamento.clientesWifi)]);
+    }
+    if (equipamento.canalWifi) {
+      itensEquip.push(["Canal Wi-Fi", String(equipamento.canalWifi)]);
+    }
+    itensEquip.push(["Atualizado em", formatarData(equipamento.atualizadoEm)]);
+    for (const [termo, valor] of itensEquip) {
+      const dt = document.createElement("dt");
+      dt.textContent = termo;
+      const dd = document.createElement("dd");
+      dd.textContent = valor;
+      dlEquip.append(dt, dd);
+    }
+    cartaoEquip.appendChild(dlEquip);
+    div.appendChild(cartaoEquip);
   }
 
   if (submissao && submissao.diagnostico) {
@@ -259,16 +435,24 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento) {
   } else if (fotos && fotos.length) {
     const titulo = document.createElement("h3");
     titulo.textContent = "Fotos enviadas";
+    const seloFoto = criarSeloFoto(chamado);
+    if (seloFoto) titulo.append(document.createTextNode(" "), seloFoto);
     div.appendChild(titulo);
+    const gradeFotos = document.createElement("div");
+    gradeFotos.className = "fotos-grid";
     for (const foto of fotos) {
-      const rotulo = document.createElement("p");
-      rotulo.textContent = `${foto.tipo === "onu" ? "ONU" : "Roteador"} — ${Math.round(foto.tamanhoBytes / 1024)} KB`;
+      const figura = document.createElement("figure");
+      figura.className = "foto-item";
       const img = document.createElement("img");
       img.className = "foto-miniatura";
       img.alt = `Foto do ${foto.tipo === "onu" ? "equipamento ONU" : "roteador"}`;
       img.src = `/atendimento/api/chamados/${chamado.id}/fotos/${foto.id}`;
-      div.append(rotulo, img);
+      const legenda = document.createElement("figcaption");
+      legenda.textContent = `${foto.tipo === "onu" ? "ONU" : "Roteador"} · ${Math.round(foto.tamanhoBytes / 1024)} KB`;
+      figura.append(img, legenda);
+      gradeFotos.appendChild(figura);
     }
+    div.appendChild(gradeFotos);
   } else {
     const aviso = document.createElement("p");
     aviso.textContent = "O cliente não enviou fotos.";
@@ -281,9 +465,11 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento) {
 async function abrirDetalhe(id) {
   try {
     const corpo = await lerJson(await fetch(`/atendimento/api/chamados/${id}`));
-    mostrarDetalhe(corpo.chamado, corpo.submissao, corpo.fotos, corpo.testes, corpo.fechamento);
+    mostrarDetalhe(corpo.chamado, corpo.submissao, corpo.fotos, corpo.testes, corpo.fechamento, corpo.equipamento);
     renderizarLista();
   } catch (e) {
+    $("area-lista").hidden = false;
+    $("secao-detalhe").hidden = true;
     $("erro-lista").textContent = e.message;
   }
 }
@@ -327,6 +513,11 @@ function renderizarLista() {
   const inicioPagina = (paginaAtual - 1) * POR_PAGINA;
   const paginaItens = filtrados.slice(inicioPagina, inicioPagina + POR_PAGINA);
 
+  const contagemContratos = new Map();
+  for (const c of todosChamados) {
+    contagemContratos.set(c.codigoContrato, (contagemContratos.get(c.codigoContrato) || 0) + 1);
+  }
+
   for (const c of paginaItens) {
     const efetivo = statusEfetivo(c);
     const li = document.createElement("li");
@@ -340,20 +531,50 @@ function renderizarLista() {
     ponto.title = textoTecnologia(c.tecnologia);
 
     const titulo = document.createElement("strong");
+    titulo.className = "card-protocolo";
     titulo.textContent = c.protocolo;
-
-    const meta = document.createElement("span");
-    meta.className = "chamado-meta card-meta";
-    meta.textContent =
-      `contrato ${c.codigoContrato} · ${textoTecnologia(c.tecnologia)}` +
-      (c.planoDownloadMbps ? ` · ${c.planoDownloadMbps} Mbps` : "");
 
     const badge = document.createElement("span");
     badge.className = `badge badge-${efetivo}`;
     badge.textContent = rotuloStatus(efetivo);
 
+    const linha1 = document.createElement("div");
+    linha1.className = "card-linha1";
+    linha1.append(ponto, titulo, badge);
+
+    const repeticoes = contagemContratos.get(c.codigoContrato) || 1;
+    const slaAtrasado =
+      c.status === "enviado" &&
+      c.prazoAtendimentoEm &&
+      new Date(c.prazoAtendimentoEm).getTime() <= Date.now();
+
+    const metaLinha = document.createElement("div");
+    metaLinha.className = "card-meta-linha";
+    const itemMeta = (texto, classe) => {
+      const s = document.createElement("span");
+      if (classe) s.className = classe;
+      s.textContent = texto;
+      return s;
+    };
+    const seloMeta = (texto, classe) => {
+      const s = document.createElement("span");
+      s.className = classe;
+      s.textContent = texto;
+      return s;
+    };
+    metaLinha.append(itemMeta(`contrato ${c.codigoContrato}`, "card-contrato"));
+    metaLinha.append(itemMeta(textoTecnologia(c.tecnologia)));
+    if (c.planoDownloadMbps) metaLinha.append(itemMeta(`${c.planoDownloadMbps} Mbps`));
+    if (c.bairro) metaLinha.append(itemMeta(c.bairro));
+    if (c.responsavel) metaLinha.append(itemMeta(c.responsavel, "card-responsavel"));
+    if (c.prioridade === "alta" || c.prioridade === "urgente") {
+      metaLinha.append(seloMeta(`prioridade ${c.prioridade}`, `badge badge-prioridade-${c.prioridade}`));
+    }
+    if (slaAtrasado) metaLinha.append(seloMeta("SLA em atraso", "badge badge-sla"));
+    if (repeticoes > 1) metaLinha.append(seloMeta(`reincidente ×${repeticoes}`, "badge badge-reinc"));
+
     const tempo = document.createElement("span");
-    tempo.className = "chamado-meta card-tempo";
+    tempo.className = "card-tempo";
     tempo.textContent =
       efetivo === "expirado"
         ? `expirou ${tempoRelativo(c.tokenExpiraEm)}`
@@ -365,10 +586,29 @@ function renderizarLista() {
     btn.type = "button";
     btn.className = "secundario";
     btn.textContent = "Detalhes";
-    btn.addEventListener("click", () => abrirDetalhe(c.id));
+    btn.addEventListener("click", () => abrirChamado(c.id));
+    const seloFoto = criarSeloFoto(c);
+    if (seloFoto) acoes.appendChild(seloFoto);
     acoes.appendChild(btn);
 
-    li.append(ponto, titulo, meta, badge, tempo, acoes);
+    const rodape = document.createElement("div");
+    rodape.className = "card-rodape";
+    rodape.append(tempo, acoes);
+
+    li.append(linha1, metaLinha, rodape);
+    li.tabIndex = 0;
+    li.setAttribute("role", "button");
+    li.setAttribute("aria-label", `Abrir chamado ${c.protocolo}`);
+    li.addEventListener("click", (evento) => {
+      if (evento.target.closest("button")) return;
+      abrirChamado(c.id);
+    });
+    li.addEventListener("keydown", (evento) => {
+      if (evento.key === "Enter" || evento.key === " ") {
+        evento.preventDefault();
+        abrirChamado(c.id);
+      }
+    });
     lista.appendChild(li);
   }
 
@@ -423,6 +663,11 @@ function renderizarDashboard() {
   $("met-realizados-sub").textContent = `hoje ${realizadosHoje} · últimos 7 dias ${realizados7d}`;
   $("met-taxa").textContent =
     total === 0 ? "—" : `${Math.round(((enviado + fechado) / total) * 100)}%`;
+  const badgeAba = $("aba-badge-chamados");
+  if (badgeAba) {
+    badgeAba.hidden = enviado === 0;
+    badgeAba.textContent = String(enviado);
+  }
   const pill = $("painel-pill-total");
   if (pill) pill.textContent = `${total} ${total === 1 ? "chamado" : "chamados"}`;
 
@@ -514,54 +759,309 @@ function renderizarDashboard() {
       efetivo === "expirado"
         ? `expirou ${tempoRelativo(c.tokenExpiraEm)}`
         : `enviado ${tempoRelativo(c.atualizadoEm)}`;
-    btn.append(texto, badge);
-    btn.addEventListener("click", () => {
-      mostrarAba("chamados");
-      abrirDetalhe(c.id);
-    });
+    const seloFoto = criarSeloFoto(c);
+    if (seloFoto) btn.append(texto, seloFoto, badge);
+    else btn.append(texto, badge);
+    btn.addEventListener("click", () => abrirChamado(c.id));
     li.appendChild(btn);
     ulAtencao.appendChild(li);
   }
 }
 
-async function carregarLista() {
-  $("erro-lista").textContent = "";
+function detectarNovidades(antiga, nova) {
+  const eventos = [];
+  const antigaPorId = new Map(antiga.map((c) => [c.id, c]));
+  for (const c of nova) {
+    const anterior = antigaPorId.get(c.id);
+    if (!anterior) {
+      if (!idsCriadosPorMim.has(c.id)) eventos.push({ tipo: "novo", chamado: c });
+    } else if (anterior.status !== "enviado" && c.status === "enviado") {
+      eventos.push({ tipo: "enviado", chamado: c });
+    }
+  }
+  return eventos;
+}
+
+async function carregarLista(atualizarAutomaticamente) {
+  const automatico = atualizarAutomaticamente === true;
+  if (automatico) {
+    if (carregandoAutomatico || document.hidden) return;
+    carregandoAutomatico = true;
+  } else {
+    $("erro-lista").textContent = "";
+  }
   try {
     const { chamados } = await lerJson(await fetch("/atendimento/api/chamados"));
+    const eventos = baseAlertasDefinida ? detectarNovidades(todosChamados, chamados) : [];
     todosChamados = chamados;
+    baseAlertasDefinida = true;
     renderizarDashboard();
     renderizarLista();
+    void carregarAnalytics();
+    if (eventos.length) mostrarAlertaNovidade(eventos);
   } catch (e) {
-    $("erro-lista").textContent = e.message;
+    if (!automatico) $("erro-lista").textContent = e.message;
+  } finally {
+    if (automatico) carregandoAutomatico = false;
   }
 }
 
+// ---- Wizard de novo chamado (4 passos + assistente) ----
+const PASSOS_NOVO = 4;
+const MSGS_NOVO = {
+  1: "Comece pelo código do contrato. Se já atendemos esse contrato, trago plano e bairro automaticamente.",
+  2: "Confirme a tecnologia e o plano. Isso muda o diagnóstico — rádio sempre confere a antena.",
+  3: "Prioridade define o SLA. O responsável é quem vai acompanhar (pré-preenchido com você).",
+  4: "Confira o resumo e crie o chamado. Depois é só copiar o link ou enviar por e-mail.",
+};
+let passoNovo = 1;
+let ultimoCriado = null; // { link, protocolo, contrato, expiraEm, responsavel }
+let emailAtual = "";
+const CHAVE_ULTIMO_USO = "netlens-novo-ultimo";
+
+function lerUltimoUso() {
+  try {
+    return JSON.parse(localStorage.getItem(CHAVE_ULTIMO_USO) || "null");
+  } catch {
+    return null;
+  }
+}
+
+function salvarUltimoUso(dados) {
+  try {
+    localStorage.setItem(CHAVE_ULTIMO_USO, JSON.stringify(dados));
+  } catch { /* sem localStorage: vale só nesta visita */ }
+}
+
+/** Aplica o último uso do atendente (tecnologia, prioridade, responsável). */
+function aplicarUltimoUso() {
+  const uso = lerUltimoUso();
+  if (!uso) return;
+  if (uso.tecnologia && !$("tecnologia").dataset.tocado) {
+    $("tecnologia").value = uso.tecnologia;
+  }
+  if (uso.prioridade && !$("prioridade-novo").dataset.tocado) {
+    $("prioridade-novo").value = uso.prioridade;
+  }
+  if (uso.responsavel && !$("responsavel-novo").dataset.tocado) {
+    $("responsavel-novo").value = uso.responsavel;
+  } else if (emailAtual && !$("responsavel-novo").dataset.tocado && !$("responsavel-novo").value) {
+    $("responsavel-novo").value = emailAtual;
+  }
+}
+
+function mostrarPasso(n, opcoes) {
+  const forcar = opcoes && opcoes.forcar === true;
+  if (n < 1) n = 1;
+  if (n > PASSOS_NOVO) n = PASSOS_NOVO;
+  if (n > passoNovo && !forcar) {
+    // validação ao avançar (Continuar/trilha para frente)
+    if (passoNovo === 1) {
+      const codigo = $("codigoContrato").value.trim();
+      const erro = $("erro-passo-1");
+      if (!codigo) {
+        erro.textContent = "Informe o código do contrato para continuar.";
+        $("codigoContrato").focus();
+        return;
+      }
+      erro.textContent = "";
+    }
+  }
+  if (n === 4 && (!forcar || n !== passoNovo)) montarResumo();
+  passoNovo = n;
+  document.querySelectorAll("#form-novo .passo-novo").forEach((el) => {
+    el.hidden = Number(el.dataset.passo) !== n;
+  });
+  document.querySelectorAll("#trilha-novo .trilha-item").forEach((btn) => {
+    const p = Number(btn.dataset.passoTrilha);
+    btn.classList.toggle("atual", p === n);
+    btn.classList.toggle("feito", p < n);
+    btn.disabled = p > n;
+  });
+  const msg = $("assistente-novo-msg");
+  msg.textContent = MSGS_NOVO[n] || MSGS_NOVO[1];
+  msg.classList.remove("pulsar");
+  void msg.offsetWidth;
+  msg.classList.add("pulsar");
+  const focar = n === 1 ? $("codigoContrato") : null;
+  if (focar) focar.focus();
+}
+
+function montarResumo() {
+  const linhas = [
+    ["Contrato", $("codigoContrato").value.trim()],
+    ["Tecnologia", textoTecnologia($("tecnologia").value)],
+    ["Plano", $("planoDownloadMbps").value.trim() ? `${$("planoDownloadMbps").value.trim()} Mbps` : "não informado"],
+    ["Bairro", $("bairro").value.trim() || "não informado"],
+    ["Prioridade", $("prioridade-novo").selectedOptions[0].textContent],
+    ["Responsável", $("responsavel-novo").value.trim() || "quem fechar o chamado"],
+  ];
+  const dl = $("resumo-novo");
+  dl.textContent = "";
+  for (const [rotulo, valor] of linhas) {
+    const dt = document.createElement("dt");
+    dt.textContent = rotulo;
+    const dd = document.createElement("dd");
+    dd.textContent = valor;
+    dl.append(dt, dd);
+  }
+}
+
+document.querySelectorAll("[data-avancar]").forEach((btn) => {
+  // sem forcar: valida contrato no passo 1 antes de avançar
+  btn.addEventListener("click", () => mostrarPasso(Number(btn.dataset.avancar) + 1));
+});
+document.querySelectorAll("[data-voltar]").forEach((btn) => {
+  btn.addEventListener("click", () => mostrarPasso(Number(btn.dataset.voltar) - 1, { forcar: true }));
+});
+document.querySelectorAll("#trilha-novo .trilha-item").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const alvo = Number(btn.dataset.passoTrilha);
+    // ir para trás/atual: forçar; para frente: validar
+    mostrarPasso(alvo, alvo <= passoNovo ? { forcar: true } : undefined);
+  });
+});
+
+// Marca campos tocados para não sobrescrever escolha do atendente
+for (const id of ["tecnologia", "prioridade-novo", "responsavel-novo", "planoDownloadMbps", "bairro"]) {
+  $(id).addEventListener("change", () => {
+    $(id).dataset.tocado = "1";
+  });
+}
+
+$("codigoContrato").addEventListener("change", async () => {
+  const codigo = $("codigoContrato").value.trim();
+  const dica = $("contrato-dica");
+  dica.textContent = "";
+  if (!codigo) return;
+  try {
+    const corpo = await lerJson(
+      await fetch(`/atendimento/api/contratos/${encodeURIComponent(codigo)}/sugerir`),
+    );
+    if (!corpo.encontrado) return;
+    const partes = [];
+    if (corpo.planoMbps && !$("planoDownloadMbps").value) {
+      $("planoDownloadMbps").value = corpo.planoMbps;
+      partes.push(`plano ${corpo.planoMbps} Mbps`);
+    }
+    if (corpo.bairro && !$("bairro").value) {
+      $("bairro").value = corpo.bairro;
+      partes.push(`bairro ${corpo.bairro}`);
+    }
+    if (corpo.tecnologia && !$("tecnologia").dataset.tocado) {
+      $("tecnologia").value = corpo.tecnologia;
+      partes.push(`tecnologia ${textoTecnologia(corpo.tecnologia).toLowerCase()}`);
+    }
+    if (corpo.prioridade && !$("prioridade-novo").dataset.tocado) {
+      $("prioridade-novo").value = corpo.prioridade;
+    }
+    dica.textContent = partes.length
+      ? `Sugerimos: ${partes.join(" · ")} (último cadastro).`
+      : "Contrato já conhecido.";
+  } catch (e) { /* sugestão é só apoio */ }
+});
+
+/** Monta o corpo do e-mail (resumo formal das 2 vias de contato). */
+function montarEmail() {
+  if (!ultimoCriado) return null;
+  const para = ($("responsavel-novo").value.trim() || ultimoCriado.responsavel || "").trim();
+  const destino = para.includes("@") ? para : "";
+  const assunto = `Formulário de triagem — protocolo ${ultimoCriado.protocolo}`;
+  const corpo = [
+    "Olá!",
+    "",
+    `Estamos abrindo um atendimento para o contrato ${ultimoCriado.contrato}.`,
+    `Protocolo: ${ultimoCriado.protocolo}`,
+    "",
+    "Por favor, preencha o formulário pelo link abaixo (leva 2 a 3 minutos):",
+    ultimoCriado.link,
+    "",
+    `O link é válido até ${formatarData(ultimoCriado.expiraEm)} e pode ser usado uma única vez.`,
+    "",
+    "As respostas, fotos e testes chegam direto no nosso painel de triagem.",
+    "",
+    "Obrigado!",
+  ].join("\r\n");
+  return { destino, assunto, corpo };
+}
+
+$("btn-email").addEventListener("click", () => {
+  const erro = $("erro-email");
+  const ok = $("msg-email");
+  erro.textContent = "";
+  ok.hidden = true;
+  const dados = montarEmail();
+  if (!dados) {
+    erro.textContent = "Nenhum chamado criado nesta sessão.";
+    return;
+  }
+  const href = `mailto:${encodeURIComponent(dados.destino)}?subject=${encodeURIComponent(dados.assunto)}&body=${encodeURIComponent(dados.corpo)}`;
+  try {
+    window.location.href = href;
+    ok.hidden = false;
+  } catch {
+    erro.textContent = "Não foi possível abrir o app de e-mail. Use o pré-visualizar e copie o texto.";
+  }
+});
+
 $("form-novo").addEventListener("submit", async (evento) => {
   evento.preventDefault();
+  if (passoNovo !== 4) {
+    mostrarPasso(Math.min(passoNovo + 1, 4), { forcar: true });
+    return;
+  }
   $("erro-criar").textContent = "";
+  const codigo = $("codigoContrato").value.trim();
+  if (!codigo) {
+    mostrarPasso(1, { forcar: true });
+    $("erro-passo-1").textContent = "Informe o código do contrato para criar o chamado.";
+    return;
+  }
   const btn = $("btn-criar");
   btn.disabled = true;
   const planoTexto = $("planoDownloadMbps").value.trim();
+  const dadosEnvio = {
+    codigoContrato: $("codigoContrato").value.trim(),
+    tecnologia: $("tecnologia").value,
+    planoDownloadMbps: planoTexto === "" ? null : Number(planoTexto),
+    bairro: $("bairro").value.trim() || null,
+    responsavel: $("responsavel-novo").value.trim() || null,
+    prioridade: $("prioridade-novo").value,
+  };
   try {
     const corpo = await lerJson(
       await fetch("/atendimento/api/chamados", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          codigoContrato: $("codigoContrato").value.trim(),
-          tecnologia: $("tecnologia").value,
-          planoDownloadMbps: planoTexto === "" ? null : Number(planoTexto),
-        }),
+        body: JSON.stringify(dadosEnvio),
       }),
     );
+    ultimoCriado = {
+      link: corpo.link,
+      protocolo: corpo.protocolo,
+      contrato: corpo.codigoContrato,
+      expiraEm: corpo.tokenExpiraEm,
+      responsavel: dadosEnvio.responsavel,
+    };
     $("linkTexto").value = corpo.link;
     $("link-meta").textContent =
       `Protocolo ${corpo.protocolo} · válido até ${formatarData(corpo.tokenExpiraEm)} (48h).`;
+    const preview = montarEmail();
+    if (preview) {
+      $("email-preview-corpo").textContent =
+        `Para: ${preview.destino || "(digitar)"}\nAssunto: ${preview.assunto}\n\n${preview.corpo}`;
+    }
     $("link-gerado").hidden = false;
+    $("form-novo").hidden = true;
     ultimoCriadoId = corpo.id;
+    idsCriadosPorMim.add(corpo.id);
     $("btn-ver-chamado").hidden = false;
     $("btn-criar-outro").hidden = false;
-    $("form-novo").reset();
+    salvarUltimoUso({
+      tecnologia: dadosEnvio.tecnologia,
+      prioridade: dadosEnvio.prioridade,
+      responsavel: dadosEnvio.responsavel || emailAtual,
+    });
     await carregarLista();
   } catch (e) {
     $("erro-criar").textContent = e.message;
@@ -576,9 +1076,35 @@ $("btn-copiar").addEventListener("click", async () => {
   try {
     await navigator.clipboard.writeText(campo.value);
     $("btn-copiar").textContent = "Copiado!";
-    setTimeout(() => ($("btn-copiar").textContent = "Copiar"), 2000);
+    setTimeout(() => ($("btn-copiar").textContent = "Copiar link"), 2000);
   } catch {
     document.execCommand("copy");
+  }
+});
+
+$("btn-voltar-lista").addEventListener("click", () => irPara("/chamados"));
+
+$("form-atribuicao").addEventListener("submit", async (evento) => {
+  evento.preventDefault();
+  $("atrib-erro").textContent = "";
+  $("atrib-ok").textContent = "";
+  if (chamadoAtualId === null) return;
+  try {
+    await lerJson(
+      await fetch(`/atendimento/api/chamados/${chamadoAtualId}/atribuir`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          responsavel: $("atrib-responsavel").value.trim() || null,
+          prioridade: $("atrib-prioridade").value,
+        }),
+      }),
+    );
+    $("atrib-ok").textContent = "Atribuição atualizada.";
+    await carregarLista();
+    await abrirDetalhe(chamadoAtualId);
+  } catch (e) {
+    $("atrib-erro").textContent = e.message;
   }
 });
 
@@ -602,39 +1128,122 @@ $("form-fechamento").addEventListener("submit", async (evento) => {
     const corpo = await lerJson(
       await fetch(`/atendimento/api/chamados/${chamadoAtualId}`),
     );
-    mostrarDetalhe(corpo.chamado, corpo.submissao, corpo.fotos, corpo.testes, corpo.fechamento);
+    mostrarDetalhe(corpo.chamado, corpo.submissao, corpo.fotos, corpo.testes, corpo.fechamento, corpo.equipamento);
     await carregarLista();
   } catch (e) {
     $("fech-erro").textContent = e.message;
   }
 });
 
-$("btn-atualizar").addEventListener("click", carregarLista);
-$("btn-atalho-atualizar").addEventListener("click", carregarLista);
+$("btn-atualizar").addEventListener("click", () => carregarLista());
+$("btn-atalho-atualizar").addEventListener("click", () => carregarLista());
+$("btn-topo-atualizar").addEventListener("click", () => carregarLista());
 
-// Abas do painel (persiste a última aba aberta)
-function mostrarAba(nome) {
-  for (const aba of ["visao", "chamados", "novo"]) {
-    $(`aba-${aba}`).hidden = aba !== nome;
-  }
-  document.querySelectorAll("[data-aba]").forEach((botao) => {
-    const ativa = botao.dataset.aba === nome;
-    botao.classList.toggle("ativa", ativa);
-    botao.setAttribute("aria-selected", String(ativa));
-  });
-  try {
-    localStorage.setItem("netlens-aba", nome);
-  } catch (e) { /* sem localStorage: vale só nesta visita */ }
-  window.scrollTo({ top: 0 });
+// ---- Rotas (hash): cada item do menu lateral é uma tela com endereço próprio ----
+const TELAS = {
+  visao: { rota: "/", titulo: "Visão geral" },
+  chamados: { rota: "/chamados", titulo: "Chamados" },
+  novo: { rota: "/novo", titulo: "Novo chamado" },
+  usuarios: { rota: "/usuarios", titulo: "Usuários do sistema" },
+  conta: { rota: "/conta", titulo: "Alterar senha" },
+};
+const IDS_TELAS = {
+  visao: "aba-visao",
+  chamados: "aba-chamados",
+  novo: "aba-novo",
+  usuarios: "aba-usuarios",
+  conta: "aba-conta",
+};
+let identidadeConhecida = false;
+let aposRota = null;
+
+function rotaAtual() {
+  return (location.hash || "#/").replace(/^#/, "");
 }
 
-document.querySelectorAll("[data-aba]").forEach((botao) => {
-  botao.addEventListener("click", () => mostrarAba(botao.dataset.aba));
+function processarRota() {
+  const rota = rotaAtual();
+  let tela = null;
+  let chamadoId = null;
+  if (rota.startsWith("/chamado/")) {
+    tela = "chamados";
+    chamadoId = Number(rota.split("/")[2]);
+  } else {
+    tela = Object.keys(TELAS).find((nome) => TELAS[nome].rota === rota) || "visao";
+  }
+  if (tela === "usuarios" && identidadeConhecida && papelAtual !== "admin") {
+    location.replace("#/");
+    return;
+  }
+
+  for (const [nome, id] of Object.entries(IDS_TELAS)) {
+    $(id).hidden = nome !== tela;
+  }
+  $("titulo-tela").textContent = TELAS[tela].titulo;
+  $("topbar-acoes").hidden = tela !== "visao" && tela !== "chamados";
+
+  const rotaMenu = TELAS[tela].rota;
+  document.querySelectorAll("[data-rota]").forEach((botao) => {
+    const ativo = botao.dataset.rota === rotaMenu;
+    botao.classList.toggle("ativa", ativo);
+    if (ativo) botao.setAttribute("aria-current", "page");
+    else botao.removeAttribute("aria-current");
+  });
+
+  if (tela === "chamados") {
+    if (chamadoId) {
+      $("area-lista").hidden = true;
+      abrirDetalhe(chamadoId);
+    } else {
+      fecharDetalhe();
+    }
+  }
+  if (tela === "usuarios") carregarUsuarios();
+  if (tela === "novo" && $("link-gerado").hidden) {
+    mostrarPasso(1, { forcar: true });
+  }
+
+  fecharDrawer();
+  window.scrollTo({ top: 0 });
+  if (aposRota) {
+    const cb = aposRota;
+    aposRota = null;
+    cb();
+  }
+}
+
+function irPara(rota, apos) {
+  if (apos) aposRota = apos;
+  if (rotaAtual() === rota) processarRota();
+  else location.hash = "#" + rota;
+}
+
+function abrirChamado(id) {
+  irPara(`/chamado/${id}`);
+}
+
+function fecharDetalhe() {
+  $("secao-detalhe").hidden = true;
+  $("area-lista").hidden = false;
+  chamadoAtualId = null;
+  renderizarLista();
+}
+
+// Drawer do menu no celular
+function fecharDrawer() {
+  $("sidebar").classList.remove("aberta");
+  $("app-overlay").hidden = true;
+  $("btn-menu").setAttribute("aria-expanded", "false");
+}
+
+document.querySelectorAll("[data-rota]").forEach((botao) => {
+  botao.addEventListener("click", () => irPara(botao.dataset.rota));
 });
-document.querySelectorAll("[data-acao-aba]").forEach((botao) => {
+document.querySelectorAll("[data-acao-rota]").forEach((botao) => {
   botao.addEventListener("click", () => {
-    mostrarAba(botao.dataset.acaoAba);
-    if (botao.dataset.acaoAba === "novo") $("codigoContrato").focus();
+    irPara(botao.dataset.acaoRota, () => {
+      if (botao.dataset.acaoRota === "/novo") $("codigoContrato").focus();
+    });
   });
 });
 
@@ -663,43 +1272,542 @@ $("btn-pagina-prox").addEventListener("click", () => {
   $("lista").scrollIntoView({ behavior: "smooth", block: "start" });
 });
 
-// Atalhos: 1/2/3 abas, "/" busca, "R" atualiza (fora de campos de texto)
+// Atalhos: 1/2/3 telas, "/" busca, "R" atualiza (fora de campos)
 document.addEventListener("keydown", (evento) => {
   const alvo = evento.target;
   if (alvo.matches("input, select, textarea") || alvo.isContentEditable) return;
-  if (evento.key === "1") mostrarAba("visao");
-  else if (evento.key === "2") mostrarAba("chamados");
-  else if (evento.key === "3") mostrarAba("novo");
+  if (evento.key === "1") irPara("/");
+  else if (evento.key === "2") irPara("/chamados");
+  else if (evento.key === "3") irPara("/novo");
   else if (evento.key === "/") {
     evento.preventDefault();
-    mostrarAba("chamados");
-    $("busca-chamado").focus();
+    irPara("/chamados", () => $("busca-chamado").focus());
   } else if (evento.key.toLowerCase() === "r") {
-(function restaurarAba() {
-  let inicial = "visao";
-  try {
-    const salva = localStorage.getItem("netlens-aba");
-    if (["visao", "chamados", "novo"].includes(salva)) inicial = salva;
-  } catch (e) { /* sem localStorage */ }
-  mostrarAba(inicial);
-})();
-
-carregarLista();
+    carregarLista();
+  } else if (evento.key === "Escape") {
+    fecharDrawer();
   }
 });
 
+window.addEventListener("hashchange", processarRota);
+
 $("btn-ver-chamado").addEventListener("click", () => {
-  if (ultimoCriadoId !== null) {
-    mostrarAba("chamados");
-    abrirDetalhe(ultimoCriadoId);
-  }
+  if (ultimoCriadoId !== null) abrirChamado(ultimoCriadoId);
 });
 $("btn-criar-outro").addEventListener("click", () => {
   $("link-gerado").hidden = true;
-  $("btn-ver-chamado").hidden = true;
-  $("btn-criar-outro").hidden = true;
+  $("form-novo").hidden = false;
+  $("form-novo").reset();
+  delete $("tecnologia").dataset.tocado;
+  delete $("prioridade-novo").dataset.tocado;
+  delete $("responsavel-novo").dataset.tocado;
+  delete $("planoDownloadMbps").dataset.tocado;
+  delete $("bairro").dataset.tocado;
+  ultimoCriado = null;
   ultimoCriadoId = null;
-  $("codigoContrato").focus();
+  $("contrato-dica").textContent = "";
+  aplicarUltimoUso();
+  mostrarPasso(1, { forcar: true });
+});
+
+// ---- Inteligência operacional (agregado no servidor) ----
+function pctTexto(valor) {
+  return valor === null || valor === undefined ? "—" : `${valor}%`;
+}
+
+function preencherAnalytics(d) {
+  const sub = d.chamadosComSubmissao || 0;
+  const incN = (d.diagnostico && d.diagnostico["INC-01"]) || 0;
+  $("an-inc").textContent = sub ? `${Math.round((incN / sub) * 100)}% (${incN}/${sub})` : "—";
+  $("an-acuracia").textContent = pctTexto(d.acuracia && d.acuracia.semInc01 ? d.acuracia.semInc01.pct : null);
+  $("an-acuracia-geral").textContent = pctTexto(d.acuracia && d.acuracia.geral ? d.acuracia.geral.pct : null);
+  $("an-cabo").textContent = pctTexto(d.evidencia ? d.evidencia.comTesteCaboPct : null);
+  $("an-foto").textContent = pctTexto(d.evidencia ? d.evidencia.comFotoPct : null);
+  $("an-reinc").textContent = `${d.reincidencia ? d.reincidencia.contratosRepetidos : 0}`;
+  const horas = (v) => (v === null || v === undefined ? "—" : `${v} h`);
+  const ajudouSim = d.mensagens && d.mensagens.porResumoAjudou && d.mensagens.porResumoAjudou.sim
+    ? d.mensagens.porResumoAjudou.sim.total : 0;
+  const ajudouPct = d.mensagens && d.mensagens.fechados
+    ? `${Math.round((ajudouSim / d.mensagens.fechados) * 100)}%` : "—";
+  $("an-tempos").textContent =
+    `Tempo médio até o cliente enviar: ${horas(d.temposHoras ? d.temposHoras.linkAteEnvio : null)}` +
+    ` · envio→fechamento: ${horas(d.temposHoras ? d.temposHoras.envioAteFechamento : null)}` +
+    ` · mensagens por chamado fechado: ${d.mensagens && d.mensagens.media !== null ? d.mensagens.media : "—"}` +
+    ` · resumo ajudou (sim): ${ajudouPct}` +
+    ` · em atraso de SLA: ${d.sla ? d.sla.atrasados : "—"}`;
+  $("an-bairros").textContent = d.bairros && d.bairros.length
+    ? `Bairros com mais chamados: ${d.bairros.map((b) => `${b.bairro} (${b.total})`).join(" · ")}`
+    : "Sem bairro informado nos chamados.";
+}
+
+async function carregarAnalytics() {
+  try {
+    const dados = await lerJson(await fetch("/atendimento/api/analytics"));
+    preencherAnalytics(dados);
+  } catch (e) { /* o painel segue com os indicadores básicos da lista */ }
+}
+
+// ---- Alerta de novo chamado: banner + som + atualização automática ----
+const TITULO_COM_ALERTA = "• Novo chamado — Atendimento";
+const tituloOriginal = document.title;
+
+function somEstaLigado() {
+  try {
+    return localStorage.getItem("netlens-som") !== "desligado";
+  } catch (e) {
+    return true;
+  }
+}
+
+let contextoAudio = null;
+function garantirAudio() {
+  const AudioCtor = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtor) return null;
+  if (!contextoAudio) {
+    try {
+      contextoAudio = new AudioCtor();
+    } catch (e) {
+      return null;
+    }
+  }
+  if (contextoAudio.state === "suspended") contextoAudio.resume().catch(() => {});
+  return contextoAudio;
+}
+// O navegador só libera som após um gesto do usuário: destravar já no 1º toque/tecla.
+document.addEventListener("pointerdown", () => garantirAudio(), { passive: true });
+document.addEventListener("keydown", () => garantirAudio());
+
+function tocarSomNovoChamado() {
+  if (!somEstaLigado()) return;
+  const ctx = garantirAudio();
+  if (!ctx || ctx.state !== "running") return;
+  try {
+    const inicio = ctx.currentTime;
+    [[880, 0], [1318.5, 0.14]].forEach(([frequencia, atraso]) => {
+      const oscilador = ctx.createOscillator();
+      const ganho = ctx.createGain();
+      oscilador.type = "sine";
+      oscilador.frequency.value = frequencia;
+      ganho.gain.setValueAtTime(0.0001, inicio + atraso);
+      ganho.gain.exponentialRampToValueAtTime(0.12, inicio + atraso + 0.02);
+      ganho.gain.exponentialRampToValueAtTime(0.0001, inicio + atraso + 0.2);
+      oscilador.connect(ganho).connect(ctx.destination);
+      oscilador.start(inicio + atraso);
+      oscilador.stop(inicio + atraso + 0.22);
+    });
+  } catch (e) { /* sem som: o banner continua valendo */ }
+}
+
+function esconderAlertaNovidade() {
+  $("alerta-novo").hidden = true;
+  document.title = tituloOriginal;
+  if (alertaTimer) {
+    clearTimeout(alertaTimer);
+    alertaTimer = null;
+  }
+}
+
+function mostrarAlertaNovidade(eventos) {
+  const enviados = eventos.filter((e) => e.tipo === "enviado");
+  const texto = $("alerta-novo-texto");
+  if (enviados.length) {
+    const c = enviados[enviados.length - 1].chamado;
+    texto.textContent = enviados.length > 1
+      ? `${enviados.length} novos chamados enviados pelos clientes`
+      : `Novo envio do cliente — ${c.protocolo} (contrato ${c.codigoContrato})`;
+  } else {
+    const c = eventos[eventos.length - 1].chamado;
+    texto.textContent = eventos.length > 1
+      ? `${eventos.length} novos chamados criados`
+      : `Novo chamado criado — ${c.protocolo} (contrato ${c.codigoContrato})`;
+  }
+  alertaUltimoChamadoId = eventos[eventos.length - 1].chamado.id;
+  $("alerta-novo").hidden = false;
+  document.title = TITULO_COM_ALERTA;
+  tocarSomNovoChamado();
+  if (alertaTimer) clearTimeout(alertaTimer);
+  alertaTimer = setTimeout(esconderAlertaNovidade, 30000);
+}
+
+$("btn-alerta-fechar").addEventListener("click", esconderAlertaNovidade);
+$("btn-alerta-ver").addEventListener("click", () => {
+  esconderAlertaNovidade();
+  if (alertaUltimoChamadoId !== null) abrirChamado(alertaUltimoChamadoId);
+  else irPara("/chamados");
+});
+
+// Botão liga/desliga do som (persistido, como o tema)
+(function configurarSom() {
+  const botao = $("btn-som");
+  if (!botao) return;
+  const refletir = () => {
+    const ligado = somEstaLigado();
+    botao.setAttribute("aria-pressed", String(ligado));
+    botao.classList.toggle("ligado", ligado);
+  };
+  botao.addEventListener("click", () => {
+    const ligado = !somEstaLigado();
+    try {
+      localStorage.setItem("netlens-som", ligado ? "ligado" : "desligado");
+    } catch (e) { /* vale só nesta visita */ }
+    refletir();
+    if (ligado) tocarSomNovoChamado();
+  });
+  refletir();
+})();
+
+// Atualização automática: busca novidades mesmo sem clicar em Atualizar.
+setInterval(() => carregarLista(true), INTERVALO_ATUALIZACAO_MS);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) carregarLista(true);
+});
+
+// ---- Usuário atual, menu de configurações (engrenagem) e usuários ----
+let papelAtual = "atendente";
+
+async function carregarUsuarioAtual() {
+  try {
+    const corpo = await lerJson(await fetch("/api/auth/eu"));
+    const u = corpo.usuario;
+    papelAtual = u.papel;
+    identidadeConhecida = true;
+    emailAtual = u.email || "";
+    $("usuario-nome").textContent = u.nome || u.email;
+    const ini = $("usuario-iniciais");
+    if (ini) ini.textContent = iniciais(u.nome || u.email);
+    const papelEl = $("usuario-papel");
+    if (papelEl) papelEl.textContent = u.papel === "admin" ? "Administrador" : "Atendente";
+    $("usuario-atual").hidden = false;
+    $("bloco-admin").hidden = u.papel !== "admin";
+    if (rotaAtual().startsWith("/usuarios") && u.papel !== "admin") irPara("/");
+    aplicarUltimoUso();
+  } catch (e) {
+    window.location.href = "/login";
+  }
+}
+
+// Drawer do menu (celular) e ações do rodapé da lateral
+(function configurarMenuLateral() {
+  $("btn-menu").addEventListener("click", () => {
+    const aberta = !$("sidebar").classList.contains("aberta");
+    $("sidebar").classList.toggle("aberta", aberta);
+    $("app-overlay").hidden = !aberta;
+    $("btn-menu").setAttribute("aria-expanded", String(aberta));
+  });
+  $("app-overlay").addEventListener("click", fecharDrawer);
+  $("btn-sidebar-fechar").addEventListener("click", fecharDrawer);
+  $("menu-sair").addEventListener("click", async () => {
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } catch (e) { /* limpa cookie localmente de qualquer forma */ }
+    window.location.href = "/login";
+  });
+})();
+
+async function atualizarUsuario(id, dados) {
+  $("usuario-erro").textContent = "";
+  $("usuario-ok").textContent = "";
+  try {
+    await lerJson(
+      await fetch(`/atendimento/api/usuarios/${id}/atualizar`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(dados),
+      }),
+    );
+    await carregarUsuarios();
+  } catch (e) {
+    $("usuario-erro").textContent = e.message;
+  }
+}
+
+let usuariosCache = [];
+
+function iniciais(nome) {
+  return nome
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((parte) => parte[0]?.toUpperCase() || "")
+    .join("") || "?";
+}
+
+function fecharPainelUsuario(li) {
+  const painel = li.querySelector(".usuario-painel:not([hidden])");
+  if (painel) painel.hidden = true;
+}
+
+function criarPainelUsuario(classe, montar) {
+  const painel = document.createElement("div");
+  painel.className = `usuario-painel ${classe}`;
+  painel.hidden = true;
+  montar(painel);
+  return painel;
+}
+
+function renderizarUsuarios() {
+  const lista = $("lista-usuarios");
+  const busca = $("busca-usuario").value.trim().toLowerCase();
+  const filtrados = usuariosCache.filter(
+    (u) =>
+      !busca ||
+      u.nome.toLowerCase().includes(busca) ||
+      u.email.toLowerCase().includes(busca),
+  );
+  $("usuarios-contagem").textContent =
+    `${filtrados.length} de ${usuariosCache.length} usuário(s)` +
+    (busca ? " (filtro ativo)" : "");
+  lista.innerHTML = "";
+  if (!filtrados.length) {
+    const li = document.createElement("li");
+    li.className = "chamado-meta";
+    li.textContent = usuariosCache.length
+      ? "Nenhum usuário com essa busca."
+      : "Nenhum usuário cadastrado ainda. Use “+ Novo usuário” para o primeiro.";
+    lista.appendChild(li);
+    return;
+  }
+  for (const u of filtrados) {
+    const li = document.createElement("li");
+    li.className = "usuario-item";
+
+    const avatar = document.createElement("span");
+    avatar.className = "usuario-avatar";
+    avatar.textContent = iniciais(u.nome);
+    avatar.setAttribute("aria-hidden", "true");
+
+    const identidade = document.createElement("span");
+    identidade.className = "usuario-identidade";
+    const nomeEl = document.createElement("strong");
+    nomeEl.textContent = u.nome;
+    const emailEl = document.createElement("span");
+    emailEl.className = "chamado-meta";
+    emailEl.textContent = u.email;
+    identidade.append(nomeEl, emailEl);
+
+    // Papel: select direto na linha
+    const papelCampo = document.createElement("label");
+    papelCampo.className = "usuario-papel-campo";
+    papelCampo.textContent = "Papel";
+    const papelSelect = document.createElement("select");
+    papelSelect.className = "usuario-papel-select";
+    for (const [valor, rotulo] of [["atendente", "Atendente"], ["admin", "Administrador"]]) {
+      const opt = document.createElement("option");
+      opt.value = valor;
+      opt.textContent = rotulo;
+      opt.selected = u.papel === valor;
+      papelSelect.appendChild(opt);
+    }
+    papelSelect.addEventListener("change", () =>
+      atualizarUsuario(u.id, { papel: papelSelect.value }),
+    );
+    papelCampo.appendChild(papelSelect);
+
+    // Status: switch liga/desliga (com confirmação ao desativar)
+    const switchBtn = document.createElement("button");
+    switchBtn.type = "button";
+    switchBtn.className = `usuario-switch ${u.ativo ? "ligado" : ""}`;
+    switchBtn.setAttribute("role", "switch");
+    switchBtn.setAttribute("aria-checked", String(u.ativo));
+    switchBtn.setAttribute("aria-label", `${u.ativo ? "Desativar" : "Ativar"} ${u.nome}`);
+    const switchTrilho = document.createElement("span");
+    switchTrilho.className = "switch";
+    switchTrilho.setAttribute("aria-hidden", "true");
+    const switchTexto = document.createElement("span");
+    switchTexto.className = "usuario-switch-texto";
+    switchTexto.textContent = u.ativo ? "Ativo" : "Inativo";
+    switchBtn.append(switchTrilho, switchTexto);
+    switchBtn.addEventListener("click", () => {
+      if (u.ativo && !window.confirm(`Desativar ${u.nome}? As sessões dele serão encerradas.`)) {
+        return;
+      }
+      atualizarUsuario(u.id, { ativo: !u.ativo });
+    });
+
+    const acoes = document.createElement("span");
+    acoes.className = "acoes";
+    const btnEditar = document.createElement("button");
+    btnEditar.type = "button";
+    btnEditar.className = "secundario";
+    btnEditar.textContent = "Editar";
+    const btnSenha = document.createElement("button");
+    btnSenha.type = "button";
+    btnSenha.className = "secundario";
+    btnSenha.textContent = "Redefinir senha";
+    acoes.append(btnEditar, btnSenha);
+
+    // Painel de edição (nome/e-mail)
+    const painelEdicao = criarPainelUsuario("painel-edicao", (painel) => {
+      const campoNome = document.createElement("input");
+      campoNome.type = "text";
+      campoNome.value = u.nome;
+      campoNome.maxLength = 80;
+      campoNome.setAttribute("aria-label", `Nome de ${u.nome}`);
+      const campoEmail = document.createElement("input");
+      campoEmail.type = "email";
+      campoEmail.value = u.email;
+      campoEmail.maxLength = 120;
+      campoEmail.setAttribute("aria-label", `E-mail de ${u.nome}`);
+      const salvar = document.createElement("button");
+      salvar.type = "button";
+      salvar.className = "botao-gradiente";
+      salvar.textContent = "Salvar";
+      salvar.addEventListener("click", () => {
+        const nome = campoNome.value.trim();
+        const email = campoEmail.value.trim();
+        if (!nome) {
+          $("usuario-erro").textContent = "Informe o nome.";
+          return;
+        }
+        atualizarUsuario(u.id, { nome, email });
+      });
+      const cancelar = document.createElement("button");
+      cancelar.type = "button";
+      cancelar.className = "secundario";
+      cancelar.textContent = "Cancelar";
+      cancelar.addEventListener("click", () => (painel.hidden = true));
+      painel.append(campoNome, campoEmail, salvar, cancelar);
+    });
+
+    // Painel de redefinição de senha
+    const painelSenha = criarPainelUsuario("painel-senha", (painel) => {
+      const campoSenha = document.createElement("input");
+      campoSenha.type = "password";
+      campoSenha.minLength = 8;
+      campoSenha.placeholder = "Nova senha (mín. 8)";
+      campoSenha.setAttribute("aria-label", `Nova senha para ${u.email}`);
+      const olho = document.createElement("button");
+      olho.type = "button";
+      olho.className = "senha-olho senha-olho-dinamico";
+      olho.setAttribute("aria-label", "Mostrar senha");
+      olho.innerHTML =
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+      olho.addEventListener("click", () => {
+        const mostrar = campoSenha.type === "password";
+        campoSenha.type = mostrar ? "text" : "password";
+        olho.setAttribute("aria-pressed", String(mostrar));
+      });
+      const wrap = document.createElement("span");
+      wrap.className = "senha-campo";
+      wrap.append(campoSenha, olho);
+      const salvar = document.createElement("button");
+      salvar.type = "button";
+      salvar.className = "botao-gradiente";
+      salvar.textContent = "Salvar senha";
+      salvar.addEventListener("click", () => {
+        if (campoSenha.value.length < 8) {
+          $("usuario-erro").textContent = "A nova senha precisa de ao menos 8 caracteres.";
+          return;
+        }
+        atualizarUsuario(u.id, { senha: campoSenha.value });
+      });
+      const cancelar = document.createElement("button");
+      cancelar.type = "button";
+      cancelar.className = "secundario";
+      cancelar.textContent = "Cancelar";
+      cancelar.addEventListener("click", () => (painel.hidden = true));
+      painel.append(wrap, salvar, cancelar);
+    });
+
+    btnEditar.addEventListener("click", () => {
+      const aberto = painelEdicao.hidden;
+      fecharPainelUsuario(li);
+      painelEdicao.hidden = !aberto;
+      if (aberto) painelEdicao.querySelector("input").focus();
+    });
+    btnSenha.addEventListener("click", () => {
+      const aberto = painelSenha.hidden;
+      fecharPainelUsuario(li);
+      painelSenha.hidden = !aberto;
+      if (aberto) painelSenha.querySelector("input").focus();
+    });
+
+    li.append(avatar, identidade, papelCampo, switchBtn, acoes, painelEdicao, painelSenha);
+    lista.appendChild(li);
+  }
+}
+
+async function carregarUsuarios() {
+  try {
+    const corpo = await lerJson(await fetch("/atendimento/api/usuarios"));
+    usuariosCache = corpo.usuarios;
+    renderizarUsuarios();
+  } catch (e) {
+    $("usuario-erro").textContent = e.message;
+  }
+}
+
+$("busca-usuario").addEventListener("input", renderizarUsuarios);
+
+// Formulário de novo usuário (abre/fecha pelo botão do cabeçalho)
+function definirFormUsuarioAberto(aberto) {
+  $("cartao-form-usuario").hidden = !aberto;
+  $("usuarios-layout").classList.toggle("form-fechado", !aberto);
+  $("btn-novo-usuario").setAttribute("aria-expanded", String(aberto));
+  if (aberto) $("usuario-nome-novo").focus();
+}
+$("btn-novo-usuario").addEventListener("click", () =>
+  definirFormUsuarioAberto($("cartao-form-usuario").hidden),
+);
+$("btn-cancelar-usuario").addEventListener("click", () => {
+  $("form-usuario").reset();
+  definirFormUsuarioAberto(false);
+});
+
+$("form-usuario").addEventListener("submit", async (evento) => {
+  evento.preventDefault();
+  $("usuario-erro").textContent = "";
+  $("usuario-ok").textContent = "";
+  try {
+    await lerJson(
+      await fetch("/atendimento/api/usuarios", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          nome: $("usuario-nome-novo").value.trim(),
+          email: $("usuario-email-novo").value.trim(),
+          senha: $("usuario-senha-nova").value,
+          papel: $("usuario-papel-novo").value,
+        }),
+      }),
+    );
+    $("usuario-ok").textContent = "Usuário cadastrado.";
+    $("form-usuario").reset();
+    definirFormUsuarioAberto(false);
+    await carregarUsuarios();
+  } catch (e) {
+    $("usuario-erro").textContent = e.message;
+  }
+});
+
+carregarUsuarioAtual();
+
+// Tela "Alterar senha" (Conta)
+$("form-trocar-senha").addEventListener("submit", async (evento) => {
+  evento.preventDefault();
+  $("conta-erro").textContent = "";
+  $("conta-ok").textContent = "";
+  if ($("conta-senha-nova").value !== $("conta-senha-confirmar").value) {
+    $("conta-erro").textContent = "A confirmação não confere com a nova senha.";
+    $("conta-senha-confirmar").focus();
+    return;
+  }
+  try {
+    await lerJson(
+      await fetch("/api/auth/trocar-senha", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          senhaAtual: $("conta-senha-atual").value,
+          novaSenha: $("conta-senha-nova").value,
+        }),
+      }),
+    );
+    $("conta-ok").textContent = "Senha alterada. As outras sessões foram encerradas.";
+    $("form-trocar-senha").reset();
+  } catch (e) {
+    $("conta-erro").textContent = e.message;
+  }
 });
 
 // Tema escuro/claro (mesma chave do fluxo do cliente)
@@ -713,7 +1821,7 @@ $("btn-criar-outro").addEventListener("click", () => {
   const refletir = () => {
     const escuro = efetivoEscuro();
     botao.setAttribute("aria-pressed", String(escuro));
-    botao.textContent = escuro ? "Tema escuro" : "Tema claro";
+    botao.classList.toggle("ligado", escuro);
   };
   botao.addEventListener("click", () => {
     const escuro = !efetivoEscuro();
@@ -726,4 +1834,6 @@ $("btn-criar-outro").addEventListener("click", () => {
   refletir();
 })();
 
+// Primeira tela: a rota da URL (ou a raiz)
 carregarLista();
+processarRota();

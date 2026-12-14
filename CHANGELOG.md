@@ -7,9 +7,41 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+Baseline pré-refactor (checkpoint sobre a 0.1.0; ainda sem bump de versão).
+
 ### Adicionado
 
-- _Em preparação: piloto com chamados reais e calibração dos limites de diagnóstico._
+- **Schema (migrations 0006–0010):** bairro e RADIO-01 (0006); responsável,
+  prioridade e prazo de SLA (0007); equipamentos, auditoria e métricas
+  diárias (0008); usuários/sessões do login próprio (0009); rate-limit de
+  login, recuperação de senha e plano/bairro no coletor (0010).
+- **Diagnóstico:** RADIO-01 como código próprio, precedência ENTR-01 antes
+  de APAR-01 com cabo ruim, limiar de 60% inclusivo e limites configuráveis
+  por env (`LIMITE_*_PCT`).
+- **Painel:** dashboard com analytics operacional (`/atendimento/api/analytics`),
+  alerta sonoro/atualização automática, cards de chamados em 2 linhas,
+  navegação por menu lateral + router por hash (`#/`, `#/chamados`,
+  `#/novo`, `#/usuarios`, `#/conta`), tela de Usuários completa, wizard em
+  4 passos no Novo chamado (sugestão por contrato, pré-preenchimento,
+  envio do resumo por e-mail) e acompanhamento pós-envio do cliente.
+- **Login próprio:** senha PBKDF2, primeiro-admin automático, papéis
+  admin/atendente, sessão HttpOnly, **login com Google** (OAuth2/OIDC,
+  auto-cadastro só com `GOOGLE_PERMITIR_CADASTRO=1`), recuperação de senha
+  por e-mail, troca de senha e limpeza de sessões/tokens no Cron.
+- **Integrações:** coletor de equipamentos (`portal/coletor/coletor.py`,
+  CSV/SNMP) com snapshot (`/api/equipamentos/snapshot`), webhook a cada
+  envio, alertas opcionais por e-mail (Resend) e WhatsApp Cloud API,
+  relatório mensal por e-mail, `MEDICAO_URL`, branding por `PROVIDER_NAME`
+  e vários ASNs em `PROVIDER_ASN`.
+- **Operação:** `GET /saude` e headers de segurança; scripts versionados
+  (`verificar-producao.mjs`, `fake-google.py`, `smoke-google.py`); simulação
+  de operação documentada em `portal/docs/simulacao-provedor.md`.
+
+### Segurança
+
+- Rate-limit de login (5 falhas/15 min → 429); tokens de recuperação com
+  hash, validade de 1h e uso único; identidade fail-closed (sessão >
+  `DEV_MODE` local > Access cadastrado) e auditoria com identidade real.
 
 ## [0.1.0] - 2026-12-13
 

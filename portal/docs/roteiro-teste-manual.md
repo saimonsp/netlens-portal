@@ -15,9 +15,22 @@ ajudou (sim / em parte / não).
 
 ## Fluxo do atendente
 
-1. Abra `/atendimento` e crie um chamado de teste (contrato fictício, fibra, plano 300).
-2. Copie o link gerado e confira: protocolo `NL-…` e validade de 48h.
+1. Abra `/atendimento` e crie um chamado de teste pelo **wizard de 4
+   passos** (contrato → plano → atendimento → enviar):
+   - [ ] Passo 1 exige o código do contrato (Continuar sem valor mostra aviso).
+   - [ ] Digitando um contrato já usado, plano/bairro/tecnologia aparecem
+         como sugestão (e a dica cita o último cadastro).
+   - [ ] Trilha no topo navega; “Voltar” preserva o que já foi preenchido.
+   - [ ] Passo 4 mostra o resumo completo antes de criar.
+   - [ ] Responsável vem pré-preenchido com seu e-mail.
+2. Depois de criar, confira o link: protocolo `NL-…` e validade de 48h.
+   - [ ] “Copiar link” copia a URL.
+   - [ ] “Enviar e-mail com resumo” abre o app de e-mail com assunto,
+         protocolo, link e validade; o preview em “Pré-visualizar”
+         mostra o mesmo texto.
 3. Crie também um chamado de rádio para comparar o diagnóstico depois.
+   - [ ] “Criar outro” volta ao passo 1 e reaplica o último uso
+         (tecnologia/prioridade/responsável).
 
 ## Fluxo do cliente (link, no celular)
 
@@ -84,12 +97,27 @@ cliente e no detalhe do atendente:
 
 ## Painel do atendente
 
-1. Abra o detalhe de um chamado enviado: respostas, testes, diagnóstico e
-   miniaturas das fotos devem estar visíveis.
-2. Preencha o fechamento (causa real, nº de mensagens, resumo ajudou) e
+1. Abra a raiz (`/`): com sessão deve cair direto no painel; sem sessão,
+   redireciona para `/login`. No login, confira “Continuar com Google”
+   no topo, e-mail/senha com olho, “Esqueci minha senha” e — sem
+   usuários — o aviso de primeiro acesso com link.
+2. Navegue pelo menu lateral: Visão geral, Chamados (badge), Novo
+   chamado, Conta → Alterar senha e (admin) Administração → Usuários.
+   Confira que a URL muda (`#/chamados` etc.), que recarregar mantém a
+   tela e que o botão voltar do navegador funciona. No celular, o
+   hambúrguer abre o drawer e um toque fora fecha.
+3. Abra o detalhe de um chamado enviado: a lista some, a URL vira
+   `#/chamado/<id>`, e “‹ Voltar aos chamados” retorna à lista;
+   respostas, testes, diagnóstico e miniaturas das fotos devem estar
+   visíveis.
+4. Preencha o fechamento (causa real, nº de mensagens, resumo ajudou) e
    salve. Confira que o status virou `fechado` na lista e que salvar de
    novo atualiza em vez de duplicar.
-3. Exporte o CSV e abra numa planilha: uma linha por chamado, colunas de
+5. Em Usuários (admin): cadastre, busque, troque o papel pelo select,
+   desative com confirmação, edite nome/e-mail e redefinir senha em
+   painel inline. Em Conta, troque sua senha sem `prompt()` e confirme
+   que as outras sessões caem.
+6. Exporte o CSV e abra numa planilha: uma linha por chamado, colunas de
    testes/diagnóstico preenchidas, vírgulas dentro de textos não quebram
    as colunas.
 

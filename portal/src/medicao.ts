@@ -84,17 +84,21 @@ export function verificarRede(request: Request, env: Env): VerificacaoRede {
   const cf = (request as unknown as { cf?: { asn?: number } }).cf;
   const asnOrigem =
     typeof cf?.asn === "number" && Number.isFinite(cf.asn) ? cf.asn : null;
-  const provedorBruto = Number.parseInt(env.PROVIDER_ASN ?? "", 10);
-  const asnProvedor =
-    Number.isInteger(provedorBruto) && provedorBruto > 0 ? provedorBruto : null;
+  // Aceita vários ASNs separados por vírgula (provedor com ASN de
+  // parceiro/upstream): basta um deles bater para estar "na rede".
+  const asnsProvedor = (env.PROVIDER_ASN ?? "")
+    .split(",")
+    .map((trecho) => Number.parseInt(trecho.trim(), 10))
+    .filter((n) => Number.isInteger(n) && n > 0);
+  const asnProvedor = asnsProvedor[0] ?? null;
 
-  if (asnOrigem === null || asnProvedor === null) {
+  if (asnOrigem === null || asnsProvedor.length === 0) {
     return { asnOrigem, asnProvedor, mesmaRede: null, comparacao: "nao_medida" };
   }
   return {
     asnOrigem,
     asnProvedor,
-    mesmaRede: asnOrigem === asnProvedor,
+    mesmaRede: asnsProvedor.includes(asnOrigem),
     comparacao: "ok",
   };
 }

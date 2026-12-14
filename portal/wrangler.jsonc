@@ -9,13 +9,41 @@
   // devem ser ajustados aqui (site/staging) ou via `wrangler deploy --var`.
   "vars": {
     "PROVIDER_NAME": "Provedor Teste",
+    // Pode listar vários ASNs separados por vírgula (ex.: "12345,67890").
     "PROVIDER_ASN": "0",
-    "WHATSAPP_NUMBER": ""
+    "WHATSAPP_NUMBER": "",
+    // URL que recebe POST JSON quando o cliente envia um chamado (vazio = desligado).
+    "WEBHOOK_URL": "",
+    // Dias até a exclusão automática (30 = padrão).
+    "RETENCAO_DIAS": "30",
+    // Segredo do coletor de equipamentos (header x-netlens-secret). Vazio = desligado.
+    "EQUIPAMENTOS_SECRET": "",
+    // Login com Google: credenciais do Google Cloud (secret via wrangler secret).
+    // GOOGLE_PERMITIR_CADASTRO=1 auto-cadastra atendente no 1º login Google.
+    "GOOGLE_CLIENT_ID": "",
+    "GOOGLE_CLIENT_SECRET": "",
+    "GOOGLE_PERMITIR_CADASTRO": "",
+    "GOOGLE_AUTH_URL": "",
+    "GOOGLE_TOKEN_URL": "",
+    "GOOGLE_JWKS_URL": "",
+    // Origem de servidor de medição compatível (/__down, /__up). Vazio = este portal.
+    "MEDICAO_URL": "",
+    // Alertas opcionais: e-mail (Resend) e WhatsApp Cloud API. Vazios = desligados.
+    "RESEND_API_KEY": "",
+    "RESEND_API_URL": "",
+    "ALERTA_EMAIL_TO": "",
+    "ALERTA_EMAIL_FROM": "",
+    "WHATSAPP_API_TOKEN": "",
+    "WHATSAPP_PHONE_ID": "",
+    "WHATSAPP_API_URL": "",
+    "ALERTA_WHATSAPP_TO": ""
   },
 
   "assets": {
     "directory": "./public",
-    "binding": "ASSETS"
+    "binding": "ASSETS",
+    // Worker primeiro: permite aplicar PROVIDER_NAME no HTML (branding por env).
+    "run_worker_first": true
   },
 
   "d1_databases": [
