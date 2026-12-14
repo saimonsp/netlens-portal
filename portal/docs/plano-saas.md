@@ -67,10 +67,10 @@ Conferido nesta sessão — não assuma sem reconferir (`git status`, porta, tes
 | Decisão | Fase | Estado |
 |---|---|---|
 | Gateway de pagamento (Stripe/Asaas/outro), planos, trial e período de graça do bloqueio | E | ⏳ pendente — não presumir |
-| E-mail único global ou único por tenant; slug/domínio por tenant | D | ⏳ pendente |
-| Cloudflare Access: vira camada opcional/legada ou sai? Hoje protege produção; o login próprio (0009) já é a identidade principal em dev | D | ⏳ pendente — nunca ligar `DEV_MODE` em prod |
+| E-mail único global ou único por tenant; slug/domínio por tenant | D | ✅ decidido 2026-12-14: **único por tenant**; **sem slug agora** (tenant pelo usuário/token; slug/domínio só na Fase F) |
+| Cloudflare Access: vira camada opcional/legada ou sai? Hoje protege produção; o login próprio (0009) já é a identidade principal em dev | D | ✅ decidido 2026-12-14: **opcional por tenant** (`tenants.access_ativo`, padrão desligado); login próprio é a identidade principal — nunca ligar `DEV_MODE` em prod |
 | Papéis do fluxo de aprovação em campo (quem aprova/rejeita) | E | ⏳ pendente |
-| `PROVIDER_*`/ASN/WhatsApp/webhook por tenant (tabela de configuração vs env) | D | ⏳ pendente |
+| `PROVIDER_*`/ASN/WhatsApp/webhook por tenant (tabela de configuração vs env) | D | ✅ decidido 2026-12-14: **colunas na tabela `tenants`** (nome/asn/whatsapp/webhook/medição); env do Worker só p/ segredos globais |
 
 ---
 
@@ -182,11 +182,14 @@ Branch: `refactor/clean-architecture` (commits por fatia).
 
 ### Fase D — SaaS multi-tenant (`tenant_id`)
 
-- [ ] D1. Migration: tabela `tenants` + `tenant_id` em chamados, usuários,
+- [x] D1. Migration: tabela `tenants` + `tenant_id` em chamados, usuários,
       sessões, fotos (metadado), equipamentos, auditoria, métricas,
       tokens/links; backfill com tenant-semente (provedor atual) e só então
-      `NOT NULL` + índices compostos `(tenant_id, …)`
-- [ ] D2. Resolver pendências §2.3 (e-mail único, slug, Access, config por tenant)
+      `NOT NULL` + índices compostos `(tenant_id, …)` ✅ migration `0011`
+      (`DEFAULT 1` = backfill; escopo explícito é a D3)
+- [ ] D1b. Antes do 2º tenant: recriar `usuarios` trocando o
+      `UNIQUE(email)` global (0009) por `UNIQUE(tenant_id, email)`
+- [x] D2. Resolver pendências §2.3 (e-mail único, slug, Access, config por tenant) ✅ 2026-12-14
 - [ ] D3. Toda query/rota escopada por tenant; sessão carrega `tenant_id`
 - [ ] D4. Testes de isolamento: recurso de outro tenant = 404 (IDOR),
       token de cliente de outro tenant não vaza, coletor com segredo de
@@ -285,7 +288,8 @@ descartado: criaria histórico falso e arriscado para ganho nulo.
 | 2026-12-14 | Fase C4 | ✅ `refactor/clean-architecture`: auth em `infra/usuario-repository.ts` + casos de uso `application/` (identidade/sessão/usuários/Google, 3 commits), +24 testes; 117/117, typecheck e smoke (login/CRUD/403-por-cookie/trocar-senha/desativar/Google-503, usuário de teste removido) verdes; merge local sem push |
 | 2026-12-14 | Fase C5 | ✅ `refactor/clean-architecture`: `executarCron` em `src/infra/cron.ts`, +5 testes; 122/122, typecheck e smoke via `__scheduled` local (`--test-scheduled`: logs de sessões/métricas/limpeza idênticos) verdes; merge local sem push |
 | 2026-12-14 | Fase C6 | ✅ `refactor/clean-architecture`: handlers em `src/http/`, `index.ts` roteador fino (232 linhas), mapa do CONTINUAR atualizado; smoke completo (páginas/assets/lista/detalhe/cliente/medição `?bytes=`/login) verde, teste removido do DB local. **Fase C concluída** (122/122); merge local sem push |
-| — | Fases D–F | ⏳ não iniciadas |
+| 2026-12-14 | Fase D (D2+D1) | ✅ Decisões da §2.3 respondidas pelo dono (e-mail por tenant, sem slug agora, Access opcional por tenant, config em `tenants`); `feature/multi-tenant`: migration `0011_tenants` (tenant-semente, `tenant_id` DEFAULT 1, métricas PK composta) validada em sqlite scratch e no D1 local (cron gravando com tenant); merge local sem push |
+| — | Fases D3–F | ⏳ não iniciadas (D1b antes do 2º tenant) |
 
 Comandos de conferência (em `portal/`): `npm test`,
 `npm run typecheck`, `npm run build:client`, `./iniciar.sh` (smoke local),
@@ -295,12 +299,15 @@ Comandos de conferência (em `portal/`): `npm test`,
 
 ## 7. Próximo passo exato
 
-**Fase D, passo D2 (decisões antes do schema):** decidir com o dono as
-pendências da §2.3 que afetam a migration `tenant_id` — e-mail único
-global ou por tenant, slug/domínio por tenant, destino do Cloudflare
-Access e onde moram as configurações por tenant (`PROVIDER_*`/ASN/
-WhatsApp/webhook) — registrar as respostas na §2.3 e só então executar
-o D1 (tabela `tenants` + `tenant_id` com backfill do tenant-semente).
-Nada de migration antes dessas decisões.
+**Fase D, fatia D3 (escopo explícito por tenant):** na branch
+`feature/multi-tenant`, o tenant da sessão/token passa a valer em todas
+as queries: repositórios de leitura/escrita/usuários filtram por
+`tenant_id` (o tenant entra pela identidade da sessão; DEV_MODE usa o
+tenant-semente), envios/fotos/testes/e-mail/WhatsApp/medicao passam a
+ler a configuração de `tenants`, e o relatório do Cron é por tenant.
+Incluir o D1b (recriar `usuarios` com `UNIQUE(tenant_id, email)`) se ela
+for necessária para os testes de isolamento. Testes cross-tenant
+(404/IDOR, token de outro tenant, coletor de outro tenant) verdes;
+smoke com dois tenants locais sem vazamento; merge local sem push.
 
 Se a conversa for restaurada: **“executar plano”** retoma exatamente aqui.
