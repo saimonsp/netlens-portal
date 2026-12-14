@@ -668,9 +668,6 @@ function renderizarDashboard() {
     badgeAba.hidden = enviado === 0;
     badgeAba.textContent = String(enviado);
   }
-  const pill = $("painel-pill-total");
-  if (pill) pill.textContent = `${total} ${total === 1 ? "chamado" : "chamados"}`;
-
   const aviso = $("met-expirados-aviso");
   aviso.hidden = expirado === 0;
   if (expirado > 0) {
