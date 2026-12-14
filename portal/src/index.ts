@@ -41,6 +41,7 @@ import { erro, json } from "./util";
 import { paginaLinkInvalido, servirAsset } from "./http/assets";
 import { criarTenant, listarTenants } from "./http/admin";
 import { webhookAssinatura } from "./http/assinatura";
+import { decidirCampo, listarPendentes, registrarCampo } from "./http/campo";
 import { bloquearSeAssinaturaVencida, tenantBloqueado } from "./http/bloqueio";
 
 export default {
@@ -67,6 +68,20 @@ export default {
       }
       if (pathname === "/atendimento/api/analytics" && request.method === "GET") {
         return exportarAnalytics(request, env);
+      }
+      if (pathname === "/atendimento/api/campo/pendentes" && request.method === "GET") {
+        return listarPendentes(request, env);
+      }
+      const decisaoCampo = pathname.match(
+        /^\/atendimento\/api\/campo\/(\d+)\/(aprovar|rejeitar)$/,
+      );
+      if (decisaoCampo && request.method === "POST") {
+        return decidirCampo(
+          request,
+          env,
+          Number(decisaoCampo[1]),
+          decisaoCampo[2] as "aprovar" | "rejeitar",
+        );
       }
       if (pathname === "/atendimento/api/usuarios" && request.method === "GET") {
         return listarUsuarios(request, env);
@@ -164,6 +179,14 @@ export default {
       return criarTenant(request, env);
     }
 
+    // ---- Campo offline-first: sincronização (sessão do técnico) ----
+    if (pathname === "/api/campo/registros" && request.method === "POST") {
+      if (await tenantBloqueado(request, env)) {
+        return erro(403, "Assinatura bloqueada. Regularize o pagamento para continuar.");
+      }
+      return registrarCampo(request, env);
+    }
+
     // ---- Webhook de assinaturas (gateway; segredo próprio) ----
     if (pathname === "/api/assinaturas/webhook" && request.method === "POST") {
       return webhookAssinatura(request, env);
@@ -222,6 +245,18 @@ export default {
         return servirAsset(env, new URL("/bloqueado.html", url.origin));
       }
       return servirAsset(env, new URL("/atendimento/", url.origin));
+    }
+
+    // ---- Página de registro de campo (offline-first) ----
+    if (pathname === "/campo") {
+      const identidade = await identidadeAtendente(request, env);
+      if (!identidade) {
+        return Response.redirect(new URL("/login", url.origin).toString(), 302);
+      }
+      if (await bloquearSeAssinaturaVencida(env.DB, identidade)) {
+        return servirAsset(env, new URL("/bloqueado.html", url.origin));
+      }
+      return servirAsset(env, new URL("/campo.html", url.origin));
     }
 
     // ---- Link único do cliente ----
