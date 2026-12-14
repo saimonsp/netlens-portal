@@ -12,72 +12,28 @@ import {
   json,
   prazoSlaIso,
 } from "./util";
+import {
+  listarChamados as listarChamadosRepo,
+  buscarChamadoPorId,
+  buscarChamadoPorTokenHash,
+  buscarSubmissaoDoChamado,
+  listarFotosDoChamado,
+  listarTestesDoChamado,
+  buscarFechamentoDoChamado,
+  buscarEquipamentoDoChamado,
+  type ChamadoResumo,
+} from "./infra/chamado-repository";
+
+export type { ChamadoResumo };
 
 const TOKEN_VALIDADE_HORAS = 48;
 const CODIGO_CONTRATO_REGEX = /^[A-Za-z0-9._-]{1,64}$/;
 
-export interface ChamadoResumo {
-  id: number;
-  protocolo: string;
-  codigoContrato: string;
-  tecnologia: string;
-  planoDownloadMbps: number | null;
-  bairro: string | null;
-  responsavel: string | null;
-  prioridade: string;
-  prazoAtendimentoEm: string | null;
-  status: string;
-  criadoEm: string;
-  atualizadoEm: string;
-  tokenExpiraEm: string;
-  temFotos: boolean;
-  fotosCount: number;
-}
+// ChamadoResumo mora em infra/chamado-repository.ts (re-exportado acima
+// para preservar a superfície pública deste módulo).
 
 // Autenticação do atendente: ver src/auth.ts (sessão de login próprio,
 // DEV_MODE local e Access com e-mail cadastrado). exigirAtendente foi para lá.
-
-interface ChamadoRow {
-  id: number;
-  protocolo: string;
-  codigo_contrato: string;
-  tecnologia: string;
-  plano_download_mbps: number | null;
-  bairro: string | null;
-  responsavel: string | null;
-  prioridade: string;
-  prazo_atendimento_em: string | null;
-  status: string;
-  criado_em: string;
-  atualizado_em: string;
-  token_expira_em: string;
-  fotos_count: number;
-}
-
-function paraResumo(row: ChamadoRow): ChamadoResumo {
-  const fotosCount = row.fotos_count ?? 0;
-  return {
-    id: row.id,
-    protocolo: row.protocolo,
-    codigoContrato: row.codigo_contrato,
-    tecnologia: row.tecnologia,
-    planoDownloadMbps: row.plano_download_mbps,
-    bairro: row.bairro,
-    responsavel: row.responsavel,
-    prioridade: row.prioridade || "normal",
-    prazoAtendimentoEm: row.prazo_atendimento_em,
-    status: row.status,
-    criadoEm: row.criado_em,
-    atualizadoEm: row.atualizado_em,
-    tokenExpiraEm: row.token_expira_em,
-    temFotos: fotosCount > 0,
-    fotosCount,
-  };
-}
-
-const COLUNAS =
-  "id, protocolo, codigo_contrato, tecnologia, plano_download_mbps, bairro, responsavel, prioridade, prazo_atendimento_em, status, criado_em, atualizado_em, token_expira_em, " +
-  "(SELECT COUNT(*) FROM fotos WHERE fotos.chamado_id = chamados.id) AS fotos_count";
 
 /** E-mail do atendente logado (Cloudflare Access), quando presente. */
 function emailDoAtendente(request: Request): string | null {
@@ -260,50 +216,18 @@ export async function listarChamados(env: Env, url?: URL): Promise<Response> {
   const deslocBruto = Number.parseInt(params?.get("deslocamento") ?? "", 10);
   const deslocamento = Number.isInteger(deslocBruto) && deslocBruto > 0 ? deslocBruto : 0;
 
-  const condicoes: string[] = [];
-  const binds: unknown[] = [];
-  const busca = params?.get("busca")?.trim();
-  if (busca) {
-    condicoes.push("(protocolo LIKE ? OR codigo_contrato LIKE ?)");
-    binds.push(`%${busca}%`, `%${busca}%`);
-  }
-  const tecnologia = params?.get("tecnologia");
-  if (tecnologia) {
-    if (tecnologia !== "fibra" && tecnologia !== "radio") {
-      return erro(400, "Tecnologia deve ser 'fibra' ou 'radio'.");
-    }
-    condicoes.push("tecnologia = ?");
-    binds.push(tecnologia);
-  }
-  const status = params?.get("status");
-  if (status) {
-    const agora = new Date().toISOString();
-    if (status === "expirado") {
-      condicoes.push("(status = 'aguardando' AND token_expira_em <= ?)");
-      binds.push(agora);
-    } else if (status === "aguardando") {
-      condicoes.push("(status = 'aguardando' AND token_expira_em > ?)");
-      binds.push(agora);
-    } else if (status === "enviado" || status === "fechado") {
-      condicoes.push("status = ?");
-      binds.push(status);
-    } else {
-      return erro(400, "Status deve ser aguardando, enviado, fechado ou expirado.");
-    }
-  }
-
-  const onde = condicoes.length ? `WHERE ${condicoes.join(" AND ")}` : "";
-  const totalRow = await env.DB.prepare(`SELECT COUNT(*) AS n FROM chamados ${onde}`)
-    .bind(...binds)
-    .first<{ n: number }>();
-  const { results } = await env.DB.prepare(
-    `SELECT ${COLUNAS} FROM chamados ${onde} ORDER BY criado_em DESC LIMIT ? OFFSET ?`,
-  )
-    .bind(...binds, limite, deslocamento)
-    .all<ChamadoRow>();
+  const resultado = await listarChamadosRepo(env.DB, {
+    busca: params?.get("busca")?.trim() || null,
+    tecnologia: params?.get("tecnologia"),
+    status: params?.get("status"),
+    agora: new Date().toISOString(),
+    limite,
+    deslocamento,
+  });
+  if (!resultado.ok) return erro(400, resultado.erro);
   return json({
-    chamados: results.map(paraResumo),
-    total: totalRow?.n ?? results.length,
+    chamados: resultado.chamados,
+    total: resultado.total,
     limite,
     deslocamento,
   });
@@ -320,96 +244,22 @@ export async function detalharChamado(
   env: Env,
   id: number,
 ): Promise<Response> {
-  const row = await env.DB.prepare(
-    `SELECT ${COLUNAS} FROM chamados WHERE id = ?`,
-  )
-    .bind(id)
-    .first<ChamadoRow>();
-  if (!row) return erro(404, "Chamado não encontrado.");
+  const chamado = await buscarChamadoPorId(env.DB, id);
+  if (!chamado) return erro(404, "Chamado não encontrado.");
   await registrarAuditoria(env, request, "ver_detalhe", id);
 
-  const sub = await env.DB.prepare(
-    `SELECT sintoma, desde_quando, horario, afeta_todos, ja_reiniciou,
-            luz_vermelha_los, diagnostico_json, criado_em
-       FROM submissoes WHERE chamado_id = ?`,
-  )
-    .bind(id)
-    .first<{
-      sintoma: string;
-      desde_quando: string;
-      horario: string;
-      afeta_todos: number | null;
-      ja_reiniciou: number | null;
-      luz_vermelha_los: string;
-      diagnostico_json: string | null;
-      criado_em: string;
-    }>();
-
-  const fotosResult = await env.DB.prepare(
-    `SELECT id, tipo, content_type, tamanho_bytes, criado_em
-       FROM fotos WHERE chamado_id = ? ORDER BY tipo`,
-  )
-    .bind(id)
-    .all<{
-      id: number;
-      tipo: string;
-      content_type: string;
-      tamanho_bytes: number;
-      criado_em: string;
-    }>();
-
-  const testesResult = await env.DB.prepare(
-    `SELECT tipo, download_mbps, upload_mbps, latencia_ms, jitter_ms,
-            fora_da_rede, asn_origem
-       FROM resultados_testes WHERE chamado_id = ?
-       ORDER BY CASE tipo WHEN 'cabo' THEN 0 WHEN 'wifi_lado' THEN 1 ELSE 2 END`,
-  )
-    .bind(id)
-    .all<{
-      tipo: string;
-      download_mbps: number;
-      upload_mbps: number;
-      latencia_ms: number;
-      jitter_ms: number;
-      fora_da_rede: number;
-      asn_origem: number | null;
-    }>();
-
-  const fec = await env.DB.prepare(
-    `SELECT causa_real, numero_mensagens, resumo_ajudou, fechado_em
-       FROM fechamentos WHERE chamado_id = ?`,
-  )
-    .bind(id)
-    .first<{
-      causa_real: string;
-      numero_mensagens: number;
-      resumo_ajudou: string;
-      fechado_em: string;
-    }>();
-
-  const equipRes = await env.DB.prepare(
-    `SELECT tipo, sinal_dbm, nivel_optico_dbm, los, modelo, uptime_seg,
-            clientes_wifi, canal_wifi, atualizado_em
-       FROM equipamentos_snapshot WHERE codigo_contrato = ?`,
-  )
-    .bind(row.codigo_contrato)
-    .all<{
-      tipo: string;
-      sinal_dbm: number | null;
-      nivel_optico_dbm: number | null;
-      los: number | null;
-      modelo: string | null;
-      uptime_seg: number | null;
-      clientes_wifi: number | null;
-      canal_wifi: number | null;
-      atualizado_em: string;
-    }>();
-  const tipoPreferido = row.tecnologia === "radio" ? "radio" : "olt";
-  const equipRow =
-    equipRes.results.find((e) => e.tipo === tipoPreferido) ?? equipRes.results[0] ?? null;
+  const sub = await buscarSubmissaoDoChamado(env.DB, id);
+  const fotos = await listarFotosDoChamado(env.DB, id);
+  const testes = await listarTestesDoChamado(env.DB, id);
+  const fec = await buscarFechamentoDoChamado(env.DB, id);
+  const equipRow = await buscarEquipamentoDoChamado(
+    env.DB,
+    chamado.codigoContrato,
+    chamado.tecnologia,
+  );
 
   return json({
-    chamado: paraResumo(row),
+    chamado,
     equipamento: equipRow
       ? {
           tipo: equipRow.tipo,
@@ -431,7 +281,7 @@ export async function detalharChamado(
           fechadoEm: fec.fechado_em,
         }
       : null,
-    testes: testesResult.results.map((t) => ({
+    testes: testes.map((t) => ({
       tipo: t.tipo,
       downloadMbps: t.download_mbps,
       uploadMbps: t.upload_mbps,
@@ -454,7 +304,7 @@ export async function detalharChamado(
           criadoEm: sub.criado_em,
         }
       : null,
-    fotos: fotosResult.results.map((f) => ({
+    fotos: fotos.map((f) => ({
       id: f.id,
       tipo: f.tipo,
       tamanhoBytes: f.tamanho_bytes,
@@ -979,19 +829,15 @@ export async function buscarStatusPorToken(
 ): Promise<ChamadoResumo | null> {
   if (!token || token.length > 200) return null;
   const tokenHash = await hashToken(token);
-  const row = await env.DB.prepare(
-    `SELECT ${COLUNAS} FROM chamados WHERE token_hash = ?`,
-  )
-    .bind(tokenHash)
-    .first<ChamadoRow>();
-  if (!row) return null;
+  const chamado = await buscarChamadoPorTokenHash(env.DB, tokenHash);
+  if (!chamado) return null;
   if (
-    row.status === "aguardando" &&
-    new Date(row.token_expira_em).getTime() <= Date.now()
+    chamado.status === "aguardando" &&
+    new Date(chamado.tokenExpiraEm).getTime() <= Date.now()
   ) {
     return null;
   }
-  return paraResumo(row);
+  return chamado;
 }
 
 // ---- Analytics operacional (agregado no servidor) --------------------------
