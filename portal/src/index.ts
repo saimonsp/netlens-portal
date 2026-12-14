@@ -39,6 +39,7 @@ import {
 import { contextoPublico, enviarSubmissao, statusPublico } from "./http/submissao";
 import { erro, json } from "./util";
 import { paginaLinkInvalido, servirAsset } from "./http/assets";
+import { criarTenant, listarTenants } from "./http/admin";
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -148,6 +149,14 @@ export default {
         return Response.redirect(new URL("/", url.origin).toString(), 302);
       }
       return servirAsset(env, new URL("/login.html", url.origin));
+    }
+
+    // ---- Administração de tenants (só admin do tenant padrão) ----
+    if (pathname === "/api/admin/tenants" && request.method === "GET") {
+      return listarTenants(request, env);
+    }
+    if (pathname === "/api/admin/tenants" && request.method === "POST") {
+      return criarTenant(request, env);
     }
 
     // ---- Alvos de medição do teste de velocidade (mesma origem) ----
