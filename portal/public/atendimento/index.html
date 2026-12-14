@@ -221,6 +221,12 @@
           </select>
           <button type="button" id="btn-atualizar" class="secundario">Atualizar</button>
         </div>
+        <div class="visoes-rapidas" role="group" aria-label="Visões rápidas">
+          <button type="button" class="chip-visao ativa" data-visao="todos">Todos</button>
+          <button type="button" class="chip-visao" data-visao="meus">Meus chamados</button>
+          <button type="button" class="chip-visao" data-visao="atrasados">Atrasados</button>
+          <button type="button" class="chip-visao" data-visao="sem-responsavel">Sem responsável</button>
+        </div>
         <p class="chamado-meta" id="chamados-contador" aria-live="polite"></p>
         <p class="mensagem-erro" id="erro-lista" role="alert"></p>
         <ul class="lista-chamados" id="lista"></ul>
@@ -293,6 +299,16 @@
           <p class="mensagem-ok" id="fech-ok" role="status"></p>
           <p class="mensagem-erro" id="fech-erro" role="alert"></p>
         </form>
+
+        <div id="reabrir-box" class="cartao-analise" hidden>
+          <h3>Reabrir chamado</h3>
+          <p class="chamado-meta">Este chamado está encerrado. Reabrir volta o status para atendimento e registra o motivo na linha do tempo.</p>
+          <label class="campo">Motivo da reabertura (mínimo de 10 caracteres)
+            <textarea id="reabrir-motivo" rows="3" maxlength="500"></textarea>
+          </label>
+          <button type="button" id="btn-reabrir" class="secundario">Reabrir chamado</button>
+          <p class="mensagem-erro" id="reabrir-erro" role="alert"></p>
+        </div>
 
         <form id="form-equipamento">
           <h3>Cadastrar equipamento do provedor</h3>

@@ -1305,6 +1305,19 @@ body.sem-rolagem { overflow: hidden; }
 .faixa-semContratada { background: var(--cor-borda); }
 .alertas-anatel li { margin: 4px 0; }
 .badge-confirmacao-pendente { background: #d97706; color: #fff; }
+.visoes-rapidas { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.chip-visao {
+  border: 1px solid var(--cor-borda); background: var(--cor-cartao); color: inherit;
+  border-radius: 999px; padding: 5px 12px; font: inherit; font-size: 0.85rem; cursor: pointer;
+}
+.chip-visao.ativa { background: var(--gradiente); color: #fff; border-color: transparent; }
+.timeline-lista { list-style: none; padding: 0; margin: 8px 0; }
+.timeline-item { margin: 8px 0; padding-left: 10px; border-left: 3px solid var(--cor-borda); }
+.timeline-item.tipo-nota_interna { border-left-color: #d97706; }
+.timeline-item.tipo-mensagem_cliente { border-left-color: var(--cor-destaque); }
+.timeline-item.tipo-mensagem_atendente { border-left-color: #16a34a; }
+.acomp-timeline { margin: 8px 0; padding-left: 18px; }
+.acomp-timeline li { margin: 4px 0; }
 .coleta-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
 .coleta-form input, .coleta-form select { flex: 1 1 180px; }
 .coleta-json {

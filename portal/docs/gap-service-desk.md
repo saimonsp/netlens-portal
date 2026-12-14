@@ -1,6 +1,6 @@
 # Gap analysis — NetLens vs. service desk padrão
 
-Levantamento em 2026-12-14, comparando o que está implementado (com
+Levantamento em 2026-12-14 (Sprint 1 implementada no mesmo dia — ver Roadmap), comparando o que está implementado (com
 evidência no código) com o núcleo esperado de um service desk
 (incidente/requisição, SLA, comunicação, conhecimento, satisfação,
 relatórios, automação, integrações e governança). Prioridade: **P0**
@@ -44,7 +44,7 @@ impede operação madura, **P1** melhora forte de eficiência/qualidade,
 
 ## Roadmap sugerido
 
-1. **Sprint 1 (valor imediato, esforço contido):** timeline com notas
+1. **Sprint 1 ✅ implementada 2026-12-14:** timeline com notas
    internas + respostas ao cliente; reabertura motivada; CSAT opcional na
    confirmação; aviso de duplicidade na criação; visões rápidas
    (atrasados/sem responsável); alertas de SLA vencendo (reusa os canais

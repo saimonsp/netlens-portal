@@ -10,6 +10,9 @@ import {
   listarChamados,
   obterFotoDoChamado,
   receberSnapshotEquipamento,
+  adicionarMensagemAtendente,
+  adicionarNotaInterna,
+  reabrirChamado,
   salvarFechamento,
   solicitarConfirmacaoDoChamado,
   sugerirContrato,
@@ -38,6 +41,7 @@ import {
   responderUpload,
 } from "./http/medicao";
 import {
+  adicionarMensagemClientePublica,
   confirmarResolucaoPublica,
   contextoPublico,
   enviarSubmissao,
@@ -71,6 +75,15 @@ export default {
         return erro(403, "Assinatura bloqueada. Regularize o pagamento para continuar.");
       }
 
+      const acaoChamado = pathname.match(
+        /^\/atendimento\/api\/chamados\/(\d+)\/(mensagens|notas|reabrir)$/,
+      );
+      if (acaoChamado && request.method === "POST") {
+        const idAcao = Number(acaoChamado[1]);
+        if (acaoChamado[2] === "mensagens") return adicionarMensagemAtendente(request, env, idAcao);
+        if (acaoChamado[2] === "notas") return adicionarNotaInterna(request, env, idAcao);
+        return reabrirChamado(request, env, idAcao);
+      }
       const solicitarConf = pathname.match(
         /^\/atendimento\/api\/chamados\/(\d+)\/solicitar-confirmacao$/,
       );
@@ -248,7 +261,7 @@ export default {
 
     // ---- API pública do cliente (token no caminho; consentimento no corpo) ----
     const publica = pathname.match(
-      /^\/api\/public\/([^/]+)\/(contexto|enviar|rede|status|confirmar)$/,
+      /^\/api\/public\/([^/]+)\/(contexto|enviar|rede|status|confirmar|mensagens)$/,
     );
     if (publica) {
       const token = decodeURIComponent(publica[1]);
@@ -260,6 +273,9 @@ export default {
       }
       if (publica[2] === "confirmar" && request.method === "POST") {
         return confirmarResolucaoPublica(request, env, token);
+      }
+      if (publica[2] === "mensagens" && request.method === "POST") {
+        return adicionarMensagemClientePublica(request, env, token);
       }
       if (publica[2] === "rede" && request.method === "GET") {
         return contextoRede(request, env, token);

@@ -357,15 +357,15 @@ export async function registrarConfirmacaoDoCliente(
   db: D1Database,
   chamadoId: number,
   tenantId: number,
-  dados: { resolvido: boolean; comentario: string | null; agora: string },
+  dados: { resolvido: boolean; comentario: string | null; nota: number | null; agora: string },
 ): Promise<void> {
   await db
     .prepare(
       `UPDATE chamados SET
-         confirmacao_resolvido = ?, confirmacao_comentario = ?, confirmacao_em = ?
+         confirmacao_resolvido = ?, confirmacao_comentario = ?, confirmacao_nota = ?, confirmacao_em = ?
        WHERE id = ? AND tenant_id = ?`,
     )
-    .bind(dados.resolvido ? 1 : 0, dados.comentario, dados.agora, chamadoId, tenantId)
+    .bind(dados.resolvido ? 1 : 0, dados.comentario, dados.nota, dados.agora, chamadoId, tenantId)
     .run();
 }
 
@@ -435,5 +435,133 @@ export async function finalizarPorPrazoExpirado(
         WHERE id = ? AND tenant_id = ? AND status = 'enviado' AND confirmacao_resolvido IS NULL`,
     )
     .bind(dados.agora, dados.motivo, chamadoId, tenantId)
+    .run();
+}
+
+export type TipoEvento = "mensagem_cliente" | "mensagem_atendente" | "nota_interna" | "sistema";
+
+export interface EventoRow {
+  id: number;
+  tenant_id: number;
+  chamado_id: number;
+  tipo: string;
+  autor: string;
+  texto: string;
+  criado_em: string;
+}
+
+export async function inserirEvento(
+  db: D1Database,
+  dados: {
+    tenantId: number;
+    chamadoId: number;
+    tipo: TipoEvento;
+    autor: string;
+    texto: string;
+    agora: string;
+  },
+): Promise<number> {
+  const inserido = await db
+    .prepare(
+      `INSERT INTO eventos_chamado (tenant_id, chamado_id, tipo, autor, texto, criado_em)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    )
+    .bind(dados.tenantId, dados.chamadoId, dados.tipo, dados.autor, dados.texto, dados.agora)
+    .run();
+  return Number(inserido.meta.last_row_id);
+}
+
+export async function listarEventos(
+  db: D1Database,
+  chamadoId: number,
+  tenantId: number,
+): Promise<EventoRow[]> {
+  const { results } = await db
+    .prepare(
+      "SELECT * FROM eventos_chamado WHERE chamado_id = ? AND tenant_id = ? ORDER BY criado_em ASC, id ASC",
+    )
+    .bind(chamadoId, tenantId)
+    .all<EventoRow>();
+  return results;
+}
+
+/** Reabre chamado fechado: volta p/ enviado, limpa o ciclo de confirmação e remove o fechamento anterior. */
+export async function reabrirChamado(
+  db: D1Database,
+  chamadoId: number,
+  tenantId: number,
+  agora: string,
+): Promise<void> {
+  await db.batch([
+    db
+      .prepare(
+        `UPDATE chamados SET status = 'enviado', atualizado_em = ?,
+           confirmacao_solicitada_em = NULL, confirmacao_resolvido = NULL,
+           confirmacao_comentario = NULL, confirmacao_em = NULL,
+           confirmacao_expira_em = NULL, confirmacao_avisada_em = NULL,
+           confirmacao_nota = NULL, finalizacao_motivo = NULL, sla_avisado_em = NULL
+         WHERE id = ? AND tenant_id = ?`,
+      )
+      .bind(agora, chamadoId, tenantId),
+    db
+      .prepare("DELETE FROM fechamentos WHERE chamado_id = ? AND tenant_id = ?")
+      .bind(chamadoId, tenantId),
+  ]);
+}
+
+export interface ChamadoAbertoResumo {
+  id: number;
+  protocolo: string;
+  status: string;
+  criadoEm: string;
+}
+
+/** Chamado aberto mais recente do mesmo contrato (aviso de duplicidade na criação). */
+export async function buscarChamadoAbertoPorContrato(
+  db: D1Database,
+  tenantId: number,
+  codigoContrato: string,
+): Promise<ChamadoAbertoResumo | null> {
+  const row = await db
+    .prepare(
+      `SELECT id, protocolo, status, criado_em FROM chamados
+        WHERE tenant_id = ? AND codigo_contrato = ? AND status IN ('aguardando', 'enviado')
+        ORDER BY criado_em DESC LIMIT 1`,
+    )
+    .bind(tenantId, codigoContrato)
+    .first<{ id: number; protocolo: string; status: string; criado_em: string }>();
+  return row
+    ? { id: row.id, protocolo: row.protocolo, status: row.status, criadoEm: row.criado_em }
+    : null;
+}
+
+/** Chamados com prazo de SLA vencendo na janela (e ainda não avisados). */
+export async function listarSLAVencendo(
+  db: D1Database,
+  tenantId: number,
+  agora: string,
+  ate: string,
+): Promise<{ id: number; protocolo: string; prazoEm: string }[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT id, protocolo, prazo_atendimento_em FROM chamados
+        WHERE tenant_id = ? AND status IN ('aguardando', 'enviado')
+          AND prazo_atendimento_em > ? AND prazo_atendimento_em <= ?
+          AND sla_avisado_em IS NULL`,
+    )
+    .bind(tenantId, agora, ate)
+    .all<{ id: number; protocolo: string; prazo_atendimento_em: string }>();
+  return results.map((r) => ({ id: r.id, protocolo: r.protocolo, prazoEm: r.prazo_atendimento_em }));
+}
+
+export async function marcarSLAAvisado(
+  db: D1Database,
+  chamadoId: number,
+  tenantId: number,
+  agora: string,
+): Promise<void> {
+  await db
+    .prepare("UPDATE chamados SET sla_avisado_em = ? WHERE id = ? AND tenant_id = ?")
+    .bind(agora, chamadoId, tenantId)
     .run();
 }

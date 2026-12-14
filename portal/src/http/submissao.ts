@@ -8,6 +8,12 @@ import { MAX_CORPO_ENVIO_BYTES } from "../config";
 import type { Env } from "../env";
 import { buscarTenantPorId } from "../infra/tenant-repository";
 import { confirmarResolucao as confirmarResolucaoApp } from "../application/confirmacao";
+import {
+  adicionarMensagemCliente as adicionarMensagemClienteApp,
+  filtrarEventosDoCliente,
+  resumoEvento,
+} from "../application/timeline";
+import { listarEventos } from "../infra/chamado-write-repository";
 import { erro, json } from "../util";
 import { enviarSubmissao as enviarSubmissaoApp } from "../application/enviar-submissao";
 
@@ -80,6 +86,10 @@ export async function statusPublico(
     confirmacaoEm: chamado.confirmacaoEm,
     confirmacaoComentario: chamado.confirmacaoComentario,
     confirmacaoExpiraEm: chamado.confirmacaoExpiraEm,
+    confirmacaoNota: chamado.confirmacaoNota,
+    timeline: filtrarEventosDoCliente(
+      (await listarEventos(env.DB, chamado.id, chamado.tenantId)).map(resumoEvento),
+    ),
     podeConfirmar:
       chamado.status === "enviado" &&
       chamado.confirmacaoSolicitadaEm !== null &&
@@ -169,4 +179,23 @@ export async function confirmarResolucaoPublica(
   const r = await confirmarResolucaoApp(env.DB, chamado, { corpoValido, corpo });
   if (!r.ok) return erro(r.status, r.erro);
   return json({ ok: true, resolvido: r.resolvido });
+}
+
+/** POST /api/public/<token>/mensagens — mensagem do cliente na linha do tempo. */
+export async function adicionarMensagemClientePublica(
+  request: Request,
+  env: Env,
+  token: string,
+): Promise<Response> {
+  const chamado = await buscarStatusPorToken(env, token);
+  let corpo: Record<string, unknown> | undefined;
+  let corpoValido = true;
+  try {
+    corpo = (await request.json()) as Record<string, unknown>;
+  } catch {
+    corpoValido = false;
+  }
+  const r = await adicionarMensagemClienteApp(env.DB, chamado, { corpoValido, corpo });
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ ok: true, evento: r.evento }, 201);
 }

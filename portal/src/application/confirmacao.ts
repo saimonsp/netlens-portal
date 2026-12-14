@@ -4,6 +4,7 @@ import {
 } from "../infra/chamado-repository";
 import {
   finalizarPorPrazoExpirado,
+  inserirEvento,
   listarConfirmacoesAVencer,
   listarConfirmacoesExpiradas,
   registrarConfirmacaoDoCliente,
@@ -61,6 +62,14 @@ export async function solicitarConfirmacao(
     agora,
     confirmacaoExpiraEm,
   });
+  await inserirEvento(db, {
+    tenantId,
+    chamadoId,
+    tipo: "sistema",
+    autor: "atendimento",
+    texto: `Confirmação de resolução solicitada ao cliente (prazo até ${confirmacaoExpiraEm}).`,
+    agora,
+  }).catch(() => undefined);
   return {
     ok: true,
     chamadoId,
@@ -84,6 +93,14 @@ export async function confirmarResolucao(
   }
   const comentario = lerTextoOpcional(corpo.comentario, 500);
   if (comentario === undefined) return falha(400, "Comentário inválido (até 500 caracteres).");
+  let nota: number | null = null;
+  if (corpo.notaSatisfacao !== undefined && corpo.notaSatisfacao !== null && corpo.notaSatisfacao !== "") {
+    const n = Number(corpo.notaSatisfacao);
+    if (!Number.isInteger(n) || n < 1 || n > 5) {
+      return falha(400, "Nota de satisfação inválida (1 a 5).");
+    }
+    nota = n;
+  }
 
   if (chamado.status === "fechado") {
     return falha(409, "Este chamado já foi encerrado.");
@@ -98,11 +115,23 @@ export async function confirmarResolucao(
     return falha(409, "Sua resposta já foi registrada. Obrigado!");
   }
 
+  const agora = agoraIso();
   await registrarConfirmacaoDoCliente(db, chamado.id, chamado.tenantId, {
     resolvido: corpo.resolvido,
     comentario,
-    agora: agoraIso(),
+    nota,
+    agora,
   });
+  await inserirEvento(db, {
+    tenantId: chamado.tenantId,
+    chamadoId: chamado.id,
+    tipo: "mensagem_cliente",
+    autor: "cliente",
+    texto: corpo.resolvido
+      ? `Cliente confirmou que o problema foi resolvido.${comentario ? ` Comentário: ${comentario}` : ""}`
+      : `Cliente informou que o problema NÃO foi resolvido.${comentario ? ` Comentário: ${comentario}` : ""}`,
+    agora,
+  }).catch(() => undefined);
   return { ok: true, resolvido: corpo.resolvido };
 }
 

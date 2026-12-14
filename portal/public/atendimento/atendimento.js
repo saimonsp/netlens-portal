@@ -186,7 +186,7 @@ function abrirZoomFoto(src, alt, legendaTexto) {
   document.body.classList.add("sem-rolagem");
 }
 
-function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamento, analiseOperador, coletas, equipamentosProvedor) {
+function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamento, analiseOperador, coletas, equipamentosProvedor, timeline) {
   chamadoAtualId = chamado.id;
   $("fech-erro").textContent = "";
   $("atrib-erro").textContent = "";
@@ -212,6 +212,8 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
   }
   $("fech-sem-confirmacao").hidden = clienteConfirmou;
 
+  $("reabrir-box").hidden = chamado.status !== "fechado";
+  $("reabrir-erro").textContent = "";
   const secao = $("secao-detalhe");
   const div = $("detalhe");
   div.innerHTML = "";
@@ -468,6 +470,71 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
       caixaColeta.appendChild(p);
     }
     div.appendChild(caixaColeta);
+  }
+
+  // ---- Linha do tempo (mensagens, notas internas e eventos) ----
+  {
+    const caixaTl = document.createElement("div");
+    caixaTl.className = "cartao-analise";
+    const tituloTl = document.createElement("h3");
+    tituloTl.textContent = "Linha do tempo";
+    caixaTl.appendChild(tituloTl);
+    if (timeline && timeline.length) {
+      const ul = document.createElement("ul");
+      ul.className = "timeline-lista";
+      for (const ev of timeline) {
+        const li = document.createElement("li");
+        li.className = `timeline-item tipo-${ev.tipo}`;
+        const meta = document.createElement("span");
+        meta.className = "chamado-meta";
+        meta.textContent = `${ev.autor} · ${formatarData(ev.criadoEm)}${ev.interno ? " · nota interna" : ""}`;
+        const textoTl = document.createElement("span");
+        textoTl.textContent = ev.texto;
+        li.append(meta, document.createElement("br"), textoTl);
+        ul.appendChild(li);
+      }
+      caixaTl.appendChild(ul);
+    } else {
+      const pTl = document.createElement("p");
+      pTl.className = "chamado-meta";
+      pTl.textContent = "Nenhuma mensagem ainda.";
+      caixaTl.appendChild(pTl);
+    }
+    const areaTl = document.createElement("textarea");
+    areaTl.rows = 3;
+    areaTl.maxLength = 2000;
+    areaTl.setAttribute("aria-label", "Mensagem ao cliente ou nota interna");
+    areaTl.placeholder = "Mensagem ao cliente ou nota interna…";
+    const erroTl = document.createElement("p");
+    erroTl.className = "mensagem-erro";
+    erroTl.setAttribute("role", "alert");
+    const enviarTl = async (caminho) => {
+      erroTl.textContent = "";
+      try {
+        await lerJson(
+          await fetch(`/atendimento/api/chamados/${chamado.id}/${caminho}`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ texto: areaTl.value }),
+          }),
+        );
+        await abrirDetalhe(chamado.id);
+      } catch (e) {
+        erroTl.textContent = e.message;
+      }
+    };
+    const btnResp = document.createElement("button");
+    btnResp.type = "button";
+    btnResp.className = "botao-gradiente";
+    btnResp.textContent = "Enviar mensagem ao cliente";
+    btnResp.addEventListener("click", () => enviarTl("mensagens"));
+    const btnNota = document.createElement("button");
+    btnNota.type = "button";
+    btnNota.className = "secundario";
+    btnNota.textContent = "Salvar nota interna";
+    btnNota.addEventListener("click", () => enviarTl("notas"));
+    caixaTl.append(areaTl, btnResp, " ", btnNota, erroTl);
+    div.appendChild(caixaTl);
   }
 
   // ---- Confirmação do cliente antes de finalizar ----
@@ -784,7 +851,7 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
 async function abrirDetalhe(id) {
   try {
     const corpo = await lerJson(await fetch(`/atendimento/api/chamados/${id}`));
-    mostrarDetalhe(corpo.chamado, corpo.submissao, corpo.fotos, corpo.testes, corpo.fechamento, corpo.equipamento, corpo.analiseOperador, corpo.coletas, corpo.equipamentosProvedor);
+    mostrarDetalhe(corpo.chamado, corpo.submissao, corpo.fotos, corpo.testes, corpo.fechamento, corpo.equipamento, corpo.analiseOperador, corpo.coletas, corpo.equipamentosProvedor, corpo.timeline);
     renderizarLista();
   } catch (e) {
     $("area-lista").hidden = false;
@@ -793,19 +860,39 @@ async function abrirDetalhe(id) {
   }
 }
 
+let visaoRapida = "todos";
+
+document.querySelectorAll(".chip-visao").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    visaoRapida = btn.dataset.visao || "todos";
+    document.querySelectorAll(".chip-visao").forEach((b) =>
+      b.classList.toggle("ativa", b === btn),
+    );
+    renderizarLista();
+  });
+});
+
 function renderizarLista() {
   const lista = $("lista");
   const busca = $("busca-chamado").value.trim().toLowerCase();
   const filtroStatus = $("filtro-status").value;
   const filtroTec = $("filtro-tec").value;
   const filtrados = todosChamados.filter((c) => {
+    const casaVisao =
+      visaoRapida === "todos" ||
+      (visaoRapida === "meus" && c.responsavel && c.responsavel === emailAtual) ||
+      (visaoRapida === "atrasados" &&
+        statusEfetivo(c) !== "fechado" &&
+        c.prazoAtendimentoEm &&
+        new Date(c.prazoAtendimentoEm).getTime() <= Date.now()) ||
+      (visaoRapida === "sem-responsavel" && !c.responsavel);
     const casaBusca =
       !busca ||
       c.protocolo.toLowerCase().includes(busca) ||
       String(c.codigoContrato).toLowerCase().includes(busca);
     const casaStatus = filtroStatus === "todos" || statusEfetivo(c) === filtroStatus;
     const casaTec = filtroTec === "todas" || c.tecnologia === filtroTec;
-    return casaBusca && casaStatus && casaTec;
+    return casaBusca && casaStatus && casaTec && casaVisao;
   });
 
   $("chamados-contador").textContent =
@@ -1361,7 +1448,10 @@ $("form-novo").addEventListener("submit", async (evento) => {
     };
     $("linkTexto").value = corpo.link;
     $("link-meta").textContent =
-      `Protocolo ${corpo.protocolo} · válido até ${formatarData(corpo.tokenExpiraEm)} (48h).`;
+      `Protocolo ${corpo.protocolo} · válido até ${formatarData(corpo.tokenExpiraEm)} (48h).` +
+      (corpo.avisoDuplicidade
+        ? ` Atenção: já existe chamado ${corpo.avisoDuplicidade.status} deste contrato (${corpo.avisoDuplicidade.protocolo}).`
+        : "");
     const preview = montarEmail();
     if (preview) {
       $("email-preview-corpo").textContent =
@@ -1449,6 +1539,23 @@ $("form-equipamento").addEventListener("submit", async (evento) => {
   }
 });
 
+$("btn-reabrir").addEventListener("click", async () => {
+  $("reabrir-erro").textContent = "";
+  if (chamadoAtualId === null) return;
+  try {
+    await lerJson(
+      await fetch(`/atendimento/api/chamados/${chamadoAtualId}/reabrir`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ motivo: $("reabrir-motivo").value }),
+      }),
+    );
+    await abrirDetalhe(chamadoAtualId);
+  } catch (e) {
+    $("reabrir-erro").textContent = e.message;
+  }
+});
+
 $("form-fechamento").addEventListener("submit", async (evento) => {
   evento.preventDefault();
   $("fech-erro").textContent = "";
@@ -1471,7 +1578,7 @@ $("form-fechamento").addEventListener("submit", async (evento) => {
     const corpo = await lerJson(
       await fetch(`/atendimento/api/chamados/${chamadoAtualId}`),
     );
-    mostrarDetalhe(corpo.chamado, corpo.submissao, corpo.fotos, corpo.testes, corpo.fechamento, corpo.equipamento, corpo.analiseOperador, corpo.coletas, corpo.equipamentosProvedor);
+    mostrarDetalhe(corpo.chamado, corpo.submissao, corpo.fotos, corpo.testes, corpo.fechamento, corpo.equipamento, corpo.analiseOperador, corpo.coletas, corpo.equipamentosProvedor, corpo.timeline);
     await carregarLista();
   } catch (e) {
     $("fech-erro").textContent = e.message;

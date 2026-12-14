@@ -116,7 +116,8 @@ describe("criarChamado (application)", () => {
     const { db, stmts } = dbFalso({ insertOk: false });
     const r = await criarChamado(db, { codigoContrato: "C-1", tecnologia: "fibra" }, semResolver, 1);
     expect(r).toMatchObject({ ok: false, status: 500 });
-    expect(stmts).toHaveLength(5);
+    // 1 SELECT de duplicidade + 5 tentativas de INSERT
+    expect(stmts).toHaveLength(6);
   });
 });
 

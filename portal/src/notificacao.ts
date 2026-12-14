@@ -169,3 +169,33 @@ export async function avisarConfirmacaoPendente(
   }
   await Promise.allSettled(promessas);
 }
+
+/** Aviso ao provedor: prazo de SLA de um chamado vencendo nas próximas horas. */
+export async function avisarSLAVencendo(
+  env: Env,
+  aviso: { tenantId: number; protocolo: string; prazoEm: string },
+): Promise<void> {
+  const tenant = await buscarTenantPorId(env.DB, aviso.tenantId).catch(() => null);
+  const texto =
+    `O prazo de atendimento do chamado ${aviso.protocolo} vence em ` +
+    `${new Date(aviso.prazoEm).toLocaleString("pt-BR")}. Verifique o painel e registre o andamento.`;
+  const promessas: Promise<void>[] = [];
+  const webhookUrl = tenant?.webhook_url?.trim() || env.WEBHOOK_URL;
+  if (webhookUrl) {
+    promessas.push(
+      postJson(webhookUrl, {
+        tipo: "sla_vencendo",
+        tenantId: aviso.tenantId,
+        protocolo: aviso.protocolo,
+        prazoAtendimentoEm: aviso.prazoEm,
+      }),
+    );
+  }
+  const emailPara = tenant?.alerta_email_to?.trim() || undefined;
+  if (emailConfigurado(env, emailPara)) {
+    promessas.push(
+      enviarEmailTexto(env, `NetLens: SLA vencendo — ${aviso.protocolo}`, texto, emailPara),
+    );
+  }
+  await Promise.allSettled(promessas);
+}

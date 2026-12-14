@@ -8,8 +8,17 @@ import {
   finalizarConfirmacoesExpiradas,
   listarConfirmacoesParaLembrete,
 } from "../application/confirmacao";
-import { marcarConfirmacaoAvisada } from "./chamado-write-repository";
-import { avisarConfirmacaoPendente, enviarEmailTexto, montarTextoRelatorio } from "../notificacao";
+import {
+  listarSLAVencendo,
+  marcarConfirmacaoAvisada,
+  marcarSLAAvisado,
+} from "./chamado-write-repository";
+import {
+  avisarConfirmacaoPendente,
+  avisarSLAVencendo,
+  enviarEmailTexto,
+  montarTextoRelatorio,
+} from "../notificacao";
 import { listarTenantsAtivos } from "./tenant-repository";
 import { limparSessoesETokensVencidos } from "./usuario-repository";
 
@@ -49,6 +58,24 @@ export async function executarCron(env: Env, agora: Date): Promise<ResultadoCron
   }
 
   const tenants = await listarTenantsAtivos(env.DB).catch(() => []);
+
+  try {
+    const ate = new Date(agora.getTime() + 4 * 3600_000).toISOString();
+    let avisados = 0;
+    for (const tenant of tenants) {
+      const vencendo = await listarSLAVencendo(env.DB, tenant.id, agora.toISOString(), ate);
+      for (const c of vencendo) {
+        await avisarSLAVencendo(env, { tenantId: tenant.id, protocolo: c.protocolo, prazoEm: c.prazoEm });
+        await marcarSLAAvisado(env.DB, c.id, tenant.id, agora.toISOString());
+        avisados++;
+      }
+    }
+    if (avisados > 0) {
+      console.log(`cron sla: ${avisados} aviso(s) de prazo vencendo`);
+    }
+  } catch (e) {
+    console.error("cron sla: erro", e);
+  }
 
   try {
     const bloqueados = await aplicarBloqueios(env.DB, agora);

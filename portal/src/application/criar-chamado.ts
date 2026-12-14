@@ -1,4 +1,8 @@
-import { inserirChamado } from "../infra/chamado-write-repository";
+import {
+  buscarChamadoAbertoPorContrato,
+  inserirChamado,
+  type ChamadoAbertoResumo,
+} from "../infra/chamado-write-repository";
 import {
   PRIORIDADES,
   agoraIso,
@@ -37,6 +41,7 @@ export type ResultadoCriarChamado =
       prazoAtendimentoEm: string;
       criadoEm: string;
       token: string;
+      avisoDuplicidade: ChamadoAbertoResumo | null;
     }
   | { ok: false; status: 400 | 500; erro: string };
 
@@ -107,6 +112,10 @@ export async function criarChamado(
     prioridade = prioridadeBruta;
   }
 
+  const aberto = await buscarChamadoAbertoPorContrato(db, tenantId, codigoContrato).catch(
+    () => null,
+  );
+
   const token = gerarToken();
   const tokenHash = await hashToken(token);
   const agora = agoraIso();
@@ -143,6 +152,7 @@ export async function criarChamado(
         prazoAtendimentoEm,
         criadoEm: agora,
         token,
+        avisoDuplicidade: aberto,
       };
     }
   }

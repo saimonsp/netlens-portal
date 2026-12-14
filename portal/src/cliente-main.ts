@@ -667,6 +667,33 @@ function aoIniciarTeste(tipo: TipoTeste): void {
   })();
 }
 
+function configurarMensagemAcompanhamento(): void {
+  el<HTMLButtonElement>("acomp-enviar").addEventListener("click", async () => {
+    const msg = el("acomp-mensagem-msg");
+    msg.textContent = "";
+    const texto = el<HTMLTextAreaElement>("acomp-mensagem-texto").value.trim();
+    if (!texto || !TOKEN) return;
+    try {
+      const resposta = await fetch(
+        `/api/public/${encodeURIComponent(TOKEN)}/mensagens`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ texto }),
+        },
+      );
+      const corpo = (await resposta.json().catch(() => ({}))) as { erro?: string };
+      if (!resposta.ok) throw new Error(corpo.erro || "Não consegui enviar a mensagem.");
+      el<HTMLTextAreaElement>("acomp-mensagem-texto").value = "";
+      msg.textContent = "Mensagem enviada ao atendimento.";
+      await atualizarAcompanhamento();
+    } catch (e) {
+      msg.textContent =
+        e instanceof Error ? e.message : "Não consegui enviar a mensagem.";
+    }
+  });
+}
+
 function configurarConfirmacao(): void {
   const enviar = async (resolvido: boolean) => {
     const msg = el("confirmacao-msg");
@@ -887,6 +914,7 @@ async function atualizarAcompanhamento(): Promise<void> {
       confirmacaoEm?: string | null;
       confirmacaoExpiraEm?: string | null;
       podeConfirmar?: boolean;
+      timeline?: { tipo: string; autor: string; texto: string; criadoEm: string }[];
     };
     el("acomp-status").textContent = rotuloStatusCliente(corpo.status ?? "");
     const partes: string[] = [];
@@ -897,6 +925,20 @@ async function atualizarAcompanhamento(): Promise<void> {
       partes.push(`Concluído em ${new Date(corpo.fechadoEm).toLocaleString("pt-BR")}`);
     }
     el("acomp-detalhe").textContent = partes.join(" · ");
+    const ulAcomp = el("acomp-timeline");
+    ulAcomp.innerHTML = "";
+    for (const ev of corpo.timeline || []) {
+      const li = document.createElement("li");
+      const rotulo =
+        ev.tipo === "mensagem_atendente"
+          ? "Atendimento: "
+          : ev.tipo === "mensagem_cliente"
+            ? "Você: "
+            : "";
+      li.textContent = `${rotulo}${ev.texto}`;
+      ulAcomp.appendChild(li);
+    }
+    el("acomp-mensagem").hidden = !(corpo.status === "enviado" || corpo.status === "fechado");
     const podeConfirmar = corpo.podeConfirmar === true;
     el("confirmacao-cliente").hidden = !podeConfirmar;
     if (podeConfirmar) {
@@ -1253,6 +1295,7 @@ function iniciar(): void {
   });
 
   configurarConfirmacao();
+  configurarMensagemAcompanhamento();
 
   configurarTeste("cabo");
   configurarTeste("wifi_lado");

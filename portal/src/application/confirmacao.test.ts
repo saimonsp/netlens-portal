@@ -81,6 +81,7 @@ function resumo(parcial: Partial<ChamadoResumo> = {}): ChamadoResumo {
     confirmacaoEm: null,
     confirmacaoComentario: null,
     confirmacaoExpiraEm: null,
+    confirmacaoNota: null,
     finalizacaoMotivo: null,
     id: 31,
     protocolo: "NL-T",
@@ -140,6 +141,12 @@ describe("confirmarResolucao (cliente)", () => {
       await confirmarResolucao(db, solicitada, { corpoValido: true, corpo: { resolvido: "sim" } }),
     ).toMatchObject({ ok: false, status: 400 });
     expect(
+      await confirmarResolucao(db, solicitada, {
+        corpoValido: true,
+        corpo: { resolvido: true, notaSatisfacao: 6 },
+      }),
+    ).toMatchObject({ ok: false, erro: expect.stringContaining("Nota de satisfação") });
+    expect(
       await confirmarResolucao(db, resumo({ ...solicitada, confirmacaoResolvido: true }), {
         corpoValido: true,
         corpo: { resolvido: true },
@@ -156,7 +163,7 @@ describe("confirmarResolucao (cliente)", () => {
     );
     expect(r).toEqual({ ok: true, resolvido: false });
     const upd = fake.stmts.find((s) => s.sql.includes("confirmacao_resolvido = ?"));
-    expect(upd?.binds).toEqual([0, "continua sem sinal", expect.any(String), 31, 1]);
+    expect(upd?.binds).toEqual([0, "continua sem sinal", null, expect.any(String), 31, 1]);
   });
 });
 

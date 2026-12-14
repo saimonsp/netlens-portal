@@ -7,6 +7,7 @@ import {
 import { buscarEquipamentoDoChamado } from "../infra/chamado-repository";
 import {
   gravarEnvioDoCliente,
+  inserirEvento,
   statusAtualDoChamado,
 } from "../infra/chamado-write-repository";
 import { montarLinkWhatsApp, montarResumo } from "../resumo";
@@ -414,6 +415,15 @@ export async function enviarSubmissao(
     await Promise.allSettled(chaves.map((c) => portas.photos.delete(c.chave)));
     return falha(500, "Não foi possível registrar o envio. Tente novamente.");
   }
+
+  await inserirEvento(portas.db, {
+    tenantId: chamado.tenantId,
+    chamadoId: chamado.id,
+    tipo: "sistema",
+    autor: "cliente",
+    texto: `Cliente enviou as respostas da triagem (diagnóstico ${diagnostico.codigo}).`,
+    agora,
+  }).catch(() => undefined);
 
   // Alertas opcionais ao provedor (webhook/e-mail/WhatsApp): best-effort,
   // o chamado já foi gravado e a resposta não espera a entrega.

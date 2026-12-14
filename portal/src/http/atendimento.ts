@@ -35,6 +35,13 @@ import {
   listarEquipamentosProvedor,
 } from "../infra/equipamento-repository";
 import { resumoColeta } from "../application/equipamentos";
+import {
+  adicionarMensagemAtendente as adicionarMensagemAtendenteApp,
+  adicionarNotaInterna as adicionarNotaInternaApp,
+  reabrirChamado as reabrirChamadoApp,
+  resumoEvento,
+} from "../application/timeline";
+import { listarEventos } from "../infra/chamado-write-repository";
 import { analisarChamado } from "../application/analise-chamado";
 import {
   CODIGO_CONTRATO_REGEX,
@@ -137,6 +144,7 @@ export async function criarChamado(
       criadoEm: r.criadoEm,
       tokenExpiraEm: isoDaquiPorHoras(TOKEN_VALIDADE_HORAS),
       link: `${url.origin}/c/${r.token}`,
+      avisoDuplicidade: r.avisoDuplicidade,
     },
     201,
   );
@@ -246,6 +254,7 @@ export async function detalharChamado(
     chamado,
     analiseOperador,
     coletas: coletasRows.map(resumoColeta),
+    timeline: (await listarEventos(env.DB, id, tenantId)).map(resumoEvento),
     equipamentosProvedor: provedoresRows.map((e) => ({
       id: e.id,
       identificacao: e.identificacao,
@@ -1043,4 +1052,54 @@ export async function exportarAnalytics(request: Request, env: Env): Promise<Res
     chamadosComSubmissao: nSub,
     chamadosSemSubmissao: chamados.length - nSub,
   });
+}
+
+async function corpoJsonOpcional(
+  request: Request,
+): Promise<{ corpoValido: boolean; corpo?: Record<string, unknown> }> {
+  try {
+    return { corpoValido: true, corpo: (await request.json()) as Record<string, unknown> };
+  } catch {
+    return { corpoValido: false };
+  }
+}
+
+/** POST /atendimento/api/chamados/:id/mensagens — resposta do atendente ao cliente. */
+export async function adicionarMensagemAtendente(
+  request: Request,
+  env: Env,
+  chamadoId: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const entrada = await corpoJsonOpcional(request);
+  const r = await adicionarMensagemAtendenteApp(env.DB, identidade, chamadoId, entrada);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ evento: r.evento }, 201);
+}
+
+/** POST /atendimento/api/chamados/:id/notas — nota interna (não visível ao cliente). */
+export async function adicionarNotaInterna(
+  request: Request,
+  env: Env,
+  chamadoId: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const entrada = await corpoJsonOpcional(request);
+  const r = await adicionarNotaInternaApp(env.DB, identidade, chamadoId, entrada);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ evento: r.evento }, 201);
+}
+
+/** POST /atendimento/api/chamados/:id/reabrir — reabre chamado fechado com motivo registrado. */
+export async function reabrirChamado(
+  request: Request,
+  env: Env,
+  chamadoId: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const entrada = await corpoJsonOpcional(request);
+  const r = await reabrirChamadoApp(env.DB, identidade, chamadoId, entrada);
+  if (!r.ok) return erro(r.status, r.erro);
+  await registrarAuditoria(env, request, "reabrir", chamadoId);
+  return json({ id: r.id, status: r.status });
 }
