@@ -23,6 +23,12 @@ INSERT INTO usuarios_new
 SELECT id, nome, email, senha_hash, papel, ativo, criado_em, atualizado_em, tenant_id
   FROM usuarios;
 
+-- Filhos de usuarios (FK ligada no D1): sem apagar antes, o DROP falha.
+-- Efeito aceito da migração: sessões e tokens de recuperação em aberto
+-- são encerrados; todo mundo entra de novo.
+DELETE FROM sessoes;
+DELETE FROM tokens_recuperacao;
+
 DROP TABLE usuarios;
 ALTER TABLE usuarios_new RENAME TO usuarios;
 
