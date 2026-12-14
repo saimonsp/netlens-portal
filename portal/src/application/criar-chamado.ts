@@ -48,6 +48,7 @@ export async function criarChamado(
   db: D1Database,
   entrada: unknown,
   resolverEmailResponsavel: () => Promise<string | null>,
+  tenantId: number,
 ): Promise<ResultadoCriarChamado> {
   const dados = entrada as Record<string, unknown>;
   const codigoContrato = String(dados.codigoContrato ?? "").trim();
@@ -115,6 +116,7 @@ export async function criarChamado(
     const protocolo = gerarProtocolo();
     const prazoAtendimentoEm = prazoSlaIso(agora, prioridade);
     const idNovo = await inserirChamado(db, {
+      tenantId,
       protocolo,
       codigoContrato,
       tecnologia,

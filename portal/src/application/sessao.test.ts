@@ -39,7 +39,7 @@ function dbFalso(opts: FakeOpts = {}) {
     if (sql.includes("SELECT id FROM usuarios WHERE email")) {
       return opts.usuarioPorEmail ? { id: (opts.usuarioPorEmail.id as number) } : null;
     }
-    if (sql.includes("SELECT id, nome, email, papel FROM usuarios")) {
+    if (sql.includes("SELECT id, nome, email, papel")) {
       if (opts.accessFalha) throw new Error("db fora");
       return opts.accessRow ?? null;
     }
@@ -112,6 +112,7 @@ describe("resolverIdentidade", () => {
       email: "dev@localhost",
       nome: "Dev local",
       papel: "admin",
+      tenantId: 1,
     });
   });
 
@@ -152,22 +153,34 @@ describe("resolverIdentidade", () => {
 
 describe("entrar / primeiroAdmin", () => {
   it("primeiro admin: 409 se já existe; 400 senha curta; sucesso cria sessão", async () => {
-    const existe = await primeiroAdmin(dbFalso({ totalUsuarios: 1 }).db, {
-      corpoValido: true,
-      corpo: { nome: "Ana", email: "ana@provedor.ex", senha: "segredo123" },
-    });
+    const existe = await primeiroAdmin(
+      dbFalso({ totalUsuarios: 1 }).db,
+      {
+        corpoValido: true,
+        corpo: { nome: "Ana", email: "ana@provedor.ex", senha: "segredo123" },
+      },
+      1,
+    );
     expect(existe).toMatchObject({ ok: false, status: 409 });
 
-    const curta = await primeiroAdmin(dbFalso({ totalUsuarios: 0 }).db, {
-      corpoValido: true,
-      corpo: { nome: "Ana", email: "ana@provedor.ex", senha: "curta" },
-    });
+    const curta = await primeiroAdmin(
+      dbFalso({ totalUsuarios: 0 }).db,
+      {
+        corpoValido: true,
+        corpo: { nome: "Ana", email: "ana@provedor.ex", senha: "curta" },
+      },
+      1,
+    );
     expect(curta).toMatchObject({ ok: false, status: 400 });
 
-    const ok = await primeiroAdmin(dbFalso({ totalUsuarios: 0 }).db, {
-      corpoValido: true,
-      corpo: { nome: "Ana", email: "ana@provedor.ex", senha: "segredo123" },
-    });
+    const ok = await primeiroAdmin(
+      dbFalso({ totalUsuarios: 0 }).db,
+      {
+        corpoValido: true,
+        corpo: { nome: "Ana", email: "ana@provedor.ex", senha: "segredo123" },
+      },
+      1,
+    );
     expect(ok.ok).toBe(true);
     if (!ok.ok) return;
     expect(ok.usuario).toMatchObject({ papel: "admin", email: "ana@provedor.ex" });
@@ -198,7 +211,9 @@ describe("entrar / primeiroAdmin", () => {
     });
     const r = await entrar(db, { email: "ana@provedor.ex", senha: "segredo123" });
     expect(r).toMatchObject({ ok: false, status: 429 });
-    expect(stmts.some((s) => s.sql.includes("SELECT * FROM usuarios"))).toBe(false);
+    expect(
+      stmts.some((s) => s.sql.includes("FROM usuarios WHERE email = ? AND tenant_id")),
+    ).toBe(false);
   });
 });
 
@@ -225,6 +240,7 @@ describe("redefinir/trocar senha", () => {
     const hash = await hashSenha("atual12345");
     const base: Identidade = {
       usuarioId: 7,
+      tenantId: 1,
       nome: "Ana",
       email: "ana@provedor.ex",
       papel: "atendente",
@@ -264,6 +280,7 @@ describe("entrarComGoogle (resolução)", () => {
       email: "novo@provedor.ex",
       nomeClaims: "Novo",
       permitirCadastro: false,
+      tenantPadraoId: 1,
     });
     expect(negado).toEqual({ ok: false, erroCodigo: "google_nao_cadastrado" });
 
@@ -271,22 +288,25 @@ describe("entrarComGoogle (resolução)", () => {
       email: "novo@provedor.ex",
       nomeClaims: "Novo",
       permitirCadastro: true,
+      tenantPadraoId: 1,
     });
-    expect(criado).toEqual({ ok: true, usuarioId: 42 });
+    expect(criado).toEqual({ ok: true, usuarioId: 42, tenantId: 1 });
   });
 
   it("cadastrado desativado -> conta_desativada; ativo -> ok com o id", async () => {
     const hash = await hashSenha("x12345678");
     const desativado = await entrarComGoogle(
       dbFalso({ usuarioPorEmail: { ...usuarioRow(hash), ativo: 0 } }).db,
-      { email: "ana@provedor.ex", nomeClaims: "", permitirCadastro: true },
-    );
+      { email: "ana@provedor.ex", nomeClaims: "", permitirCadastro: true,
+      tenantPadraoId: 1,
+    });
     expect(desativado).toEqual({ ok: false, erroCodigo: "conta_desativada" });
 
     const ativo = await entrarComGoogle(
       dbFalso({ usuarioPorEmail: usuarioRow(hash) }).db,
-      { email: "ana@provedor.ex", nomeClaims: "", permitirCadastro: false },
-    );
-    expect(ativo).toEqual({ ok: true, usuarioId: 7 });
+      { email: "ana@provedor.ex", nomeClaims: "", permitirCadastro: false,
+      tenantPadraoId: 1,
+    });
+    expect(ativo).toEqual({ ok: true, usuarioId: 7, tenantId: 1 });
   });
 });

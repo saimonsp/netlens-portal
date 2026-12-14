@@ -16,8 +16,9 @@ export type ResultadoGerarNovoLink =
 export async function gerarNovoLink(
   db: D1Database,
   chamadoId: number,
+  tenantId: number,
 ): Promise<ResultadoGerarNovoLink> {
-  const atual = await buscarParaNovoLink(db, chamadoId);
+  const atual = await buscarParaNovoLink(db, chamadoId, tenantId);
   if (!atual) return { ok: false, status: 404, erro: "Chamado não encontrado." };
   if (atual.status !== "aguardando") {
     return {
@@ -29,7 +30,7 @@ export async function gerarNovoLink(
   const token = gerarToken();
   const expiraEm = isoDaquiPorHoras(TOKEN_VALIDADE_HORAS);
   const tokenHash = await hashToken(token);
-  await atualizarTokenDoChamado(db, chamadoId, {
+  await atualizarTokenDoChamado(db, chamadoId, tenantId, {
     tokenHash,
     tokenExpiraEm: expiraEm,
     atualizadoEm: agoraIso(),

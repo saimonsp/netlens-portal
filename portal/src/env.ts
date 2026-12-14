@@ -25,6 +25,8 @@ export interface Env {
   GOOGLE_CLIENT_SECRET?: string;
   /** "1" permite auto-cadastrar atendente no primeiro login Google; senão só e-mails já cadastrados. */
   GOOGLE_PERMITIR_CADASTRO?: string;
+  /** Segredo do webhook de assinaturas (header x-assinatura-secret). Vazio = webhook desligado (503). */
+  ASSINATURA_WEBHOOK_SECRET?: string;
   /** Overrides dos endpoints Google (testes/IdP alternativo); vazios = Google real. */
   GOOGLE_AUTH_URL?: string;
   GOOGLE_TOKEN_URL?: string;

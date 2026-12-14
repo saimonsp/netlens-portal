@@ -51,6 +51,7 @@ function dbFalso(opts: {
 }
 
 const NOVO: NovoChamadoDados = {
+  tenantId: 1,
   protocolo: "NL-X",
   codigoContrato: "C-1",
   tecnologia: "fibra",
@@ -72,6 +73,7 @@ describe("inserirChamado", () => {
     expect(stmts[0].sql).toContain("'aguardando'");
     expect(stmts[0].binds.slice(0, 3)).toEqual(["NL-X", "C-1", "fibra"]);
     expect(stmts[0].binds[8]).toBe("hash");
+    expect(stmts[0].binds[12]).toBe(1);
     expect(stmts[0].binds[10]).toBe(NOVO.agora);
     expect(stmts[0].binds[11]).toBe(NOVO.agora);
   });
@@ -93,15 +95,15 @@ describe("inserirChamado", () => {
 
 describe("chamadoExiste / statusAtualDoChamado", () => {
   it("existe conforme a linha retornada", async () => {
-    expect(await chamadoExiste(dbFalso({ linha: { id: 3 } }).db, 3)).toBe(true);
-    expect(await chamadoExiste(dbFalso({ linha: null }).db, 3)).toBe(false);
+    expect(await chamadoExiste(dbFalso({ linha: { id: 3 } }).db, 3, 1)).toBe(true);
+    expect(await chamadoExiste(dbFalso({ linha: null }).db, 3, 1)).toBe(false);
   });
 
   it("status atual ou null", async () => {
     expect(
-      await statusAtualDoChamado(dbFalso({ linha: { status: "enviado" } }).db, 3),
+      await statusAtualDoChamado(dbFalso({ linha: { status: "enviado" } }).db, 3, 1),
     ).toBe("enviado");
-    expect(await statusAtualDoChamado(dbFalso({ linha: null }).db, 3)).toBeNull();
+    expect(await statusAtualDoChamado(dbFalso({ linha: null }).db, 3, 1)).toBeNull();
   });
 });
 
@@ -115,7 +117,7 @@ describe("salvarFechamento", () => {
 
   it("sem responsável: batch de 2 (upsert + fechado)", async () => {
     const { db, batches } = dbFalso();
-    await salvarFechamento(db, 9, { ...dados, responsavel: null });
+    await salvarFechamento(db, 9, { ...dados, tenantId: 1, responsavel: null });
     expect(batches).toHaveLength(1);
     expect(batches[0]).toHaveLength(2);
     expect(batches[0][0].sql).toContain("INSERT INTO fechamentos");
@@ -125,22 +127,23 @@ describe("salvarFechamento", () => {
       2,
       "sim",
       dados.fechadoEm,
+      1,
     ]);
     expect(batches[0][1].sql).toContain("status = 'fechado'");
   });
 
   it("com responsável: terceiro statement atualiza responsavel", async () => {
     const { db, batches } = dbFalso();
-    await salvarFechamento(db, 9, { ...dados, responsavel: "ana@provedor.ex" });
+    await salvarFechamento(db, 9, { ...dados, tenantId: 1, responsavel: "ana@provedor.ex" });
     expect(batches[0]).toHaveLength(3);
     expect(batches[0][2].sql).toContain("responsavel = ?");
-    expect(batches[0][2].binds).toEqual(["ana@provedor.ex", 9]);
+    expect(batches[0][2].binds).toEqual(["ana@provedor.ex", 9, 1]);
   });
 
   it("falha do batch propaga (handler responde 500)", async () => {
     const { db } = dbFalso({ batchFalha: true });
     await expect(
-      salvarFechamento(db, 9, { ...dados, responsavel: null }),
+      salvarFechamento(db, 9, { ...dados, tenantId: 1, responsavel: null }),
     ).rejects.toThrow("batch falhou");
   });
 });
@@ -150,18 +153,18 @@ describe("atribuicao e novo link", () => {
     const { db } = dbFalso({
       linha: { id: 4, criado_em: "2026-12-14T10:00:00.000Z", responsavel: null, prioridade: "alta" },
     });
-    expect(await buscarParaAtribuicao(db, 4)).toEqual({
+    expect(await buscarParaAtribuicao(db, 4, 1)).toEqual({
       id: 4,
       criadoEm: "2026-12-14T10:00:00.000Z",
       responsavel: null,
       prioridade: "alta",
     });
-    expect(await buscarParaAtribuicao(dbFalso({ linha: null }).db, 4)).toBeNull();
+    expect(await buscarParaAtribuicao(dbFalso({ linha: null }).db, 4, 1)).toBeNull();
   });
 
   it("atualizarAtribuicao liga responsavel/prioridade/prazo/id", async () => {
     const { db, stmts } = dbFalso();
-    await atualizarAtribuicao(db, 4, {
+    await atualizarAtribuicao(db, 4, 1, {
       responsavel: "bob@provedor.ex",
       prioridade: "urgente",
       prazoAtendimentoEm: "2026-12-14T14:00:00.000Z",
@@ -171,6 +174,7 @@ describe("atribuicao e novo link", () => {
       "urgente",
       "2026-12-14T14:00:00.000Z",
       4,
+      1,
     ]);
   });
 
@@ -178,11 +182,11 @@ describe("atribuicao e novo link", () => {
     const { db, stmts } = dbFalso({
       linha: { id: 5, protocolo: "NL-5", status: "aguardando" },
     });
-    expect(await buscarParaNovoLink(db, 5)).toMatchObject({
+    expect(await buscarParaNovoLink(db, 5, 1)).toMatchObject({
       protocolo: "NL-5",
       status: "aguardando",
     });
-    await atualizarTokenDoChamado(db, 5, {
+    await atualizarTokenDoChamado(db, 5, 1, {
       tokenHash: "h2",
       tokenExpiraEm: "2026-12-16T10:00:00.000Z",
       atualizadoEm: "2026-12-14T10:00:00.000Z",
@@ -194,6 +198,7 @@ describe("atribuicao e novo link", () => {
       "2026-12-16T10:00:00.000Z",
       "2026-12-14T10:00:00.000Z",
       5,
+      1,
     ]);
   });
 });
@@ -204,6 +209,7 @@ describe("gravarEnvioDoCliente", () => {
     await gravarEnvioDoCliente(
       db,
       {
+        tenantId: 1,
         chamadoId: 11,
         sintoma: "lenta",
         desdeQuando: "hoje",
@@ -243,6 +249,7 @@ describe("gravarEnvioDoCliente", () => {
       "11/b.jpg",
       200,
       "2026-12-14T11:00:00.000Z",
+      1,
     ]);
     expect(lista[3].sql).toContain("INSERT INTO resultados_testes");
     expect(lista[3].binds[6]).toBe(1); // foraRede -> 1
@@ -255,6 +262,7 @@ describe("gravarEnvioDoCliente", () => {
       gravarEnvioDoCliente(
         db,
         {
+          tenantId: 1,
           chamadoId: 11,
           sintoma: "lenta",
           desdeQuando: "hoje",

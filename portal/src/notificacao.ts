@@ -1,4 +1,5 @@
 import type { Env } from "./env";
+import { buscarTenantPorId } from "./infra/tenant-repository";
 
 /**
  * Alertas opcionais ao provedor quando o cliente envia um chamado:
@@ -8,6 +9,7 @@ import type { Env } from "./env";
  */
 
 export interface AvisoNovoChamado {
+  tenantId: number;
   protocolo: string;
   tecnologia: string;
   codigoDiagnostico: string;
@@ -18,6 +20,7 @@ export interface AvisoNovoChamado {
 export function montarPayloadWebhook(aviso: AvisoNovoChamado): Record<string, unknown> {
   return {
     tipo: "chamado_enviado",
+    tenantId: aviso.tenantId,
     protocolo: aviso.protocolo,
     tecnologia: aviso.tecnologia,
     diagnostico: { codigo: aviso.codigoDiagnostico, confianca: aviso.confianca },
@@ -62,22 +65,30 @@ export async function enviarEmailTexto(
   env: Env,
   assunto: string,
   texto: string,
+  para?: string,
 ): Promise<void> {
-  if (!env.RESEND_API_KEY || !env.ALERTA_EMAIL_TO || !env.ALERTA_EMAIL_FROM) return;
+  const destino = para?.trim() || env.ALERTA_EMAIL_TO;
+  if (!env.RESEND_API_KEY || !destino || !env.ALERTA_EMAIL_FROM) return;
   const url = env.RESEND_API_URL?.trim() ? env.RESEND_API_URL : "https://api.resend.com/emails";
   await postJson(
     url,
-    { from: env.ALERTA_EMAIL_FROM, to: [env.ALERTA_EMAIL_TO], subject: assunto, text: texto },
+    { from: env.ALERTA_EMAIL_FROM, to: [destino], subject: assunto, text: texto },
     { authorization: `Bearer ${env.RESEND_API_KEY}` },
   );
 }
 
-function emailConfigurado(env: Env): boolean {
-  return Boolean(env.RESEND_API_KEY && env.ALERTA_EMAIL_TO && env.ALERTA_EMAIL_FROM);
+function emailConfigurado(env: Env, para?: string): boolean {
+  return Boolean(
+    env.RESEND_API_KEY && (para?.trim() || env.ALERTA_EMAIL_TO) && env.ALERTA_EMAIL_FROM,
+  );
 }
 
-function whatsappConfigurado(env: Env): boolean {
-  return Boolean(env.WHATSAPP_API_TOKEN && env.WHATSAPP_PHONE_ID && env.ALERTA_WHATSAPP_TO);
+function whatsappConfigurado(env: Env, para?: string): boolean {
+  return Boolean(
+    env.WHATSAPP_API_TOKEN &&
+      env.WHATSAPP_PHONE_ID &&
+      (para?.trim() || env.ALERTA_WHATSAPP_TO),
+  );
 }
 
 /** Dispara webhook/e-mail/WhatsApp configurados. Com ctx, não bloqueia a resposta. */
@@ -87,15 +98,25 @@ export async function notificarNovoChamado(
   aviso: AvisoNovoChamado,
 ): Promise<void> {
   const promessas: Promise<void>[] = [];
-  if (env.WEBHOOK_URL) {
-    promessas.push(postJson(env.WEBHOOK_URL, montarPayloadWebhook(aviso)));
+  // Configuração do provedor (tenant) tem precedência; env é o fallback global.
+  const tenant = await buscarTenantPorId(env.DB, aviso.tenantId).catch(() => null);
+  const webhookUrl = tenant?.webhook_url?.trim() || env.WEBHOOK_URL;
+  if (webhookUrl) {
+    promessas.push(postJson(webhookUrl, montarPayloadWebhook(aviso)));
   }
-  if (emailConfigurado(env)) {
+  const emailPara = tenant?.alerta_email_to?.trim() || undefined;
+  if (emailConfigurado(env, emailPara)) {
     promessas.push(
-      enviarEmailTexto(env, `NetLens: novo chamado ${aviso.protocolo}`, montarTextoAviso(aviso)),
+      enviarEmailTexto(
+        env,
+        `NetLens: novo chamado ${aviso.protocolo}`,
+        montarTextoAviso(aviso),
+        emailPara,
+      ),
     );
   }
-  if (whatsappConfigurado(env)) {
+  const whatsappPara = tenant?.alerta_whatsapp_to?.trim() || env.ALERTA_WHATSAPP_TO;
+  if (whatsappConfigurado(env, whatsappPara)) {
     const base = env.WHATSAPP_API_URL?.trim()
       ? env.WHATSAPP_API_URL
       : "https://graph.facebook.com/v21.0";
@@ -104,7 +125,7 @@ export async function notificarNovoChamado(
         `${base.replace(/\/$/, "")}/${env.WHATSAPP_PHONE_ID}/messages`,
         {
           messaging_product: "whatsapp",
-          to: env.ALERTA_WHATSAPP_TO,
+          to: whatsappPara,
           type: "text",
           text: { body: montarTextoAviso(aviso) },
         },

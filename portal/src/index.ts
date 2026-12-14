@@ -39,6 +39,10 @@ import {
 import { contextoPublico, enviarSubmissao, statusPublico } from "./http/submissao";
 import { erro, json } from "./util";
 import { paginaLinkInvalido, servirAsset } from "./http/assets";
+import { criarTenant, listarTenants } from "./http/admin";
+import { webhookAssinatura } from "./http/assinatura";
+import { decidirCampo, listarPendentes, registrarCampo } from "./http/campo";
+import { bloquearSeAssinaturaVencida, tenantBloqueado } from "./http/bloqueio";
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -49,18 +53,35 @@ export default {
     if (pathname.startsWith("/atendimento/api/")) {
       const naoAutorizado = await exigirAtendente(request, env);
       if (naoAutorizado) return naoAutorizado;
+      if (await tenantBloqueado(request, env)) {
+        return erro(403, "Assinatura bloqueada. Regularize o pagamento para continuar.");
+      }
 
       if (pathname === "/atendimento/api/chamados" && request.method === "POST") {
         return criarChamado(request, env);
       }
       if (pathname === "/atendimento/api/chamados" && request.method === "GET") {
-        return listarChamados(env, url);
+        return listarChamados(request, env, url);
       }
       if (pathname === "/atendimento/api/exportar.csv" && request.method === "GET") {
         return exportarCsv(request, env);
       }
       if (pathname === "/atendimento/api/analytics" && request.method === "GET") {
-        return exportarAnalytics(env);
+        return exportarAnalytics(request, env);
+      }
+      if (pathname === "/atendimento/api/campo/pendentes" && request.method === "GET") {
+        return listarPendentes(request, env);
+      }
+      const decisaoCampo = pathname.match(
+        /^\/atendimento\/api\/campo\/(\d+)\/(aprovar|rejeitar)$/,
+      );
+      if (decisaoCampo && request.method === "POST") {
+        return decidirCampo(
+          request,
+          env,
+          Number(decisaoCampo[1]),
+          decisaoCampo[2] as "aprovar" | "rejeitar",
+        );
       }
       if (pathname === "/atendimento/api/usuarios" && request.method === "GET") {
         return listarUsuarios(request, env);
@@ -84,7 +105,7 @@ export default {
         /^\/atendimento\/api\/contratos\/([^/]+)\/sugerir$/,
       );
       if (sugerir && request.method === "GET") {
-        return sugerirContrato(env, decodeURIComponent(sugerir[1]));
+        return sugerirContrato(request, env, decodeURIComponent(sugerir[1]));
       }
       const atribuir = pathname.match(
         /^\/atendimento\/api\/chamados\/(\d+)\/atribuir$/,
@@ -150,6 +171,27 @@ export default {
       return servirAsset(env, new URL("/login.html", url.origin));
     }
 
+    // ---- Administração de tenants (só admin do tenant padrão) ----
+    if (pathname === "/api/admin/tenants" && request.method === "GET") {
+      return listarTenants(request, env);
+    }
+    if (pathname === "/api/admin/tenants" && request.method === "POST") {
+      return criarTenant(request, env);
+    }
+
+    // ---- Campo offline-first: sincronização (sessão do técnico) ----
+    if (pathname === "/api/campo/registros" && request.method === "POST") {
+      if (await tenantBloqueado(request, env)) {
+        return erro(403, "Assinatura bloqueada. Regularize o pagamento para continuar.");
+      }
+      return registrarCampo(request, env);
+    }
+
+    // ---- Webhook de assinaturas (gateway; segredo próprio) ----
+    if (pathname === "/api/assinaturas/webhook" && request.method === "POST") {
+      return webhookAssinatura(request, env);
+    }
+
     // ---- Alvos de medição do teste de velocidade (mesma origem) ----
     if (pathname === "/__down") {
       if (request.method !== "GET") return erro(405, "Método não permitido.");
@@ -187,6 +229,9 @@ export default {
       if (!identidade) {
         return Response.redirect(new URL("/login", url.origin).toString(), 302);
       }
+      if (await bloquearSeAssinaturaVencida(env.DB, identidade)) {
+        return servirAsset(env, new URL("/bloqueado.html", url.origin));
+      }
       return servirAsset(env, new URL("/atendimento/", url.origin));
     }
 
@@ -196,7 +241,22 @@ export default {
       if (!identidade) {
         return Response.redirect(new URL("/login", url.origin).toString(), 302);
       }
+      if (await bloquearSeAssinaturaVencida(env.DB, identidade)) {
+        return servirAsset(env, new URL("/bloqueado.html", url.origin));
+      }
       return servirAsset(env, new URL("/atendimento/", url.origin));
+    }
+
+    // ---- Página de registro de campo (offline-first) ----
+    if (pathname === "/campo") {
+      const identidade = await identidadeAtendente(request, env);
+      if (!identidade) {
+        return Response.redirect(new URL("/login", url.origin).toString(), 302);
+      }
+      if (await bloquearSeAssinaturaVencida(env.DB, identidade)) {
+        return servirAsset(env, new URL("/bloqueado.html", url.origin));
+      }
+      return servirAsset(env, new URL("/campo.html", url.origin));
     }
 
     // ---- Link único do cliente ----

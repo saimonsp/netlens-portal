@@ -1,5 +1,6 @@
 import { buscarPorToken } from "./atendimento";
 import type { Env } from "../env";
+import { buscarTenantPorId } from "../infra/tenant-repository";
 import { erro, json } from "../util";
 
 /** Maior resposta de download aceita por requisição de medição (bytes). */
@@ -80,13 +81,16 @@ export interface VerificacaoRede {
  * configurado do provedor. Nunca expõe IP: só o número do ASN.
  * Localmente (wrangler dev) cf.asn não existe -> "nao_medida".
  */
-export function verificarRede(request: Request, env: Env): VerificacaoRede {
+export function verificarRede(
+  request: Request,
+  asnProvedorConfig: string | undefined,
+): VerificacaoRede {
   const cf = (request as unknown as { cf?: { asn?: number } }).cf;
   const asnOrigem =
     typeof cf?.asn === "number" && Number.isFinite(cf.asn) ? cf.asn : null;
   // Aceita vários ASNs separados por vírgula (provedor com ASN de
   // parceiro/upstream): basta um deles bater para estar "na rede".
-  const asnsProvedor = (env.PROVIDER_ASN ?? "")
+  const asnsProvedor = (asnProvedorConfig ?? "")
     .split(",")
     .map((trecho) => Number.parseInt(trecho.trim(), 10))
     .filter((n) => Number.isInteger(n) && n > 0);
@@ -110,5 +114,7 @@ export async function contextoRede(
 ): Promise<Response> {
   const chamado = await buscarPorToken(env, token);
   if (!chamado) return erro(404, "Link inválido ou expirado.");
-  return json(verificarRede(request, env));
+  const tenant = await buscarTenantPorId(env.DB, chamado.tenantId).catch(() => null);
+  const asnConfig = tenant?.asn?.trim() ? tenant.asn : env.PROVIDER_ASN;
+  return json(verificarRede(request, asnConfig));
 }

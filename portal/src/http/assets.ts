@@ -1,4 +1,5 @@
 import type { Env } from "../env";
+import { buscarTenantPadrao } from "../infra/tenant-repository";
 
 /** Serve asset aplicando o nome do provedor (PROVIDER_NAME) no HTML. */
 export async function servirAsset(env: Env, alvo: Request | URL): Promise<Response> {
@@ -8,7 +9,12 @@ export async function servirAsset(env: Env, alvo: Request | URL): Promise<Respon
   const headers = new Headers(resp.headers);
   headers.set("x-content-type-options", "nosniff");
   headers.set("referrer-policy", "no-referrer");
-  const nome = env.PROVIDER_NAME?.trim();
+  const nomeEnv = env.PROVIDER_NAME?.trim();
+  let nome = nomeEnv && nomeEnv !== "Provedor Teste" ? nomeEnv : "";
+  if (!nome) {
+    const tenant = await buscarTenantPadrao(env.DB).catch(() => null);
+    nome = tenant?.nome?.trim() ?? "";
+  }
   if (!nome || nome === "Provedor Teste") {
     return new Response(resp.body, { status: resp.status, headers });
   }

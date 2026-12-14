@@ -17,8 +17,14 @@ import {
   listarTestesDoChamado,
   buscarFechamentoDoChamado,
   buscarEquipamentoDoChamado,
+  buscarChamadoParaLink,
   type ChamadoResumo,
 } from "../infra/chamado-repository";
+import {
+  buscarTenantPadrao,
+  buscarTenantPorSegredoEquipamentos,
+  resolverTenantPadraoId,
+} from "../infra/tenant-repository";
 import { criarChamado as criarChamadoApp } from "../application/criar-chamado";
 import { fecharChamado as fecharChamadoApp } from "../application/fechar-chamado";
 import { atribuirChamado as atribuirChamadoApp } from "../application/atribuir-chamado";
@@ -35,6 +41,15 @@ export type { ChamadoResumo };
 
 // Autenticação do atendente: ver http/auth.ts (sessão de login próprio,
 // DEV_MODE local e Access com e-mail cadastrado). exigirAtendente foi para lá.
+
+/** Tenant do atendente logado (padrão quando a identidade não o traz). */
+export async function tenantIdDoAtendente(
+  request: Request,
+  env: Env,
+): Promise<number> {
+  const identidade = await identidadeAtendente(request, env);
+  return identidade?.tenantId ?? (await resolverTenantPadraoId(env.DB));
+}
 
 /** E-mail do atendente logado (Cloudflare Access), quando presente. */
 function emailDoAtendente(request: Request): string | null {
@@ -53,10 +68,11 @@ async function registrarAuditoria(
   try {
     const identidade = await identidadeAtendente(request, env).catch(() => null);
     const atendente = identidade?.email ?? emailDoAtendente(request) ?? "local-dev";
+    const tenantId = identidade?.tenantId ?? (await resolverTenantPadraoId(env.DB));
     await env.DB.prepare(
-      "INSERT INTO auditoria (atendente, acao, chamado_id, detalhe, criado_em) VALUES (?, ?, ?, ?, ?)",
+      "INSERT INTO auditoria (atendente, acao, chamado_id, detalhe, criado_em, tenant_id) VALUES (?, ?, ?, ?, ?, ?)",
     )
-      .bind(atendente, acao, chamadoId, detalhe ?? null, agoraIso())
+      .bind(atendente, acao, chamadoId, detalhe ?? null, agoraIso(), tenantId)
       .run();
   } catch {
     // Auditoria é apoio: falha nela não pode quebrar o atendimento.
@@ -85,8 +101,13 @@ export async function criarChamado(
     return erro(400, "Corpo inválido: esperado JSON.");
   }
 
-  const r = await criarChamadoApp(env.DB, corpo, async () =>
-    (await identidadeAtendente(request, env))?.email ?? null,
+  const identidade = await identidadeAtendente(request, env);
+  const tenantId = identidade?.tenantId ?? (await resolverTenantPadraoId(env.DB));
+  const r = await criarChamadoApp(
+    env.DB,
+    corpo,
+    async () => identidade?.email ?? null,
+    tenantId,
   );
   if (!r.ok) return erro(r.status, r.erro);
 
@@ -119,7 +140,11 @@ export async function criarChamado(
  * ?busca, ?status=aguardando|enviado|fechado|expirado, ?tecnologia).
  * Sem parâmetros, mantém o comportamento histórico (mais recentes, máx. 200).
  */
-export async function listarChamados(env: Env, url?: URL): Promise<Response> {
+export async function listarChamados(
+  request: Request,
+  env: Env,
+  url?: URL,
+): Promise<Response> {
   const params = url?.searchParams;
   const limiteBruto = Number.parseInt(params?.get("limite") ?? "", 10);
   const limite = Number.isInteger(limiteBruto) ? Math.min(500, Math.max(1, limiteBruto)) : 200;
@@ -127,6 +152,7 @@ export async function listarChamados(env: Env, url?: URL): Promise<Response> {
   const deslocamento = Number.isInteger(deslocBruto) && deslocBruto > 0 ? deslocBruto : 0;
 
   const resultado = await listarChamadosRepo(env.DB, {
+    tenantId: await tenantIdDoAtendente(request, env),
     busca: params?.get("busca")?.trim() || null,
     tecnologia: params?.get("tecnologia"),
     status: params?.get("status"),
@@ -154,18 +180,20 @@ export async function detalharChamado(
   env: Env,
   id: number,
 ): Promise<Response> {
-  const chamado = await buscarChamadoPorId(env.DB, id);
+  const tenantId = await tenantIdDoAtendente(request, env);
+  const chamado = await buscarChamadoPorId(env.DB, id, tenantId);
   if (!chamado) return erro(404, "Chamado não encontrado.");
   await registrarAuditoria(env, request, "ver_detalhe", id);
 
-  const sub = await buscarSubmissaoDoChamado(env.DB, id);
-  const fotos = await listarFotosDoChamado(env.DB, id);
-  const testes = await listarTestesDoChamado(env.DB, id);
-  const fec = await buscarFechamentoDoChamado(env.DB, id);
+  const sub = await buscarSubmissaoDoChamado(env.DB, id, tenantId);
+  const fotos = await listarFotosDoChamado(env.DB, id, tenantId);
+  const testes = await listarTestesDoChamado(env.DB, id, tenantId);
+  const fec = await buscarFechamentoDoChamado(env.DB, id, tenantId);
   const equipRow = await buscarEquipamentoDoChamado(
     env.DB,
     chamado.codigoContrato,
     chamado.tecnologia,
+    tenantId,
   );
 
   return json({
@@ -230,10 +258,11 @@ export async function obterFotoDoChamado(
   chamadoId: number,
   fotoId: number,
 ): Promise<Response> {
+  const tenantId = await tenantIdDoAtendente(request, env);
   const row = await env.DB.prepare(
-    "SELECT r2_key, content_type FROM fotos WHERE id = ? AND chamado_id = ?",
+    "SELECT r2_key, content_type FROM fotos WHERE id = ? AND chamado_id = ? AND tenant_id = ?",
   )
-    .bind(fotoId, chamadoId)
+    .bind(fotoId, chamadoId, tenantId)
     .first<{ r2_key: string; content_type: string }>();
   if (!row) return erro(404, "Foto não encontrada.");
   await registrarAuditoria(env, request, "ver_foto", chamadoId, `foto ${fotoId}`);
@@ -255,6 +284,8 @@ export async function salvarFechamento(
   env: Env,
   chamadoId: number,
 ): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const tenantId = identidade?.tenantId ?? (await resolverTenantPadraoId(env.DB));
   let corpo: Record<string, unknown> | undefined;
   let corpoValido = true;
   try {
@@ -267,7 +298,8 @@ export async function salvarFechamento(
     env.DB,
     chamadoId,
     { corpoValido, corpo },
-    async () => (await identidadeAtendente(request, env))?.email ?? null,
+    async () => identidade?.email ?? null,
+    tenantId,
   );
   if (!r.ok) return erro(r.status, r.erro);
 
@@ -288,6 +320,7 @@ export async function atribuirChamado(
   env: Env,
   chamadoId: number,
 ): Promise<Response> {
+  const tenantId = await tenantIdDoAtendente(request, env);
   let corpo: Record<string, unknown> | undefined;
   let corpoValido = true;
   try {
@@ -296,7 +329,7 @@ export async function atribuirChamado(
     corpoValido = false;
   }
 
-  const r = await atribuirChamadoApp(env.DB, chamadoId, { corpoValido, corpo });
+  const r = await atribuirChamadoApp(env.DB, chamadoId, { corpoValido, corpo }, tenantId);
   if (!r.ok) return erro(r.status, r.erro);
 
   await registrarAuditoria(env, request, "atribuir", chamadoId, r.prioridade);
@@ -317,7 +350,8 @@ export async function gerarNovoLink(
   env: Env,
   chamadoId: number,
 ): Promise<Response> {
-  const r = await gerarNovoLinkApp(env.DB, chamadoId);
+  const tenantId = await tenantIdDoAtendente(request, env);
+  const r = await gerarNovoLinkApp(env.DB, chamadoId, tenantId);
   if (!r.ok) return erro(r.status, r.erro);
 
   await registrarAuditoria(env, request, "novo_link", chamadoId, r.protocolo);
@@ -335,16 +369,18 @@ export async function gerarNovoLink(
  * coletor ou último chamado) — preenche o formulário de novo chamado.
  */
 export async function sugerirContrato(
+  request: Request,
   env: Env,
   codigoContrato: string,
 ): Promise<Response> {
   if (!CODIGO_CONTRATO_REGEX.test(codigoContrato)) {
     return erro(400, "Código do contrato inválido.");
   }
+  const tenantId = await tenantIdDoAtendente(request, env);
   const snap = await env.DB.prepare(
-    "SELECT plano_mbps, bairro FROM equipamentos_snapshot WHERE codigo_contrato = ? ORDER BY atualizado_em DESC LIMIT 1",
+    "SELECT plano_mbps, bairro FROM equipamentos_snapshot WHERE codigo_contrato = ? AND tenant_id = ? ORDER BY atualizado_em DESC LIMIT 1",
   )
-    .bind(codigoContrato)
+    .bind(codigoContrato, tenantId)
     .first<{ plano_mbps: number | null; bairro: string | null }>();
   if (snap && (snap.plano_mbps !== null || snap.bairro)) {
     return json({
@@ -355,9 +391,9 @@ export async function sugerirContrato(
     });
   }
   const ultimo = await env.DB.prepare(
-    "SELECT plano_download_mbps, bairro, tecnologia, prioridade FROM chamados WHERE codigo_contrato = ? ORDER BY criado_em DESC LIMIT 1",
+    "SELECT plano_download_mbps, bairro, tecnologia, prioridade FROM chamados WHERE codigo_contrato = ? AND tenant_id = ? ORDER BY criado_em DESC LIMIT 1",
   )
-    .bind(codigoContrato)
+    .bind(codigoContrato, tenantId)
     .first<{
       plano_download_mbps: number | null;
       bairro: string | null;
@@ -386,6 +422,7 @@ function escaparCsv(valor: string | number | null | undefined): string {
 /** Exporta todos os chamados em CSV (uma linha por chamado). */
 export async function exportarCsv(request: Request, env: Env): Promise<Response> {
   await registrarAuditoria(env, request, "exportar_csv", null);
+  const tenantId = await tenantIdDoAtendente(request, env);
   const { results: linhas } = await env.DB.prepare(
     `SELECT c.id AS chamado_id, c.protocolo, c.codigo_contrato, c.tecnologia, c.plano_download_mbps,
             c.bairro, c.responsavel, c.prioridade, c.prazo_atendimento_em, c.status, c.criado_em, c.token_expira_em,
@@ -395,14 +432,19 @@ export async function exportarCsv(request: Request, env: Env): Promise<Response>
        FROM chamados c
        LEFT JOIN submissoes s ON s.chamado_id = c.id
        LEFT JOIN fechamentos f ON f.chamado_id = c.id
+       WHERE c.tenant_id = ?
       ORDER BY c.criado_em ASC`,
-  ).all<Record<string, string | number | null>>();
+  )
+    .bind(tenantId)
+    .all<Record<string, string | number | null>>();
 
   const { results: testes } = await env.DB.prepare(
     `SELECT chamado_id, tipo, download_mbps, upload_mbps, latencia_ms,
             jitter_ms, fora_da_rede, asn_origem
-       FROM resultados_testes`,
-  ).all<{
+       FROM resultados_testes WHERE tenant_id = ?`,
+  )
+    .bind(tenantId)
+    .all<{
     chamado_id: number;
     tipo: string;
     download_mbps: number;
@@ -499,32 +541,21 @@ export async function buscarPorToken(
   planoDownloadMbps: number | null;
   status: string;
   codigoContrato: string;
+  tenantId: number;
 } | null> {
   if (!token || token.length > 200) return null;
   const tokenHash = await hashToken(token);
-  const row = await env.DB.prepare(
-    `SELECT id, protocolo, tecnologia, plano_download_mbps AS planoDownloadMbps, token_expira_em, status, codigo_contrato
-       FROM chamados WHERE token_hash = ?`,
-  )
-    .bind(tokenHash)
-    .first<{
-      id: number;
-      protocolo: string;
-      tecnologia: string;
-      planoDownloadMbps: number | null;
-      token_expira_em: string;
-      status: string;
-      codigo_contrato: string;
-    }>();
+  const row = await buscarChamadoParaLink(env.DB, tokenHash);
   if (!row) return null;
-  if (new Date(row.token_expira_em).getTime() <= Date.now()) return null;
+  if (new Date(row.tokenExpiraEm).getTime() <= Date.now()) return null;
   return {
     id: row.id,
     protocolo: row.protocolo,
     tecnologia: row.tecnologia,
     planoDownloadMbps: row.planoDownloadMbps,
     status: row.status,
-    codigoContrato: row.codigo_contrato,
+    codigoContrato: row.codigoContrato,
+    tenantId: row.tenantId,
   };
 }
 
@@ -555,10 +586,20 @@ export async function receberSnapshotEquipamento(
   request: Request,
   env: Env,
 ): Promise<Response> {
-  const segredo = env.EQUIPAMENTOS_SECRET;
-  if (!segredo) return erro(503, "Integração de equipamentos não configurada.");
-  if (request.headers.get("x-netlens-secret") !== segredo) {
-    return erro(401, "Não autorizado.");
+  // Segredo próprio do tenant resolve o tenant; o segredo global
+  // (EQUIPAMENTOS_SECRET) segue valendo para o tenant padrão.
+  const segredoRecebido = request.headers.get("x-netlens-secret") ?? "";
+  const tenantDoSegredo = segredoRecebido
+    ? await buscarTenantPorSegredoEquipamentos(env.DB, segredoRecebido).catch(() => null)
+    : null;
+  let tenantId: number;
+  if (tenantDoSegredo) {
+    tenantId = tenantDoSegredo.id;
+  } else {
+    const segredoGlobal = env.EQUIPAMENTOS_SECRET;
+    if (!segredoGlobal) return erro(503, "Integração de equipamentos não configurada.");
+    if (segredoRecebido !== segredoGlobal) return erro(401, "Não autorizado.");
+    tenantId = (await buscarTenantPadrao(env.DB).catch(() => null))?.id ?? 1;
   }
 
   let corpo: unknown;
@@ -606,9 +647,9 @@ export async function receberSnapshotEquipamento(
   await env.DB.prepare(
     `INSERT INTO equipamentos_snapshot
        (codigo_contrato, tipo, sinal_dbm, nivel_optico_dbm, los, modelo,
-        uptime_seg, clientes_wifi, canal_wifi, plano_mbps, bairro, origem, atualizado_em)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(codigo_contrato, tipo) DO UPDATE SET
+        uptime_seg, clientes_wifi, canal_wifi, plano_mbps, bairro, origem, atualizado_em, tenant_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(tenant_id, codigo_contrato, tipo) DO UPDATE SET
        sinal_dbm = excluded.sinal_dbm,
        nivel_optico_dbm = excluded.nivel_optico_dbm,
        los = excluded.los,
@@ -623,7 +664,7 @@ export async function receberSnapshotEquipamento(
   )
     .bind(
       contrato, tipo, sinalDbm, nivelOpticoDbm, los, modelo,
-      uptimeSeg, clientesWifi, canalWifi, planoMbps, bairro, origem ?? "coletor", agora,
+      uptimeSeg, clientesWifi, canalWifi, planoMbps, bairro, origem ?? "coletor", agora, tenantId,
     )
     .run();
 
@@ -697,29 +738,40 @@ interface LinhaFechamentoAnalytics {
   fechado_em: string;
 }
 
-export async function exportarAnalytics(env: Env): Promise<Response> {
+export async function exportarAnalytics(request: Request, env: Env): Promise<Response> {
+  const tenantId = await tenantIdDoAtendente(request, env);
   const agoraMs = Date.now();
   const corte7d = new Date(agoraMs - 7 * 86_400_000).toISOString();
   const [chamadosRes, subsRes, fecRes, testesRes, fotosRes, audRes] = await Promise.all([
     env.DB.prepare(
-      "SELECT id, codigo_contrato, tecnologia, status, criado_em, token_expira_em, bairro, prioridade, prazo_atendimento_em FROM chamados",
-    ).all<LinhaChamadoAnalytics>(),
-    env.DB.prepare(
-      "SELECT chamado_id, sintoma, desde_quando, horario, luz_vermelha_los, diagnostico_json, criado_em FROM submissoes",
-    ).all<LinhaSubmissaoAnalytics>(),
-    env.DB.prepare(
-      "SELECT chamado_id, causa_real, numero_mensagens, resumo_ajudou, fechado_em FROM fechamentos",
-    ).all<LinhaFechamentoAnalytics>(),
-    env.DB.prepare(
-      "SELECT chamado_id, tipo, fora_da_rede FROM resultados_testes",
-    ).all<{ chamado_id: number; tipo: string; fora_da_rede: number }>(),
-    env.DB.prepare(
-      "SELECT chamado_id FROM fotos GROUP BY chamado_id",
-    ).all<{ chamado_id: number }>(),
-    env.DB.prepare(
-      "SELECT COUNT(*) AS n FROM auditoria WHERE criado_em >= ?",
+      "SELECT id, codigo_contrato, tecnologia, status, criado_em, token_expira_em, bairro, prioridade, prazo_atendimento_em FROM chamados WHERE tenant_id = ?",
     )
-      .bind(corte7d)
+      .bind(tenantId)
+      .all<LinhaChamadoAnalytics>(),
+    env.DB.prepare(
+      "SELECT chamado_id, sintoma, desde_quando, horario, luz_vermelha_los, diagnostico_json, criado_em FROM submissoes WHERE tenant_id = ?",
+    )
+      .bind(tenantId)
+      .all<LinhaSubmissaoAnalytics>(),
+    env.DB.prepare(
+      "SELECT chamado_id, causa_real, numero_mensagens, resumo_ajudou, fechado_em FROM fechamentos WHERE tenant_id = ?",
+    )
+      .bind(tenantId)
+      .all<LinhaFechamentoAnalytics>(),
+    env.DB.prepare(
+      "SELECT chamado_id, tipo, fora_da_rede FROM resultados_testes WHERE tenant_id = ?",
+    )
+      .bind(tenantId)
+      .all<{ chamado_id: number; tipo: string; fora_da_rede: number }>(),
+    env.DB.prepare(
+      "SELECT chamado_id FROM fotos WHERE tenant_id = ? GROUP BY chamado_id",
+    )
+      .bind(tenantId)
+      .all<{ chamado_id: number }>(),
+    env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM auditoria WHERE criado_em >= ? AND tenant_id = ?",
+    )
+      .bind(corte7d, tenantId)
       .all<{ n: number }>(),
   ]);
 

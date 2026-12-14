@@ -8,6 +8,7 @@ import {
 } from "./enviar-submissao";
 
 const CHAMADO: ChamadoDoLink = {
+  tenantId: 1,
   id: 11,
   protocolo: "NL-TESTE",
   tecnologia: "fibra",

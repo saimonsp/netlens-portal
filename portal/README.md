@@ -268,6 +268,29 @@ piloto de ~10 chamados não deve gerar custo. R2 e Zero Trust podem exigir
 cadastro de cartão para ativar, mesmo sem cobrança no volume do piloto.
 Fique de olho no painel de uso/billing após publicar.
 
+## SaaS: tenants, assinatura e campo (Fases D–E)
+
+- **Tenant = provedor.** A tabela `tenants` guarda a configuração de cada
+  um (nome, ASN(s), WhatsApp, webhook, URL de medição, destinatários de
+  alerta, segredo do coletor, flags de Access/Google); essas colunas têm
+  precedência sobre os `vars` do Worker (que seguem como fallback global).
+  Sessões, chamados, fotos, equipamentos, auditoria e métricas são
+  escopados por `tenant_id` em todas as queries.
+- **Login sem slug:** o tenant é resolvido pelo e-mail (primeiro tenant
+  que tem aquele usuário) ou o tenant padrão. Admin do tenant padrão
+  cria provedores em `POST /api/admin/tenants` (com o primeiro admin do
+  novo provedor); `GET /api/admin/tenants` lista sem segredos.
+- **Assinatura:** tenant novo nasce em `trial` de 14 dias; vencida/inadimplente
+  (3 dias de graça em `past_due`) o Cron bloqueia — APIs do atendente e do
+  campo respondem 403 e o painel vira a página de bloqueio (login, saúde e
+  fluxo do cliente por token seguem fora). O gateway fala por
+  `POST /api/assinaturas/webhook` (header `x-assinatura-secret`,
+  fail-closed sem o segredo); o gateway concreto é decisão de produto.
+- **Campo offline-first:** em `/campo` o técnico salva no IndexedDB e
+  sincroniza idempotente (`client_uuid`) quando a rede volta; o registro
+  nasce `pendente` e só vale após aprovação em `/atendimento/api/campo/*`
+  (aprovar/rejeita registra quem decidiu). Fotos offline ficam para depois.
+
 ## Limitações conhecidas
 
 - **Teste de velocidade:** mede até a borda Cloudflare mais próxima do

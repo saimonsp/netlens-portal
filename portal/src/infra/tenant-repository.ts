@@ -1,0 +1,156 @@
+/**
+ * Repositório D1 de tenants (provedores). A configuração do provedor
+ * mora aqui (decisão 2026-12-14): nome/ASN/WhatsApp/webhook/medição e
+ * flags de Access/Google por tenant. Sem slug por enquanto — o tenant
+ * vem do usuário logado ou do token do chamado.
+ */
+
+export interface TenantRow {
+  id: number;
+  nome: string;
+  slug: string | null;
+  asn: string;
+  whatsapp_number: string | null;
+  webhook_url: string | null;
+  medicao_url: string | null;
+  access_ativo: number;
+  google_permitir_cadastro: number;
+  equipamentos_secret: string | null;
+  plano: string;
+  assinatura_status: string;
+  trial_termina_em: string | null;
+  assinatura_expira_em: string | null;
+  gateway_assinatura_id: string | null;
+  alerta_email_to: string | null;
+  alerta_whatsapp_to: string | null;
+  ativo: number;
+  criado_em: string;
+  atualizado_em: string;
+}
+
+const COLUNAS =
+  "id, nome, slug, asn, whatsapp_number, webhook_url, medicao_url, access_ativo, google_permitir_cadastro, equipamentos_secret, plano, assinatura_status, trial_termina_em, assinatura_expira_em, gateway_assinatura_id, alerta_email_to, alerta_whatsapp_to, ativo, criado_em, atualizado_em";
+
+/** Tenant-semente: primeiro ativo por id (o provedor atual). */
+export async function buscarTenantPadrao(db: D1Database): Promise<TenantRow | null> {
+  return db
+    .prepare(`SELECT ${COLUNAS} FROM tenants WHERE ativo = 1 ORDER BY id LIMIT 1`)
+    .first<TenantRow>();
+}
+
+/** Id do tenant padrão, com fallback 1 se a tabela ainda não tiver linhas. */
+export async function resolverTenantPadraoId(db: D1Database): Promise<number> {
+  try {
+    const tenant = await buscarTenantPadrao(db);
+    return tenant?.id ?? 1;
+  } catch {
+    return 1;
+  }
+}
+
+export async function buscarTenantPorId(
+  db: D1Database,
+  id: number,
+): Promise<TenantRow | null> {
+  return db
+    .prepare(`SELECT ${COLUNAS} FROM tenants WHERE id = ?`)
+    .bind(id)
+    .first<TenantRow>();
+}
+
+export async function listarTenantsAtivos(db: D1Database): Promise<TenantRow[]> {
+  const { results } = await db
+    .prepare(`SELECT ${COLUNAS} FROM tenants WHERE ativo = 1 ORDER BY id`)
+    .all<TenantRow>();
+  return results;
+}
+
+export async function buscarTenantPorSegredoEquipamentos(
+  db: D1Database,
+  segredo: string,
+): Promise<TenantRow | null> {
+  if (!segredo) return null;
+  return db
+    .prepare(`SELECT ${COLUNAS} FROM tenants WHERE equipamentos_secret = ?`)
+    .bind(segredo)
+    .first<TenantRow>();
+}
+
+export async function criarTenant(
+  db: D1Database,
+  dados: {
+    nome: string;
+    asn: string;
+    whatsappNumber: string | null;
+    webhookUrl: string | null;
+    medicaoUrl: string | null;
+    accessAtivo: boolean;
+    googlePermitirCadastro: boolean;
+    equipamentosSecret: string | null;
+    trialTerminaEm: string;
+    agora: string;
+  },
+): Promise<number> {
+  const inserido = await db
+    .prepare(
+      `INSERT INTO tenants
+         (nome, slug, asn, whatsapp_number, webhook_url, medicao_url,
+          access_ativo, google_permitir_cadastro, equipamentos_secret, trial_termina_em, ativo, criado_em, atualizado_em)
+       VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+    )
+    .bind(
+      dados.nome,
+      dados.asn,
+      dados.whatsappNumber,
+      dados.webhookUrl,
+      dados.medicaoUrl,
+      dados.accessAtivo ? 1 : 0,
+      dados.googlePermitirCadastro ? 1 : 0,
+      dados.equipamentosSecret,
+      dados.trialTerminaEm,
+      dados.agora,
+      dados.agora,
+    )
+    .run();
+  return Number(inserido.meta.last_row_id);
+}
+
+export async function atualizarStatusAssinatura(
+  db: D1Database,
+  id: number,
+  status: string,
+): Promise<void> {
+  await db
+    .prepare("UPDATE tenants SET assinatura_status = ?, atualizado_em = ? WHERE id = ?")
+    .bind(status, new Date().toISOString(), id)
+    .run();
+}
+
+export async function atualizarAssinaturaCompleta(
+  db: D1Database,
+  id: number,
+  dados: {
+    status: string;
+    assinaturaExpiraEm: string | null;
+    gatewayAssinaturaId: string | null;
+    agora: string;
+  },
+): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE tenants SET
+         assinatura_status = ?,
+         assinatura_expira_em = COALESCE(?, assinatura_expira_em),
+         gateway_assinatura_id = COALESCE(?, gateway_assinatura_id),
+         atualizado_em = ?
+       WHERE id = ?`,
+    )
+    .bind(
+      dados.status,
+      dados.assinaturaExpiraEm,
+      dados.gatewayAssinaturaId,
+      dados.agora,
+      id,
+    )
+    .run();
+}

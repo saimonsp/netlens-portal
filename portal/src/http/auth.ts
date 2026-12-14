@@ -2,6 +2,7 @@ import type { Env } from "../env";
 import { enviarEmailTexto } from "../notificacao";
 import { erro, gerarToken, json } from "../util";
 import { resolverIdentidade, type Identidade } from "../application/identidade";
+import { resolverTenantPadraoId } from "../infra/tenant-repository";
 import {
   criarSessao as criarSessaoApp,
   destruirSessao as destruirSessaoApp,
@@ -116,7 +117,11 @@ export async function primeiroAdmin(request: Request, env: Env): Promise<Respons
   } catch {
     corpoValido = false;
   }
-  const r = await primeiroAdminApp(env.DB, { corpoValido, corpo });
+  const r = await primeiroAdminApp(
+    env.DB,
+    { corpoValido, corpo },
+    await resolverTenantPadraoId(env.DB),
+  );
   if (!r.ok) return erro(r.status, r.erro);
   return respostaComCookie(request, { usuario: r.usuario }, cookieSessao(request, r.token));
 }
@@ -299,10 +304,11 @@ export async function callbackGoogle(request: Request, env: Env): Promise<Respon
     email,
     nomeClaims,
     permitirCadastro: env.GOOGLE_PERMITIR_CADASTRO === "1",
+    tenantPadraoId: await resolverTenantPadraoId(env.DB),
   });
   if (!r.ok) return voltar(r.erroCodigo);
 
-  const token = await criarSessaoApp(env.DB, r.usuarioId);
+  const token = await criarSessaoApp(env.DB, r.usuarioId, r.tenantId);
   const headers = new Headers({ location: `${url.origin}/` });
   headers.append("set-cookie", cookieSessao(request, token));
   headers.append("set-cookie", cookieStateLimpo());

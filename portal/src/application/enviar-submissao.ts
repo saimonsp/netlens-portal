@@ -74,6 +74,7 @@ export interface ResultadoTesteValidado {
 }
 
 export interface ChamadoDoLink {
+  tenantId: number;
   id: number;
   protocolo: string;
   tecnologia: string;
@@ -83,6 +84,7 @@ export interface ChamadoDoLink {
 }
 
 export interface AvisoNovoChamado {
+  tenantId: number;
   protocolo: string;
   tecnologia: string;
   codigoDiagnostico: string;
@@ -315,6 +317,7 @@ export async function enviarSubmissao(
     portas.db,
     chamado.codigoContrato,
     chamado.tecnologia,
+    chamado.tenantId,
   );
   const equipamento = equipRow
     ? {
@@ -366,7 +369,7 @@ export async function enviarSubmissao(
   const whatsappUrl = montarLinkWhatsApp(portas.whatsappNumber, resumoTexto);
 
   // Um link só pode ser enviado uma vez.
-  const statusAtual = await statusAtualDoChamado(portas.db, chamado.id);
+  const statusAtual = await statusAtualDoChamado(portas.db, chamado.id, chamado.tenantId);
   if (statusAtual === null) return falha(404, "Link inválido ou expirado.");
   if (statusAtual !== "aguardando") {
     return falha(409, "Este chamado já foi enviado. Se precisar corrigir algo, avise o atendimento.");
@@ -392,6 +395,7 @@ export async function enviarSubmissao(
     await gravarEnvioDoCliente(
       portas.db,
       {
+        tenantId: chamado.tenantId,
         chamadoId: chamado.id,
         sintoma: dados.sintoma,
         desdeQuando: dados.desdeQuando,
@@ -414,6 +418,7 @@ export async function enviarSubmissao(
   // Alertas opcionais ao provedor (webhook/e-mail/WhatsApp): best-effort,
   // o chamado já foi gravado e a resposta não espera a entrega.
   await portas.notificar({
+    tenantId: chamado.tenantId,
     protocolo: chamado.protocolo,
     tecnologia: chamado.tecnologia,
     codigoDiagnostico: diagnostico.codigo,

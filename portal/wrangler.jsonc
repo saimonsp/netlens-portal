@@ -23,6 +23,8 @@
     "GOOGLE_CLIENT_ID": "",
     "GOOGLE_CLIENT_SECRET": "",
     "GOOGLE_PERMITIR_CADASTRO": "",
+    // Segredo do webhook de assinaturas (header x-assinatura-secret). Vazio = desligado.
+    "ASSINATURA_WEBHOOK_SECRET": "",
     "GOOGLE_AUTH_URL": "",
     "GOOGLE_TOKEN_URL": "",
     "GOOGLE_JWKS_URL": "",

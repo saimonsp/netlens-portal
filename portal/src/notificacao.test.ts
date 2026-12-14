@@ -7,6 +7,7 @@ import {
 
 describe("notificação de novo chamado", () => {
   const aviso = {
+    tenantId: 1,
     protocolo: "NL-TESTE1234",
     tecnologia: "fibra",
     codigoDiagnostico: "WIFI-02",
@@ -17,6 +18,7 @@ describe("notificação de novo chamado", () => {
   it("payload do webhook carrega protocolo e diagnóstico", () => {
     expect(montarPayloadWebhook(aviso)).toEqual({
       tipo: "chamado_enviado",
+      tenantId: 1,
       protocolo: "NL-TESTE1234",
       tecnologia: "fibra",
       diagnostico: { codigo: "WIFI-02", confianca: "alta" },
