@@ -15,3 +15,6 @@ portal/public/cliente-bundle.js
 # Sistema operacional / editores
 .DS_Store
 *.log
+
+# Python (coletor)
+__pycache__/

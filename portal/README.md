@@ -291,6 +291,15 @@ Fique de olho no painel de uso/billing após publicar.
   nasce `pendente` e só vale após aprovação em `/atendimento/api/campo/*`
   (aprovar/rejeita registra quem decidiu). Fotos offline ficam para depois.
 
+- **Finalização:** o atendente pede a confirmação do cliente (link novo,
+  prazo de 48h) e só finaliza após o cliente confirmar a resolução — ou com
+  justificativa registrada. Sem resposta no prazo, o Cron encerra sozinho
+  registrando o motivo.
+- **Coleta técnica:** equipamentos do provedor são cadastrados por
+  identificação e as coletas são solicitadas por chamado (equipamento do
+  cliente por contrato/serial/MAC), executadas pelo `portal/coletor` na rede
+  do provedor (`--coletas`, CSV ou SNMP) com resultado no detalhe.
+
 ## Limitações conhecidas
 
 - **Teste de velocidade:** mede até a borda Cloudflare mais próxima do

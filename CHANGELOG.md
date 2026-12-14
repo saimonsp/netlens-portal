@@ -37,6 +37,22 @@ Baseline pré-refactor (checkpoint sobre a 0.1.0; ainda sem bump de versão).
   (`verificar-producao.mjs`, `fake-google.py`, `smoke-google.py`); simulação
   de operação documentada em `portal/docs/simulacao-provedor.md`.
 
+- **Finalização após confirmação do cliente:** o atendente solicita a
+  confirmação (link novo, prazo de 48h); o cliente responde resolvido ou não
+  (+ comentário) e só então o atendimento é finalizado — finalizar sem a
+  confirmação exige justificativa registrada. Sem resposta até o prazo, o
+  Cron encerra automaticamente registrando o motivo.
+- **Análise do operador no detalhe:** possíveis problemas por resposta/
+  evidência, comparativo velocidade medida × contratada com faixas ANATEL
+  (piso instantâneo 40%, meta média 80% — SCM) e alertas de conformidade do
+  RGC (prazos de 7/10 dias, ressarcimento em indisponibilidade).
+- **Coleta técnica remota:** cadastro de equipamentos do provedor
+  (servidores/OLTs/switches por identificação) e coletas solicitadas por
+  chamado identificando o equipamento do cliente (contrato/serial/MAC),
+  executadas pelo coletor na rede do provedor (CSV/SNMP) com resultado no
+  detalhe. Zoom nas fotos do painel e animação de fluxo durante os testes
+  de velocidade do cliente.
+
 ### Segurança
 
 - Rate-limit de login (5 falhas/15 min → 429); tokens de recuperação com

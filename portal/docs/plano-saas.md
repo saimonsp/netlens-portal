@@ -306,6 +306,8 @@ descartado: criaria histórico falso e arriscado para ganho nulo.
 | 2026-12-14 | Fase F (prep.) | ✅ Local: `verificar:producao` OK exceto placeholders (database_id, ASN/WhatsApp reais) |
 | 2026-12-14 | Fase F (deploy) | ✅ R2 ativado pelo dono; bucket criado, migrations 0001–0017 no remoto, deploy em `netlens-portal.netlens-portal.workers.dev` (smoke: /saude, /login, 302→login, API 401, tenant semente ativa, 0 usuários). ⏳ Falta do dono: criar o 1º admin no /login, domínio, segredos e config real do provedor — ver §7 |
 
+| 2026-12-14 | Pós-F | ✅ Zoom de foto + animação de fluxo nos testes, análise do operador com comparativo ANATEL (40%/80%) e alertas RGC, **finalização após confirmação do cliente (48h, com encerramento automático por decurso de prazo)** e **coleta técnica remota** (equipamentos do provedor + coletor); deploy workers.dev a cada fatia, 158/158 testes |
+
 Comandos de conferência (em `portal/`): `npm test`,
 `npm run typecheck`, `npm run build:client`, `./iniciar.sh` (smoke local),
 `./parar.sh`. Após editar `public/` com servidor antigo no ar: reiniciar.
