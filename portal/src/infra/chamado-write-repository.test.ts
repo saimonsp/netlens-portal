@@ -117,7 +117,7 @@ describe("salvarFechamento", () => {
 
   it("sem responsável: batch de 2 (upsert + fechado)", async () => {
     const { db, batches } = dbFalso();
-    await salvarFechamento(db, 9, { ...dados, tenantId: 1, responsavel: null });
+    await salvarFechamento(db, 9, { ...dados, tenantId: 1, finalizacaoMotivo: null, responsavel: null });
     expect(batches).toHaveLength(1);
     expect(batches[0]).toHaveLength(2);
     expect(batches[0][0].sql).toContain("INSERT INTO fechamentos");
@@ -134,7 +134,7 @@ describe("salvarFechamento", () => {
 
   it("com responsável: terceiro statement atualiza responsavel", async () => {
     const { db, batches } = dbFalso();
-    await salvarFechamento(db, 9, { ...dados, tenantId: 1, responsavel: "ana@provedor.ex" });
+    await salvarFechamento(db, 9, { ...dados, tenantId: 1, finalizacaoMotivo: null, responsavel: "ana@provedor.ex" });
     expect(batches[0]).toHaveLength(3);
     expect(batches[0][2].sql).toContain("responsavel = ?");
     expect(batches[0][2].binds).toEqual(["ana@provedor.ex", 9, 1]);
@@ -143,7 +143,7 @@ describe("salvarFechamento", () => {
   it("falha do batch propaga (handler responde 500)", async () => {
     const { db } = dbFalso({ batchFalha: true });
     await expect(
-      salvarFechamento(db, 9, { ...dados, tenantId: 1, responsavel: null }),
+      salvarFechamento(db, 9, { ...dados, tenantId: 1, finalizacaoMotivo: null, responsavel: null }),
     ).rejects.toThrow("batch falhou");
   });
 });

@@ -667,6 +667,43 @@ function aoIniciarTeste(tipo: TipoTeste): void {
   })();
 }
 
+function configurarConfirmacao(): void {
+  const enviar = async (resolvido: boolean) => {
+    const msg = el("confirmacao-msg");
+    msg.textContent = "";
+    try {
+      if (!TOKEN) throw new Error("Link inválido.");
+      const comentario =
+        el<HTMLTextAreaElement>("confirmacao-comentario").value.trim() || null;
+      const resposta = await fetch(
+        `/api/public/${encodeURIComponent(TOKEN)}/confirmar`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ resolvido, comentario }),
+        },
+      );
+      const corpo = (await resposta.json().catch(() => ({}))) as { erro?: string };
+      if (!resposta.ok) {
+        throw new Error(corpo.erro || "Não consegui registrar sua resposta.");
+      }
+      msg.textContent = resolvido
+        ? "Obrigado! Registramos que o problema foi resolvido."
+        : "Registrado. O atendimento vai continuar a partir do seu comentário.";
+      await atualizarAcompanhamento();
+    } catch (e) {
+      msg.textContent =
+        e instanceof Error ? e.message : "Não consegui registrar sua resposta.";
+    }
+  };
+  el<HTMLButtonElement>("confirmar-resolvido").addEventListener("click", () => {
+    void enviar(true);
+  });
+  el<HTMLButtonElement>("confirmar-nao-resolvido").addEventListener("click", () => {
+    void enviar(false);
+  });
+}
+
 function configurarTeste(tipo: TipoTeste): void {
   const s = SUFIXO_DOM[tipo];
   const iniciar = el<HTMLButtonElement>(`iniciar-${s}`);
@@ -846,6 +883,10 @@ async function atualizarAcompanhamento(): Promise<void> {
       enviadoEm?: string | null;
       fechadoEm?: string | null;
       diagnostico?: Diagnostico | null;
+      confirmacaoResolvido?: boolean | null;
+      confirmacaoEm?: string | null;
+      confirmacaoExpiraEm?: string | null;
+      podeConfirmar?: boolean;
     };
     el("acomp-status").textContent = rotuloStatusCliente(corpo.status ?? "");
     const partes: string[] = [];
@@ -856,6 +897,25 @@ async function atualizarAcompanhamento(): Promise<void> {
       partes.push(`Concluído em ${new Date(corpo.fechadoEm).toLocaleString("pt-BR")}`);
     }
     el("acomp-detalhe").textContent = partes.join(" · ");
+    const podeConfirmar = corpo.podeConfirmar === true;
+    el("confirmacao-cliente").hidden = !podeConfirmar;
+    if (podeConfirmar) {
+      el("acomp-status").textContent = "Aguardando sua confirmação se o problema foi resolvido";
+      el("confirmacao-prazo").textContent = corpo.confirmacaoExpiraEm
+        ? `Responda até ${new Date(corpo.confirmacaoExpiraEm).toLocaleString("pt-BR")} — sem resposta até lá, consideraremos o problema resolvido e encerraremos.`
+        : "";
+    }
+    const feitaEl = el("confirmacao-feita");
+    if (corpo.confirmacaoResolvido === true) {
+      feitaEl.hidden = false;
+      feitaEl.textContent = `Você confirmou que o problema foi resolvido${corpo.confirmacaoEm ? ` em ${new Date(corpo.confirmacaoEm).toLocaleString("pt-BR")}` : ""}. Obrigado!`;
+    } else if (corpo.confirmacaoResolvido === false) {
+      feitaEl.hidden = false;
+      feitaEl.textContent =
+        "Você informou que o problema ainda não foi resolvido. O atendimento vai continuar a partir do seu comentário.";
+    } else {
+      feitaEl.hidden = true;
+    }
     if (corpo.diagnostico && el("diagnostico-sucesso").hidden) {
       preencherSucesso({ diagnostico: corpo.diagnostico });
     }
@@ -1191,6 +1251,8 @@ function iniciar(): void {
   el<HTMLButtonElement>("btn-voltar-fotos-testes").addEventListener("click", () => {
     mostrarEtapa("fotos");
   });
+
+  configurarConfirmacao();
 
   configurarTeste("cabo");
   configurarTeste("wifi_lado");

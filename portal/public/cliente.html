@@ -466,6 +466,19 @@
         <h3>Acompanhe seu chamado</h3>
         <p><strong id="acomp-status">Recebido pelo atendimento</strong></p>
         <p class="chamado-meta" id="acomp-detalhe"></p>
+        <div id="confirmacao-cliente" hidden>
+          <p><strong>O problema foi resolvido?</strong></p>
+          <p class="chamado-meta" id="confirmacao-prazo"></p>
+          <label class="campo">Comentário (opcional)
+            <textarea id="confirmacao-comentario" rows="3" maxlength="500"></textarea>
+          </label>
+          <p>
+            <button type="button" id="confirmar-resolvido" class="botao-gradiente">Sim, foi resolvido</button>
+            <button type="button" id="confirmar-nao-resolvido" class="secundario">Ainda não resolveu</button>
+          </p>
+        </div>
+        <p id="confirmacao-feita" role="status" hidden></p>
+        <p id="confirmacao-msg" role="status"></p>
       </div>
 
       <div id="diagnostico-sucesso" hidden>

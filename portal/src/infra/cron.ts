@@ -4,7 +4,12 @@ import {
   registrarMetricasDiarias,
 } from "../limpeza";
 import { aplicarBloqueios } from "../application/assinatura";
-import { enviarEmailTexto, montarTextoRelatorio } from "../notificacao";
+import {
+  finalizarConfirmacoesExpiradas,
+  listarConfirmacoesParaLembrete,
+} from "../application/confirmacao";
+import { marcarConfirmacaoAvisada } from "./chamado-write-repository";
+import { avisarConfirmacaoPendente, enviarEmailTexto, montarTextoRelatorio } from "../notificacao";
 import { listarTenantsAtivos } from "./tenant-repository";
 import { limparSessoesETokensVencidos } from "./usuario-repository";
 
@@ -52,6 +57,28 @@ export async function executarCron(env: Env, agora: Date): Promise<ResultadoCron
     }
   } catch (e) {
     console.error("cron assinaturas: erro", e);
+  }
+
+  try {
+    const encerrados = await finalizarConfirmacoesExpiradas(env.DB, agora);
+    if (encerrados > 0) {
+      console.log(`cron confirmacoes: ${encerrados} encerrado(s) por prazo expirado`);
+    }
+  } catch (e) {
+    console.error("cron confirmacoes: erro", e);
+  }
+
+  try {
+    const pendentes = await listarConfirmacoesParaLembrete(env.DB, agora);
+    for (const p of pendentes) {
+      await avisarConfirmacaoPendente(env, p);
+      await marcarConfirmacaoAvisada(env.DB, p.id, p.tenantId, agora.toISOString());
+    }
+    if (pendentes.length > 0) {
+      console.log(`cron confirmacoes: ${pendentes.length} lembrete(s) de prazo enviado(s)`);
+    }
+  } catch (e) {
+    console.error("cron confirmacoes lembrete: erro", e);
   }
 
   try {

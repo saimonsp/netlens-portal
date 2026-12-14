@@ -138,3 +138,34 @@ export async function notificarNovoChamado(
   if (ctx) ctx.waitUntil(todas);
   else await todas;
 }
+
+/** Lembrete ao provedor: confirmação do cliente vencendo (o Cron chama 1x por chamado). */
+export async function avisarConfirmacaoPendente(
+  env: Env,
+  aviso: { tenantId: number; protocolo: string; expiraEm: string },
+): Promise<void> {
+  const tenant = await buscarTenantPorId(env.DB, aviso.tenantId).catch(() => null);
+  const texto =
+    `O cliente ainda não confirmou se o problema do chamado ${aviso.protocolo} foi resolvido. ` +
+    `O prazo termina em ${new Date(aviso.expiraEm).toLocaleString("pt-BR")} — reenvie o link de confirmação ao cliente. ` +
+    `Sem resposta até lá, o chamado será encerrado automaticamente.`;
+  const promessas: Promise<void>[] = [];
+  const webhookUrl = tenant?.webhook_url?.trim() || env.WEBHOOK_URL;
+  if (webhookUrl) {
+    promessas.push(
+      postJson(webhookUrl, {
+        tipo: "confirmacao_pendente",
+        tenantId: aviso.tenantId,
+        protocolo: aviso.protocolo,
+        confirmacaoExpiraEm: aviso.expiraEm,
+      }),
+    );
+  }
+  const emailPara = tenant?.alerta_email_to?.trim() || undefined;
+  if (emailConfigurado(env, emailPara)) {
+    promessas.push(
+      enviarEmailTexto(env, `NetLens: confirmação pendente ${aviso.protocolo}`, texto, emailPara),
+    );
+  }
+  await Promise.allSettled(promessas);
+}

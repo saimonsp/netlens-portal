@@ -257,7 +257,7 @@
         </form>
 
         <form id="form-fechamento">
-          <h3>Fechamento</h3>
+          <h3>Finalizar atendimento</h3>
           <label class="campo">Causa real
             <select id="fech-causa" required>
               <option value="FIBRA-01">FIBRA-01 — Sinal da fibra</option>
@@ -281,7 +281,15 @@
               <option value="nao">Não</option>
             </select>
           </label>
-          <button type="submit" class="botao-gradiente">Salvar fechamento</button>
+          <p class="confirmacao-ok" id="fech-confirmado" hidden></p>
+          <div id="fech-sem-confirmacao" hidden>
+            <p class="aviso-foto">O cliente ainda não confirmou que o problema foi resolvido. Para finalizar mesmo assim, marque abaixo e registre a justificativa.</p>
+            <label class="campo"><input type="checkbox" id="fech-forcar"> Finalizar sem confirmação do cliente</label>
+            <label class="campo">Justificativa (mínimo de 10 caracteres)
+              <textarea id="fech-motivo" rows="3" maxlength="500"></textarea>
+            </label>
+          </div>
+          <button type="submit" class="botao-gradiente">Finalizar atendimento</button>
           <p class="mensagem-ok" id="fech-ok" role="status"></p>
           <p class="mensagem-erro" id="fech-erro" role="alert"></p>
         </form>

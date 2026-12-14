@@ -130,7 +130,7 @@ describe("fecharChamado (application)", () => {
   });
 
   it("corpo inválido com chamado existente -> 400", async () => {
-    const { db } = dbFalso({ linha: { id: 9 } });
+    const { db } = dbFalso({ linha: { id: 9, confirmacao_resolvido: 1 } });
     const r = await fecharChamado(db, 9, { corpoValido: false }, semResolver, 1);
     expect(r).toMatchObject({
       ok: false,
@@ -140,7 +140,7 @@ describe("fecharChamado (application)", () => {
   });
 
   it("causa inválida -> 400 sem gravar", async () => {
-    const { db, batches } = dbFalso({ linha: { id: 9 } });
+    const { db, batches } = dbFalso({ linha: { id: 9, confirmacao_resolvido: 1 } });
     const r = await fecharChamado(
       db,
       9,
@@ -153,7 +153,7 @@ describe("fecharChamado (application)", () => {
   });
 
   it("sucesso: batch com responsável de quem fechou; falha -> 500", async () => {
-    const { db, batches } = dbFalso({ linha: { id: 9 } });
+    const { db, batches } = dbFalso({ linha: { id: 9, confirmacao_resolvido: 1 } });
     const r = await fecharChamado(
       db,
       9,
@@ -166,7 +166,7 @@ describe("fecharChamado (application)", () => {
     expect(r).toMatchObject({ causaReal: "WIFI-01", numeroMensagens: 1 });
     expect(batches[0]).toHaveLength(3);
 
-    const { db: db2 } = dbFalso({ linha: { id: 9 }, batchFalha: true });
+    const { db: db2 } = dbFalso({ linha: { id: 9, confirmacao_resolvido: 1 }, batchFalha: true });
     const r2 = await fecharChamado(db2, 9, { corpoValido: true, corpo: corpoOk }, semResolver, 1);
     expect(r2).toMatchObject({ ok: false, status: 500 });
   });

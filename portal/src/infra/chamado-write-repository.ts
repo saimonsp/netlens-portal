@@ -77,6 +77,7 @@ export async function chamadoExiste(
 
 export interface FechamentoDados {
   tenantId: number;
+  finalizacaoMotivo: string | null;
   causaReal: string;
   numeroMensagens: number;
   resumoAjudou: string;
@@ -116,9 +117,9 @@ export async function salvarFechamento(
       ),
     db
       .prepare(
-        "UPDATE chamados SET status = 'fechado', atualizado_em = ? WHERE id = ? AND tenant_id = ?",
+        "UPDATE chamados SET status = 'fechado', atualizado_em = ?, finalizacao_motivo = ? WHERE id = ? AND tenant_id = ?",
       )
-      .bind(dados.fechadoEm, chamadoId, dados.tenantId),
+      .bind(dados.fechadoEm, dados.finalizacaoMotivo, chamadoId, dados.tenantId),
   ];
   if (dados.responsavel) {
     statements.push(
@@ -329,4 +330,110 @@ export async function gravarEnvioDoCliente(
       .bind(agora, submissao.chamadoId, submissao.tenantId),
   );
   await db.batch(statements);
+}
+
+/** Pede a confirmação do cliente: token novo de acompanhamento + marca a solicitação (zera a decisão anterior). */
+export async function solicitarConfirmacaoDoChamado(
+  db: D1Database,
+  chamadoId: number,
+  tenantId: number,
+  dados: { tokenHash: string; tokenExpiraEm: string; agora: string; confirmacaoExpiraEm: string },
+): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE chamados SET
+         token_hash = ?, token_expira_em = ?, atualizado_em = ?,
+         confirmacao_solicitada_em = ?, confirmacao_expira_em = ?,
+         confirmacao_resolvido = NULL, confirmacao_comentario = NULL, confirmacao_em = NULL,
+         confirmacao_avisada_em = NULL
+       WHERE id = ? AND tenant_id = ? AND status = 'enviado'`,
+    )
+    .bind(dados.tokenHash, dados.tokenExpiraEm, dados.agora, dados.agora, dados.confirmacaoExpiraEm, chamadoId, tenantId)
+    .run();
+}
+
+/** Registra a resposta do cliente (resolvido ou não) com o comentário dele. */
+export async function registrarConfirmacaoDoCliente(
+  db: D1Database,
+  chamadoId: number,
+  tenantId: number,
+  dados: { resolvido: boolean; comentario: string | null; agora: string },
+): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE chamados SET
+         confirmacao_resolvido = ?, confirmacao_comentario = ?, confirmacao_em = ?
+       WHERE id = ? AND tenant_id = ?`,
+    )
+    .bind(dados.resolvido ? 1 : 0, dados.comentario, dados.agora, chamadoId, tenantId)
+    .run();
+}
+
+/** Chamados aguardando confirmação do cliente cujo prazo já venceu. */
+export async function listarConfirmacoesExpiradas(
+  db: D1Database,
+  agora: string,
+): Promise<{ id: number; tenantId: number; protocolo: string }[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT id, tenant_id, protocolo FROM chamados
+        WHERE status = 'enviado' AND confirmacao_solicitada_em IS NOT NULL
+          AND confirmacao_resolvido IS NULL AND confirmacao_expira_em <= ?`,
+    )
+    .bind(agora)
+    .all<{ id: number; tenant_id: number; protocolo: string }>();
+  return results.map((r) => ({ id: r.id, tenantId: r.tenant_id, protocolo: r.protocolo }));
+}
+
+/** Chamados com confirmação vencendo até `ate` e ainda sem lembrete. */
+export async function listarConfirmacoesAVencer(
+  db: D1Database,
+  agora: string,
+  ate: string,
+): Promise<{ id: number; tenantId: number; protocolo: string; expiraEm: string }[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT id, tenant_id, protocolo, confirmacao_expira_em FROM chamados
+        WHERE status = 'enviado' AND confirmacao_solicitada_em IS NOT NULL
+          AND confirmacao_resolvido IS NULL AND confirmacao_avisada_em IS NULL
+          AND confirmacao_expira_em > ? AND confirmacao_expira_em <= ?`,
+    )
+    .bind(agora, ate)
+    .all<{ id: number; tenant_id: number; protocolo: string; confirmacao_expira_em: string }>();
+  return results.map((r) => ({
+    id: r.id,
+    tenantId: r.tenant_id,
+    protocolo: r.protocolo,
+    expiraEm: r.confirmacao_expira_em,
+  }));
+}
+
+export async function marcarConfirmacaoAvisada(
+  db: D1Database,
+  chamadoId: number,
+  tenantId: number,
+  agora: string,
+): Promise<void> {
+  await db
+    .prepare(
+      "UPDATE chamados SET confirmacao_avisada_em = ? WHERE id = ? AND tenant_id = ?",
+    )
+    .bind(agora, chamadoId, tenantId)
+    .run();
+}
+
+/** Encerra por decurso de prazo: NÃO finge confirmação do cliente — o motivo fica em finalizacao_motivo. */
+export async function finalizarPorPrazoExpirado(
+  db: D1Database,
+  chamadoId: number,
+  tenantId: number,
+  dados: { agora: string; motivo: string },
+): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE chamados SET status = 'fechado', atualizado_em = ?, finalizacao_motivo = ?
+        WHERE id = ? AND tenant_id = ? AND status = 'enviado' AND confirmacao_resolvido IS NULL`,
+    )
+    .bind(dados.agora, dados.motivo, chamadoId, tenantId)
+    .run();
 }

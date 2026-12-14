@@ -11,6 +11,7 @@ import {
   obterFotoDoChamado,
   receberSnapshotEquipamento,
   salvarFechamento,
+  solicitarConfirmacaoDoChamado,
   sugerirContrato,
 } from "./http/atendimento";
 import {
@@ -36,7 +37,12 @@ import {
   responderDownload,
   responderUpload,
 } from "./http/medicao";
-import { contextoPublico, enviarSubmissao, statusPublico } from "./http/submissao";
+import {
+  confirmarResolucaoPublica,
+  contextoPublico,
+  enviarSubmissao,
+  statusPublico,
+} from "./http/submissao";
 import { erro, json } from "./util";
 import { paginaLinkInvalido, servirAsset } from "./http/assets";
 import { criarTenant, listarTenants } from "./http/admin";
@@ -57,6 +63,12 @@ export default {
         return erro(403, "Assinatura bloqueada. Regularize o pagamento para continuar.");
       }
 
+      const solicitarConf = pathname.match(
+        /^\/atendimento\/api\/chamados\/(\d+)\/solicitar-confirmacao$/,
+      );
+      if (solicitarConf && request.method === "POST") {
+        return solicitarConfirmacaoDoChamado(request, env, Number(solicitarConf[1]));
+      }
       if (pathname === "/atendimento/api/chamados" && request.method === "POST") {
         return criarChamado(request, env);
       }
@@ -204,7 +216,7 @@ export default {
 
     // ---- API pública do cliente (token no caminho; consentimento no corpo) ----
     const publica = pathname.match(
-      /^\/api\/public\/([^/]+)\/(contexto|enviar|rede|status)$/,
+      /^\/api\/public\/([^/]+)\/(contexto|enviar|rede|status|confirmar)$/,
     );
     if (publica) {
       const token = decodeURIComponent(publica[1]);
@@ -213,6 +225,9 @@ export default {
       }
       if (publica[2] === "status" && request.method === "GET") {
         return statusPublico(env, token);
+      }
+      if (publica[2] === "confirmar" && request.method === "POST") {
+        return confirmarResolucaoPublica(request, env, token);
       }
       if (publica[2] === "rede" && request.method === "GET") {
         return contextoRede(request, env, token);

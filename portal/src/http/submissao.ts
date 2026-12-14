@@ -7,6 +7,7 @@ import { notificarNovoChamado } from "../notificacao";
 import { MAX_CORPO_ENVIO_BYTES } from "../config";
 import type { Env } from "../env";
 import { buscarTenantPorId } from "../infra/tenant-repository";
+import { confirmarResolucao as confirmarResolucaoApp } from "../application/confirmacao";
 import { erro, json } from "../util";
 import { enviarSubmissao as enviarSubmissaoApp } from "../application/enviar-submissao";
 
@@ -74,6 +75,15 @@ export async function statusPublico(
     enviadoEm: sub?.criado_em ?? null,
     fechadoEm: fec?.fechado_em ?? null,
     diagnostico,
+    confirmacaoSolicitadaEm: chamado.confirmacaoSolicitadaEm,
+    confirmacaoResolvido: chamado.confirmacaoResolvido,
+    confirmacaoEm: chamado.confirmacaoEm,
+    confirmacaoComentario: chamado.confirmacaoComentario,
+    confirmacaoExpiraEm: chamado.confirmacaoExpiraEm,
+    podeConfirmar:
+      chamado.status === "enviado" &&
+      chamado.confirmacaoSolicitadaEm !== null &&
+      chamado.confirmacaoResolvido === null,
   });
 }
 
@@ -140,4 +150,23 @@ export async function enviarSubmissao(
     },
     201,
   );
+}
+
+/** POST /api/public/<token>/confirmar — resposta do cliente à confirmação de resolução. */
+export async function confirmarResolucaoPublica(
+  request: Request,
+  env: Env,
+  token: string,
+): Promise<Response> {
+  const chamado = await buscarStatusPorToken(env, token);
+  let corpo: Record<string, unknown> | undefined;
+  let corpoValido = true;
+  try {
+    corpo = (await request.json()) as Record<string, unknown>;
+  } catch {
+    corpoValido = false;
+  }
+  const r = await confirmarResolucaoApp(env.DB, chamado, { corpoValido, corpo });
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ ok: true, resolvido: r.resolvido });
 }

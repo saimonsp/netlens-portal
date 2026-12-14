@@ -204,6 +204,14 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
     $("fech-ajudou").value = "sim";
     $("fech-ok").textContent = "";
   }
+  const clienteConfirmou = chamado.confirmacaoResolvido === true;
+  const fechConfirmado = $("fech-confirmado");
+  fechConfirmado.hidden = !clienteConfirmou;
+  if (clienteConfirmou) {
+    fechConfirmado.textContent = `Cliente confirmou que o problema foi resolvido${chamado.confirmacaoEm ? ` em ${formatarData(chamado.confirmacaoEm)}` : ""}.`;
+  }
+  $("fech-sem-confirmacao").hidden = clienteConfirmou;
+
   const secao = $("secao-detalhe");
   const div = $("detalhe");
   div.innerHTML = "";
@@ -258,6 +266,17 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
   chipStatus.className = `badge badge-${efetivo}`;
   chipStatus.textContent = rotuloStatus(efetivo);
   chips.appendChild(chipStatus);
+  if (chamado.confirmacaoResolvido === true) {
+    const chipConf = document.createElement("span");
+    chipConf.className = "badge badge-confirmacao-ok";
+    chipConf.textContent = "cliente confirmou";
+    chips.appendChild(chipConf);
+  } else if (chamado.status === "enviado" && chamado.confirmacaoSolicitadaEm) {
+    const chipConf = document.createElement("span");
+    chipConf.className = "badge badge-confirmacao-pendente";
+    chipConf.textContent = "aguardando confirmação";
+    chips.appendChild(chipConf);
+  }
   if (chamado.prioridade === "alta" || chamado.prioridade === "urgente") {
     const chipPrio = document.createElement("span");
     chipPrio.className = `badge badge-prioridade-${chamado.prioridade}`;
@@ -354,6 +373,89 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
       cartaoAnalise.append(tituloAlertas, ulAlertas);
     }
     div.appendChild(cartaoAnalise);
+  }
+
+  // ---- Confirmação do cliente antes de finalizar ----
+  if (chamado.status === "enviado" || chamado.status === "fechado") {
+    const caixaConf = document.createElement("div");
+    caixaConf.className = "cartao-analise confirmacao-box";
+    const tituloConf = document.createElement("h3");
+    tituloConf.textContent = "Confirmação do cliente";
+    caixaConf.appendChild(tituloConf);
+    const textoConf = document.createElement("p");
+    const areaLinkConf = document.createElement("div");
+    areaLinkConf.className = "link-gerado";
+    areaLinkConf.hidden = true;
+    const inputLinkConf = document.createElement("input");
+    inputLinkConf.type = "text";
+    inputLinkConf.readOnly = true;
+    inputLinkConf.setAttribute("aria-label", "Link de confirmação para o cliente");
+    const btnCopiarConf = document.createElement("button");
+    btnCopiarConf.type = "button";
+    btnCopiarConf.className = "secundario";
+    btnCopiarConf.textContent = "Copiar link";
+    btnCopiarConf.addEventListener("click", async () => {
+      inputLinkConf.select();
+      try {
+        await navigator.clipboard.writeText(inputLinkConf.value);
+      } catch {
+        document.execCommand("copy");
+      }
+    });
+    areaLinkConf.append(inputLinkConf, btnCopiarConf);
+    const erroConf = document.createElement("p");
+    erroConf.className = "mensagem-erro";
+    erroConf.setAttribute("role", "alert");
+    let rotuloBotaoConf = null;
+    if (chamado.status === "fechado") {
+      textoConf.textContent =
+        chamado.confirmacaoResolvido === true
+          ? `Cliente confirmou a resolução${chamado.confirmacaoEm ? ` em ${formatarData(chamado.confirmacaoEm)}` : ""}${chamado.confirmacaoComentario ? `: “${chamado.confirmacaoComentario}”` : ""}.`
+          : chamado.finalizacaoMotivo
+            ? `Encerrado sem confirmação do cliente. Motivo registrado: ${chamado.finalizacaoMotivo}`
+            : "Atendimento encerrado.";
+    } else if (chamado.confirmacaoResolvido === true) {
+      textoConf.textContent = `Cliente confirmou que o problema foi resolvido${chamado.confirmacaoEm ? ` em ${formatarData(chamado.confirmacaoEm)}` : ""}${chamado.confirmacaoComentario ? `: “${chamado.confirmacaoComentario}”` : ""}. Agora é só finalizar abaixo.`;
+    } else if (chamado.confirmacaoResolvido === false) {
+      textoConf.textContent = `Cliente informou que o problema NÃO foi resolvido${chamado.confirmacaoEm ? ` em ${formatarData(chamado.confirmacaoEm)}` : ""}${chamado.confirmacaoComentario ? `: “${chamado.confirmacaoComentario}”` : ""}. Continue o atendimento e peça uma nova confirmação depois.`;
+      rotuloBotaoConf = "Pedir nova confirmação do cliente";
+    } else if (chamado.confirmacaoSolicitadaEm) {
+      textoConf.textContent = `Aguardando a resposta do cliente desde ${formatarData(chamado.confirmacaoSolicitadaEm)}${chamado.confirmacaoExpiraEm ? ` — prazo até ${formatarData(chamado.confirmacaoExpiraEm)}; sem resposta, encerra automaticamente` : ""}.`;
+      rotuloBotaoConf = "Gerar novo link de confirmação";
+    } else {
+      textoConf.textContent =
+        "Envie o link para o cliente confirmar se o problema foi resolvido antes de finalizar. Ele tem 48h para responder; sem resposta, o chamado encerra automaticamente.";
+      rotuloBotaoConf = "Enviar para confirmação do cliente";
+    }
+    caixaConf.appendChild(textoConf);
+    if (rotuloBotaoConf) {
+      const btnConf = document.createElement("button");
+      btnConf.type = "button";
+      btnConf.className = "botao-gradiente";
+      btnConf.textContent = rotuloBotaoConf;
+      btnConf.addEventListener("click", async () => {
+        btnConf.disabled = true;
+        try {
+          const corpo = await lerJson(
+            await fetch(`/atendimento/api/chamados/${chamado.id}/solicitar-confirmacao`, {
+              method: "POST",
+            }),
+          );
+          inputLinkConf.value = corpo.link;
+          areaLinkConf.hidden = false;
+          textoConf.textContent = `Link gerado (resposta do cliente até ${formatarData(corpo.confirmacaoExpiraEm)}). Copie e envie ao cliente — o link anterior deixa de valer.`;
+          btnConf.textContent = "Link gerado — pode reenviar outro";
+          btnConf.disabled = false;
+          await carregarLista();
+        } catch (e) {
+          erroConf.textContent = e.message;
+          btnConf.disabled = false;
+        }
+      });
+      caixaConf.appendChild(btnConf);
+    }
+    caixaConf.append(areaLinkConf, erroConf);
+    div.appendChild(caixaConf);
   }
 
   if (efetivo === "aguardando" || efetivo === "expirado") {
@@ -1241,6 +1343,8 @@ $("form-fechamento").addEventListener("submit", async (evento) => {
           causaReal: $("fech-causa").value,
           numeroMensagens: Number($("fech-msgs").value),
           resumoAjudou: $("fech-ajudou").value,
+          finalizarSemConfirmacao: $("fech-forcar").checked,
+          motivoFinalizacao: $("fech-motivo").value,
         }),
       }),
     );

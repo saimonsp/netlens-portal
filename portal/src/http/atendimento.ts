@@ -29,6 +29,7 @@ import { criarChamado as criarChamadoApp } from "../application/criar-chamado";
 import { fecharChamado as fecharChamadoApp } from "../application/fechar-chamado";
 import { atribuirChamado as atribuirChamadoApp } from "../application/atribuir-chamado";
 import { gerarNovoLink as gerarNovoLinkApp } from "../application/gerar-novo-link";
+import { solicitarConfirmacao as solicitarConfirmacaoApp } from "../application/confirmacao";
 import { analisarChamado } from "../application/analise-chamado";
 import {
   CODIGO_CONTRATO_REGEX,
@@ -349,6 +350,8 @@ export async function salvarFechamento(
     resumoAjudou: r.resumoAjudou,
     fechadoEm: r.fechadoEm,
     status: "fechado",
+    confirmacaoDoCliente: r.confirmacaoDoCliente,
+    finalizacaoMotivo: r.finalizacaoMotivo,
   });
 }
 
@@ -399,6 +402,26 @@ export async function gerarNovoLink(
     protocolo: r.protocolo,
     link: `${url.origin}/c/${r.token}`,
     tokenExpiraEm: r.tokenExpiraEm,
+  });
+}
+
+/** POST /atendimento/api/chamados/:id/solicitar-confirmacao — pede ao cliente confirmar a resolução (link novo). */
+export async function solicitarConfirmacaoDoChamado(
+  request: Request,
+  env: Env,
+  chamadoId: number,
+): Promise<Response> {
+  const tenantId = await tenantIdDoAtendente(request, env);
+  const r = await solicitarConfirmacaoApp(env.DB, chamadoId, tenantId);
+  if (!r.ok) return erro(r.status, r.erro);
+  await registrarAuditoria(env, request, "solicitar_confirmacao", chamadoId, r.protocolo);
+  const url = new URL(request.url);
+  return json({
+    chamadoId: r.chamadoId,
+    protocolo: r.protocolo,
+    link: `${url.origin}/c/${r.token}`,
+    tokenExpiraEm: r.tokenExpiraEm,
+    confirmacaoExpiraEm: r.confirmacaoExpiraEm,
   });
 }
 

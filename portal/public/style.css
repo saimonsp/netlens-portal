@@ -1304,6 +1304,12 @@ body.sem-rolagem { overflow: hidden; }
 .faixa-abaixoPiso { background: #dc2626; }
 .faixa-semContratada { background: var(--cor-borda); }
 .alertas-anatel li { margin: 4px 0; }
+.badge-confirmacao-pendente { background: #d97706; color: #fff; }
+.badge-confirmacao-ok { background: #16a34a; color: #fff; }
+.confirmacao-ok {
+  border: 1px solid #16a34a; border-radius: 10px;
+  padding: 10px 12px; color: inherit; background: var(--cor-cartao);
+}
 .novo-link-box {
   border: 1px dashed var(--cor-borda); border-radius: 12px;
   padding: 12px 14px; margin: 14px 0; background: var(--cor-cartao);

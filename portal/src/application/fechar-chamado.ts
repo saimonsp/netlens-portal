@@ -1,3 +1,4 @@
+import { buscarChamadoPorId } from "../infra/chamado-repository";
 import {
   chamadoExiste,
   salvarFechamento as salvarFechamentoRepo,
@@ -26,10 +27,12 @@ export type ResultadoFecharChamado =
       numeroMensagens: number;
       resumoAjudou: string;
       fechadoEm: string;
+      confirmacaoDoCliente: boolean;
+      finalizacaoMotivo: string | null;
     }
-  | { ok: false; status: 400 | 404 | 500; erro: string };
+  | { ok: false; status: number; erro: string };
 
-function falha(status: 400 | 404 | 500, erro: string): ResultadoFecharChamado {
+function falha(status: number, erro: string): ResultadoFecharChamado {
   return { ok: false, status, erro };
 }
 
@@ -68,11 +71,26 @@ export async function fecharChamado(
     return falha(400, "Informe se o resumo ajudou: sim, parcial ou nao.");
   }
 
+  // Finalizar exige a confirmação de resolução do cliente — ou
+  // justificativa registrada do atendente para finalizar sem ela.
+  const chamadoAtual = await buscarChamadoPorId(db, chamadoId, tenantId);
+  const confirmado = chamadoAtual?.confirmacaoResolvido === true;
+  const forcar = corpoJson.finalizarSemConfirmacao === true;
+  const motivo =
+    typeof corpoJson.motivoFinalizacao === "string" ? corpoJson.motivoFinalizacao.trim() : "";
+  if (!confirmado && !(forcar && motivo.length >= 10)) {
+    return falha(
+      409,
+      "Aguarde a confirmação do cliente de que o problema foi resolvido ou finalize com justificativa registrada (mín. 10 caracteres).",
+    );
+  }
+
   const agora = agoraIso();
   try {
     const email = await resolverEmail();
     await salvarFechamentoRepo(db, chamadoId, {
       tenantId,
+      finalizacaoMotivo: confirmado ? null : motivo,
       causaReal,
       numeroMensagens,
       resumoAjudou,
@@ -83,5 +101,14 @@ export async function fecharChamado(
     return falha(500, "Não foi possível salvar o fechamento.");
   }
 
-  return { ok: true, chamadoId, causaReal, numeroMensagens, resumoAjudou, fechadoEm: agora };
+  return {
+    ok: true,
+    chamadoId,
+    causaReal,
+    numeroMensagens,
+    resumoAjudou,
+    fechadoEm: agora,
+    confirmacaoDoCliente: confirmado,
+    finalizacaoMotivo: confirmado ? null : motivo,
+  };
 }

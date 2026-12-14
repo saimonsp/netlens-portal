@@ -12,6 +12,12 @@
 
 export interface ChamadoResumo {
   tenantId: number;
+  confirmacaoSolicitadaEm: string | null;
+  confirmacaoResolvido: boolean | null;
+  confirmacaoEm: string | null;
+  confirmacaoComentario: string | null;
+  confirmacaoExpiraEm: string | null;
+  finalizacaoMotivo: string | null;
   id: number;
   protocolo: string;
   codigoContrato: string;
@@ -45,11 +51,24 @@ interface ChamadoRow {
   atualizado_em: string;
   token_expira_em: string;
   fotos_count: number;
+  confirmacao_solicitada_em: string | null;
+  confirmacao_resolvido: number | null;
+  confirmacao_comentario: string | null;
+  confirmacao_em: string | null;
+  confirmacao_expira_em: string | null;
+  finalizacao_motivo: string | null;
 }
 
 function paraResumo(row: ChamadoRow): ChamadoResumo {
   const fotosCount = row.fotos_count ?? 0;
   return {
+    confirmacaoSolicitadaEm: row.confirmacao_solicitada_em ?? null,
+    confirmacaoResolvido:
+      row.confirmacao_resolvido === 1 ? true : row.confirmacao_resolvido === 0 ? false : null,
+    confirmacaoEm: row.confirmacao_em ?? null,
+    confirmacaoComentario: row.confirmacao_comentario ?? null,
+    confirmacaoExpiraEm: row.confirmacao_expira_em ?? null,
+    finalizacaoMotivo: row.finalizacao_motivo ?? null,
     tenantId: row.tenant_id ?? 1,
     id: row.id,
     protocolo: row.protocolo,
@@ -71,7 +90,8 @@ function paraResumo(row: ChamadoRow): ChamadoResumo {
 
 const COLUNAS =
   "id, protocolo, codigo_contrato, tecnologia, plano_download_mbps, bairro, responsavel, prioridade, prazo_atendimento_em, status, criado_em, atualizado_em, token_expira_em, " +
-  "(SELECT COUNT(*) FROM fotos WHERE fotos.chamado_id = chamados.id) AS fotos_count";
+  "(SELECT COUNT(*) FROM fotos WHERE fotos.chamado_id = chamados.id) AS fotos_count, " +
+  "confirmacao_solicitada_em, confirmacao_resolvido, confirmacao_comentario, confirmacao_em, confirmacao_expira_em, finalizacao_motivo";
 
 export interface FiltrosListagemChamados {
   tenantId: number;
