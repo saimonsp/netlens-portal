@@ -1,15 +1,21 @@
 import type { Env } from "./env";
 import { enviarEmailTexto } from "./notificacao";
+import { agoraIso, erro, gerarToken, hashSenha, json } from "./util";
+import { resolverIdentidade, type Identidade } from "./application/identidade";
 import {
-  agoraIso,
-  erro,
-  gerarToken,
-  hashSenha,
-  hashToken,
-  isoDaquiPorHoras,
-  json,
-  verificarSenha,
-} from "./util";
+  criarSessao as criarSessaoApp,
+  destruirSessao as destruirSessaoApp,
+  entrar as entrarApp,
+  entrarComGoogle as entrarComGoogleApp,
+  estadoAuth as estadoAuthApp,
+  primeiroAdmin as primeiroAdminApp,
+  recuperarSenha as recuperarSenhaApp,
+  redefinirSenha as redefinirSenhaApp,
+  trocarMinhaSenha as trocarMinhaSenhaApp,
+} from "./application/sessao";
+import { PAPEIS, lerNome, normalizarEmail } from "./application/validacao";
+
+export type { Identidade };
 
 /**
  * Login próprio do painel (além do Cloudflare Access):
@@ -19,13 +25,6 @@ import {
  * - páginas do painel sem sessão redirecionam para /login;
  * - só papel "admin" cadastra/administra usuários e abre o menu Configurações.
  */
-
-export interface Identidade {
-  usuarioId: number | null;
-  email: string;
-  nome: string;
-  papel: "admin" | "atendente";
-}
 
 interface UsuarioRow {
   id: number;
@@ -39,7 +38,6 @@ interface UsuarioRow {
 
 const COOKIE_SESSAO = "netlens_sessao";
 const SESSAO_VALIDADE_HORAS = 24 * 7;
-const PAPEIS = ["admin", "atendente"] as const;
 
 function lerCookie(request: Request, nomeCookie: string): string | null {
   const cabecalho = request.headers.get("cookie") ?? "";
@@ -74,91 +72,16 @@ function cookieLimpo(): string {
   return `${COOKIE_SESSAO}=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax`;
 }
 
-async function criarSessao(env: Env, usuarioId: number): Promise<string> {
-  const token = gerarToken();
-  const hash = await hashToken(token);
-  const agora = agoraIso();
-  await env.DB.prepare(
-    "INSERT INTO sessoes (token_hash, usuario_id, criado_em, expira_em, ultimo_acesso_em) VALUES (?, ?, ?, ?, ?)",
-  )
-    .bind(hash, usuarioId, agora, isoDaquiPorHoras(SESSAO_VALIDADE_HORAS), agora)
-    .run();
-  return token;
-}
-
-async function destruirSessao(env: Env, request: Request): Promise<void> {
-  const token = tokenDoCookie(request);
-  if (!token) return;
-  try {
-    await env.DB.prepare("DELETE FROM sessoes WHERE token_hash = ?")
-      .bind(await hashToken(token))
-      .run();
-  } catch {
-    // logout best-effort: o cookie é limpo de qualquer forma
-  }
-}
-
 /** Identidade de quem chama: sessão > DEV_MODE (local) > Access cadastrado. */
 export async function identidadeAtendente(
   request: Request,
   env: Env,
 ): Promise<Identidade | null> {
-  const token = tokenDoCookie(request);
-  if (token) {
-    try {
-      const hash = await hashToken(token);
-      const row = await env.DB.prepare(
-        `SELECT u.id, u.nome, u.email, u.papel
-           FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id
-          WHERE s.token_hash = ? AND s.expira_em > ? AND u.ativo = 1`,
-      )
-        .bind(hash, agoraIso())
-        .first<{ id: number; nome: string; email: string; papel: string }>();
-      if (row) {
-        await env.DB.prepare("UPDATE sessoes SET ultimo_acesso_em = ? WHERE token_hash = ?")
-          .bind(agoraIso(), hash)
-          .run()
-          .catch(() => undefined);
-        return {
-          usuarioId: row.id,
-          email: row.email,
-          nome: row.nome,
-          papel: row.papel === "admin" ? "admin" : "atendente",
-        };
-      }
-    } catch {
-      // sem banco/sessão inválida: cai para os próximos fatores
-    }
-  }
-
-  if (env.DEV_MODE === "1") {
-    return { usuarioId: null, email: "dev@localhost", nome: "Dev local", papel: "admin" };
-  }
-
-  const emailAccess = request.headers
-    .get("CF-Access-Authenticated-User-Email")
-    ?.trim()
-    .toLowerCase();
-  if (emailAccess) {
-    try {
-      const row = await env.DB.prepare(
-        "SELECT id, nome, email, papel FROM usuarios WHERE email = ? AND ativo = 1",
-      )
-        .bind(emailAccess)
-        .first<{ id: number; nome: string; email: string; papel: string }>();
-      if (row) {
-        return {
-          usuarioId: row.id,
-          email: row.email,
-          nome: row.nome,
-          papel: row.papel === "admin" ? "admin" : "atendente",
-        };
-      }
-    } catch {
-      return null;
-    }
-  }
-  return null;
+  return resolverIdentidade(env.DB, {
+    tokenSessao: tokenDoCookie(request),
+    devMode: env.DEV_MODE === "1",
+    emailAccess: request.headers.get("CF-Access-Authenticated-User-Email"),
+  });
 }
 
 /** Bloqueia a API do atendente sem identidade (mantém o contrato 401). */
@@ -174,18 +97,6 @@ export async function exigirAtendente(
   );
 }
 
-function normalizarEmail(valor: unknown): string | null {
-  if (typeof valor !== "string") return null;
-  const email = valor.trim().toLowerCase();
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 120 ? email : null;
-}
-
-function lerNome(valor: unknown): string | null {
-  if (typeof valor !== "string") return null;
-  const nome = valor.trim();
-  return nome.length >= 1 && nome.length <= 80 ? nome : null;
-}
-
 function resumoUsuario(u: UsuarioRow): Record<string, unknown> {
   return {
     id: u.id,
@@ -197,90 +108,23 @@ function resumoUsuario(u: UsuarioRow): Record<string, unknown> {
   };
 }
 
-async function contarUsuarios(env: Env): Promise<number> {
-  const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM usuarios")
-    .first<{ n: number }>()
-    .catch(() => null);
-  return row?.n ?? 0;
-}
-
 /** GET /api/auth/estado — a tela de login decide o modo (entrar x primeiro admin). */
 export async function estadoAuth(env: Env): Promise<Response> {
-  return json({
-    temUsuarios: (await contarUsuarios(env)) > 0,
-    googleConfigurado: Boolean(env.GOOGLE_CLIENT_ID?.trim()),
-  });
+  return json(await estadoAuthApp(env.DB, Boolean(env.GOOGLE_CLIENT_ID?.trim())));
 }
 
 /** POST /api/auth/primeiro-admin — só enquanto não há nenhum usuário. */
 export async function primeiroAdmin(request: Request, env: Env): Promise<Response> {
-  if ((await contarUsuarios(env)) > 0) {
-    return erro(409, "Já existe um usuário cadastrado. Faça login.");
-  }
-  let corpo: Record<string, unknown>;
+  let corpo: Record<string, unknown> | undefined;
+  let corpoValido = true;
   try {
     corpo = (await request.json()) as Record<string, unknown>;
   } catch {
-    return erro(400, "Corpo inválido: esperado JSON.");
+    corpoValido = false;
   }
-  const nome = lerNome(corpo.nome);
-  const email = normalizarEmail(corpo.email);
-  const senha = typeof corpo.senha === "string" ? corpo.senha : "";
-  if (!nome) return erro(400, "Informe o nome (até 80 caracteres).");
-  if (!email) return erro(400, "Informe um e-mail válido.");
-  if (senha.length < 8) return erro(400, "A senha precisa de ao menos 8 caracteres.");
-
-  const hash = await hashSenha(senha);
-  const agora = agoraIso();
-  const inserido = await env.DB.prepare(
-    "INSERT INTO usuarios (nome, email, senha_hash, papel, ativo, criado_em, atualizado_em) VALUES (?, ?, ?, 'admin', 1, ?, ?)",
-  )
-    .bind(nome, email, hash, agora, agora)
-    .run();
-  const usuarioId = Number(inserido.meta.last_row_id);
-  const token = await criarSessao(env, usuarioId);
-  return respostaComCookie(
-    request,
-    { usuario: { id: usuarioId, nome, email, papel: "admin" } },
-    cookieSessao(request, token),
-  );
-}
-
-const LIMITE_FALHAS_LOGIN = 5;
-const JANELA_FALHAS_MIN = 15;
-
-/** Falhas recentes de login para o e-mail (janela deslizante simples). */
-async function tentativasRecentes(env: Env, email: string): Promise<number> {
-  if (!email) return 0;
-  const row = await env.DB.prepare(
-    "SELECT tentativas, atualizado_em FROM tentativas_login WHERE email = ?",
-  )
-    .bind(email)
-    .first<{ tentativas: number; atualizado_em: string }>()
-    .catch(() => null);
-  if (!row) return 0;
-  const idadeMin = (Date.now() - new Date(row.atualizado_em).getTime()) / 60000;
-  return idadeMin <= JANELA_FALHAS_MIN ? row.tentativas : 0;
-}
-
-async function registrarFalhaLogin(env: Env, email: string): Promise<void> {
-  if (!email) return;
-  const atual = await tentativasRecentes(env, email);
-  await env.DB.prepare(
-    `INSERT INTO tentativas_login (email, tentativas, atualizado_em) VALUES (?, ?, ?)
-     ON CONFLICT(email) DO UPDATE SET tentativas = excluded.tentativas, atualizado_em = excluded.atualizado_em`,
-  )
-    .bind(email, atual + 1, agoraIso())
-    .run()
-    .catch(() => undefined);
-}
-
-async function limparFalhasLogin(env: Env, email: string): Promise<void> {
-  if (!email) return;
-  await env.DB.prepare("DELETE FROM tentativas_login WHERE email = ?")
-    .bind(email)
-    .run()
-    .catch(() => undefined);
+  const r = await primeiroAdminApp(env.DB, { corpoValido, corpo });
+  if (!r.ok) return erro(r.status, r.erro);
+  return respostaComCookie(request, { usuario: r.usuario }, cookieSessao(request, r.token));
 }
 
 /** POST /api/auth/login */
@@ -291,44 +135,14 @@ export async function entrar(request: Request, env: Env): Promise<Response> {
   } catch {
     return erro(400, "Corpo inválido: esperado JSON.");
   }
-  const email = normalizarEmail(corpo.email);
-  const senha = typeof corpo.senha === "string" ? corpo.senha : "";
-  const chaveTentativas =
-    typeof corpo.email === "string" ? corpo.email.trim().toLowerCase().slice(0, 120) : "";
-  if ((await tentativasRecentes(env, chaveTentativas)) >= LIMITE_FALHAS_LOGIN) {
-    return erro(429, "Muitas tentativas de login. Aguarde 15 minutos e tente de novo.");
-  }
-  if (!email || !senha) {
-    await registrarFalhaLogin(env, chaveTentativas);
-    return erro(401, "E-mail ou senha inválidos.");
-  }
-
-  const row = await env.DB.prepare("SELECT * FROM usuarios WHERE email = ?")
-    .bind(email)
-    .first<UsuarioRow>();
-  if (!row || row.ativo !== 1 || !(await verificarSenha(senha, row.senha_hash))) {
-    await registrarFalhaLogin(env, chaveTentativas);
-    return erro(401, "E-mail ou senha inválidos.");
-  }
-  await limparFalhasLogin(env, chaveTentativas);
-  const token = await criarSessao(env, row.id);
-  return respostaComCookie(
-    request,
-    {
-      usuario: {
-        id: row.id,
-        nome: row.nome,
-        email: row.email,
-        papel: row.papel === "admin" ? "admin" : "atendente",
-      },
-    },
-    cookieSessao(request, token),
-  );
+  const r = await entrarApp(env.DB, corpo);
+  if (!r.ok) return erro(r.status, r.erro);
+  return respostaComCookie(request, { usuario: r.usuario }, cookieSessao(request, r.token));
 }
 
 /** POST /api/auth/logout */
 export async function sair(request: Request, env: Env): Promise<Response> {
-  await destruirSessao(env, request);
+  await destruirSessaoApp(env.DB, tokenDoCookie(request));
   return respostaComCookie(request, { ok: true }, cookieLimpo());
 }
 
@@ -352,29 +166,12 @@ export async function recuperarSenha(request: Request, env: Env): Promise<Respon
   try {
     corpo = (await request.json()) as Record<string, unknown>;
   } catch {
-    // corpo inválido cai no genérico abaixo
+    // corpo inválido cai no genérico do caso de uso
   }
-  const email = normalizarEmail(corpo.email);
-  if (email) {
-    const row = await env.DB.prepare("SELECT id FROM usuarios WHERE email = ? AND ativo = 1")
-      .bind(email)
-      .first<{ id: number }>()
-      .catch(() => null);
-    if (row) {
-      const token = gerarToken();
-      await env.DB.prepare(
-        "INSERT INTO tokens_recuperacao (token_hash, usuario_id, criado_em, expira_em) VALUES (?, ?, ?, ?)",
-      )
-        .bind(await hashToken(token), row.id, agoraIso(), isoDaquiPorHoras(1))
-        .run();
-      const link = `${new URL(request.url).origin}/login?redefinir=${encodeURIComponent(token)}`;
-      await enviarEmailTexto(
-        env,
-        "NetLens — redefinir sua senha",
-        `Recebemos um pedido para redefinir a senha do painel NetLens.\n\nAbra o link (válido por 1 hora):\n${link}\n\nSe não foi você, ignore este e-mail.`,
-      );
-    }
-  }
+  await recuperarSenhaApp(env.DB, corpo, {
+    origin: new URL(request.url).origin,
+    enviarEmail: (assunto, texto) => enviarEmailTexto(env, assunto, texto),
+  });
   return json({ ok: true });
 }
 
@@ -386,66 +183,26 @@ export async function redefinirSenha(request: Request, env: Env): Promise<Respon
   } catch {
     return erro(400, "Corpo inválido: esperado JSON.");
   }
-  const token = typeof corpo.token === "string" ? corpo.token : "";
-  const novaSenha = typeof corpo.novaSenha === "string" ? corpo.novaSenha : "";
-  if (novaSenha.length < 8) return erro(400, "A nova senha precisa de ao menos 8 caracteres.");
-  if (!token || token.length > 200) return erro(400, "Link inválido ou expirado.");
-
-  const hash = await hashToken(token);
-  const row = await env.DB.prepare("SELECT * FROM tokens_recuperacao WHERE token_hash = ?")
-    .bind(hash)
-    .first<{ usuario_id: number; expira_em: string; usado_em: string | null }>();
-  if (!row || row.usado_em !== null || new Date(row.expira_em).getTime() <= Date.now()) {
-    return erro(400, "Link inválido ou expirado.");
-  }
-  const agora = agoraIso();
-  await env.DB.batch([
-    env.DB.prepare("UPDATE usuarios SET senha_hash = ?, atualizado_em = ? WHERE id = ?")
-      .bind(await hashSenha(novaSenha), agora, row.usuario_id),
-    env.DB.prepare("UPDATE tokens_recuperacao SET usado_em = ? WHERE token_hash = ?")
-      .bind(agora, hash),
-    env.DB.prepare("DELETE FROM sessoes WHERE usuario_id = ?").bind(row.usuario_id),
-  ]);
+  const r = await redefinirSenhaApp(env.DB, corpo);
+  if (!r.ok) return erro(r.status, r.erro);
   return json({ ok: true });
 }
 
 /** POST /api/auth/trocar-senha {senhaAtual, novaSenha} — usuário logado. */
 export async function trocarMinhaSenha(request: Request, env: Env): Promise<Response> {
   const identidade = await identidadeAtendente(request, env);
-  if (!identidade) return erro(401, "Não autenticado.");
-  if (identidade.usuarioId === null) {
-    return erro(400, "A conta local de desenvolvimento não tem senha.");
-  }
-  let corpo: Record<string, unknown>;
+  let corpo: Record<string, unknown> | undefined;
+  let corpoValido = true;
   try {
     corpo = (await request.json()) as Record<string, unknown>;
   } catch {
-    return erro(400, "Corpo inválido: esperado JSON.");
+    corpoValido = false;
   }
-  const senhaAtual = typeof corpo.senhaAtual === "string" ? corpo.senhaAtual : "";
-  const novaSenha = typeof corpo.novaSenha === "string" ? corpo.novaSenha : "";
-  if (novaSenha.length < 8) return erro(400, "A nova senha precisa de ao menos 8 caracteres.");
-
-  const row = await env.DB.prepare("SELECT * FROM usuarios WHERE id = ?")
-    .bind(identidade.usuarioId)
-    .first<UsuarioRow>();
-  if (!row || !(await verificarSenha(senhaAtual, row.senha_hash))) {
-    return erro(401, "Senha atual incorreta.");
-  }
-  await env.DB.prepare("UPDATE usuarios SET senha_hash = ?, atualizado_em = ? WHERE id = ?")
-    .bind(await hashSenha(novaSenha), agoraIso(), identidade.usuarioId)
-    .run();
-
-  // Mantém a sessão atual; derruba as demais.
-  const tokenAtual = tokenDoCookie(request);
-  if (tokenAtual) {
-    await env.DB.prepare(
-      "DELETE FROM sessoes WHERE usuario_id = ? AND token_hash != ?",
-    )
-      .bind(identidade.usuarioId, await hashToken(tokenAtual))
-      .run()
-      .catch(() => undefined);
-  }
+  const r = await trocarMinhaSenhaApp(env.DB, identidade, tokenDoCookie(request), {
+    corpoValido,
+    corpo,
+  });
+  if (!r.ok) return erro(r.status, r.erro);
   return json({ ok: true });
 }
 
@@ -631,33 +388,14 @@ export async function callbackGoogle(request: Request, env: Env): Promise<Respon
 
   const email = String(claims.email).trim().toLowerCase();
   const nomeClaims = typeof claims.name === "string" ? claims.name.trim() : "";
-  let usuario = await env.DB.prepare("SELECT * FROM usuarios WHERE email = ?")
-    .bind(email)
-    .first<UsuarioRow>();
-  if (!usuario) {
-    if (env.GOOGLE_PERMITIR_CADASTRO !== "1") {
-      return voltar("google_nao_cadastrado");
-    }
-    const nome = (nomeClaims || email.split("@")[0]).slice(0, 80);
-    const agora = agoraIso();
-    const inserido = await env.DB.prepare(
-      "INSERT INTO usuarios (nome, email, senha_hash, papel, ativo, criado_em, atualizado_em) VALUES (?, ?, ?, 'atendente', 1, ?, ?)",
-    )
-      .bind(nome, email, await hashSenha(gerarToken()), agora, agora)
-      .run();
-    usuario = {
-      id: Number(inserido.meta.last_row_id),
-      nome,
-      email,
-      senha_hash: "",
-      papel: "atendente",
-      ativo: 1,
-      criado_em: agora,
-    };
-  }
-  if (usuario.ativo !== 1) return voltar("conta_desativada");
+  const r = await entrarComGoogleApp(env.DB, {
+    email,
+    nomeClaims,
+    permitirCadastro: env.GOOGLE_PERMITIR_CADASTRO === "1",
+  });
+  if (!r.ok) return voltar(r.erroCodigo);
 
-  const token = await criarSessao(env, usuario.id);
+  const token = await criarSessaoApp(env.DB, r.usuarioId);
   const headers = new Headers({ location: `${url.origin}/` });
   headers.append("set-cookie", cookieSessao(request, token));
   headers.append("set-cookie", cookieStateLimpo());
