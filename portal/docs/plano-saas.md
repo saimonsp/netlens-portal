@@ -233,8 +233,10 @@ aparece só após aprovação; suíte + smoke verdes.
 - [x] F0. Preparação local ✅: migrations até 0017 aplicadas e smoke completo
       verdes; `verificar:producao` roda e aponta só os placeholders de infra
       (database_id, ASN/WhatsApp reais) — ver §7
-- [ ] F1. D1/R2 reais, `database_id`s no `wrangler.jsonc`, `workers_dev`
-      desligado, domínio + DNS, HTTPS
+- [x] F1. D1/R2 reais, `database_id`s no `wrangler.jsonc` ✅ (2026-12-14:
+      D1 `94b8190e…` + bucket `netlens-portal-fotos` criados, Worker no ar em
+      `netlens-portal.netlens-portal.workers.dev`)
+- [ ] F1b. Domínio próprio + DNS/HTTPS e `workers_dev` desligado (aguarda o domínio do dono)
 - [ ] F2. Secrets reais (Google, Resend/WhatsApp, gateway, coletor),
       `PROVIDER_ASN`/`WHATSAPP_NUMBER` reais, **sem** `DEV_MODE`
 - [ ] F3. `db:migrate:remote` do zero + `npm run verificar:producao`
@@ -301,7 +303,8 @@ descartado: criaria histórico falso e arriscado para ganho nulo.
 | 2026-12-14 | Fase D (D2+D1) | ✅ Decisões da §2.3 respondidas pelo dono (e-mail por tenant, sem slug agora, Access opcional por tenant, config em `tenants`); `feature/multi-tenant`: migration `0011_tenants` (tenant-semente, `tenant_id` DEFAULT 1, métricas PK composta) validada em sqlite scratch e no D1 local (cron gravando com tenant); merge local sem push |
 | 2026-12-14 | Fase D3–D5 | ✅ `feature/multi-tenant`: D1b (0012), escopo por tenant em repos/casos de uso/handlers/config/Cron (0015), admin de tenants; smoke 2 tenants (isolamento de lista/detalhe, login do tenant 2, snapshot por segredo) verde; teste removido |
 | 2026-12-14 | Fase E1–E3 | ✅ Assinatura (0016: trial 14d, graça 3d, bloqueio no Cron, guarda 403/página, webhook fail-closed), campo offline-first com aprovação (0017, IndexedDB + sync idempotente) e speedtest/config por tenant; smoke de bloqueio (login entra, API/campo 403, raiz vira página de bloqueio) verde |
-| 2026-12-14 | Fase F (prep.) | ✅ Local: `verificar:producao` OK exceto placeholders (database_id, ASN/WhatsApp reais). ⏳ Deploy/domínio **aguarda o dono** (login Cloudflare, domínio, segredos) — ver §7 |
+| 2026-12-14 | Fase F (prep.) | ✅ Local: `verificar:producao` OK exceto placeholders (database_id, ASN/WhatsApp reais) |
+| 2026-12-14 | Fase F (deploy) | ✅ R2 ativado pelo dono; bucket criado, migrations 0001–0017 no remoto, deploy em `netlens-portal.netlens-portal.workers.dev` (smoke: /saude, /login, 302→login, API 401, tenant semente ativa, 0 usuários). ⏳ Falta do dono: criar o 1º admin no /login, domínio, segredos e config real do provedor — ver §7 |
 
 Comandos de conferência (em `portal/`): `npm test`,
 `npm run typecheck`, `npm run build:client`, `./iniciar.sh` (smoke local),
@@ -311,20 +314,22 @@ Comandos de conferência (em `portal/`): `npm test`,
 
 ## 7. Próximo passo exato
 
-**Fase F — produção (aguarda o dono; código local concluído):**
-passos que só o dono pode fazer, nesta ordem:
-1. `cd portal && npx wrangler login` e ter o domínio apontado p/ a Cloudflare;
-2. criar D1/R2 reais e trocar `database_id`/`preview_database_id` no
-   `wrangler.jsonc` (+ `workers_dev: false` e rota/custom domain);
-3. segredos no Worker (`wrangler secret put`): `ASSINATURA_WEBHOOK_SECRET`,
-   `GOOGLE_CLIENT_ID/SECRET`, `RESEND_API_KEY`, `WHATSAPP_API_TOKEN`, e
-   `EQUIPAMENTOS_SECRET` global se usar o coletor no tenant padrão;
-4. configuração do provedor na linha do tenant 1 (nome/ASN/WhatsApp/
-   webhook/medição/alertas) e escolha do gateway de pagamento (decisão
-   E em aberto — o webhook já é a porta);
-5. `npm run db:migrate:remote && npm run deploy && npm run verificar:producao`;
-6. smoke completo em produção pelo roteiro manual (Android/iPhone) e
-   primeira chamada real. Rollback: redeploy da tag anterior.
-Nada disto foi executado daqui: sem login/domínio/segredos não há como.
+**Fase F — produção (no ar em workers.dev; faltam só itens do dono):**
+feito: login, D1 real (`94b8190e…`), R2 ativado+bucket, migrations remotas
+0001–0017, deploy `netlens-portal.netlens-portal.workers.dev` e smoke.
+Falta, nesta ordem:
+1. **Criar o primeiro admin** em https://netlens-portal.netlens-portal.workers.dev/login
+   (nome/e-mail/senha escolhidos pelo dono; o banco remoto está vazio).
+2. **Segredos** (`wrangler secret put` no `portal/`, nunca no chat):
+   `ASSINATURA_WEBHOOK_SECRET`, `GOOGLE_CLIENT_ID/SECRET`,
+   `RESEND_API_KEY`, `WHATSAPP_API_TOKEN` (os que forem usar).
+3. **Config do provedor** na linha do tenant 1 (nome/ASN/WhatsApp/webhook/
+   medição): via SQL remoto ou novo endpoint admin — hoje são os defaults.
+4. **Domínio**: anexar ao Worker (dashboard ou `routes` no wrangler.jsonc),
+   depois `workers_dev: false` e redeploy.
+5. **Gateway de pagamento**: escolher e ligar ao webhook de assinaturas.
+6. Smoke completo em produção (roteiro manual, Android/iPhone) + piloto
+   com ~10 chamados reais. Rollback: `wrangler rollback` / redeploy da tag.
+Uso em desenvolvimento segue folgado no free tier (poucas requisições/dia).
 
 Se a conversa for restaurada: **“executar plano”** retoma exatamente aqui.
