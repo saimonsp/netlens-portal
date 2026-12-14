@@ -243,9 +243,9 @@ cd /home/saimon/projects/netlens/portal
 | Caminho | Papel |
 |---|---|
 | `src/index.ts` | Rotas do Worker (atendente, cliente, `/__down`, `/__up`, Cron) |
-| `src/atendimento.ts` | Criar/listar/detalhar, foto privada, fechamento, CSV, token |
-| `src/submissao.ts` | Envio do cliente (consentimento, fotos, testes → grava tudo) |
-| `src/medicao.ts` | `/__down`, `/__up`, verificação de rede (ASN) |
+| `src/http/atendimento.ts` | Criar/listar/detalhar, foto privada, fechamento, CSV, token |
+| `src/http/submissao.ts` | Envio do cliente (consentimento, fotos, testes → grava tudo) |
+| `src/http/medicao.ts` | `/__down`, `/__up`, verificação de rede (ASN) |
 | `src/diagnostico.ts` + `diagnostico.test.ts` | Regras puras + limites |
 | `src/resumo.ts` | Texto do resumo e link `wa.me` |
 | `src/limpeza.ts` | Cron de 30 dias (D1 + R2) |

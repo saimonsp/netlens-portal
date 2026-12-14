@@ -3,7 +3,7 @@ import {
   decodificarPayloadJwt,
   montarUrlAutorizacaoGoogle,
   validarClaimsGoogle,
-} from "./auth";
+} from "./http/auth";
 
 describe("Google OAuth — URL de autorização", () => {
   it("monta client_id, redirect, escopo e state", () => {

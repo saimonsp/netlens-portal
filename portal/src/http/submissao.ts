@@ -2,12 +2,12 @@ import { buscarPorToken, buscarStatusPorToken } from "./atendimento";
 import {
   LIMITES_PADRAO,
   type LimitesDiagnostico,
-} from "./diagnostico";
-import { notificarNovoChamado } from "./notificacao";
-import { MAX_CORPO_ENVIO_BYTES } from "./config";
-import type { Env } from "./env";
-import { erro, json } from "./util";
-import { enviarSubmissao as enviarSubmissaoApp } from "./application/enviar-submissao";
+} from "../diagnostico";
+import { notificarNovoChamado } from "../notificacao";
+import { MAX_CORPO_ENVIO_BYTES } from "../config";
+import type { Env } from "../env";
+import { erro, json } from "../util";
+import { enviarSubmissao as enviarSubmissaoApp } from "../application/enviar-submissao";
 
 export async function contextoPublico(
   env: Env,

@@ -1,13 +1,13 @@
 import { identidadeAtendente } from "./auth";
-import { DIAS_RETENCAO } from "./config";
-import type { Env } from "./env";
+import { DIAS_RETENCAO } from "../config";
+import type { Env } from "../env";
 import {
   agoraIso,
   erro,
   hashToken,
   isoDaquiPorHoras,
   json,
-} from "./util";
+} from "../util";
 import {
   listarChamados as listarChamadosRepo,
   buscarChamadoPorId,
@@ -18,22 +18,22 @@ import {
   buscarFechamentoDoChamado,
   buscarEquipamentoDoChamado,
   type ChamadoResumo,
-} from "./infra/chamado-repository";
-import { criarChamado as criarChamadoApp } from "./application/criar-chamado";
-import { fecharChamado as fecharChamadoApp } from "./application/fechar-chamado";
-import { atribuirChamado as atribuirChamadoApp } from "./application/atribuir-chamado";
-import { gerarNovoLink as gerarNovoLinkApp } from "./application/gerar-novo-link";
+} from "../infra/chamado-repository";
+import { criarChamado as criarChamadoApp } from "../application/criar-chamado";
+import { fecharChamado as fecharChamadoApp } from "../application/fechar-chamado";
+import { atribuirChamado as atribuirChamadoApp } from "../application/atribuir-chamado";
+import { gerarNovoLink as gerarNovoLinkApp } from "../application/gerar-novo-link";
 import {
   CODIGO_CONTRATO_REGEX,
   TOKEN_VALIDADE_HORAS,
-} from "./application/validacao";
+} from "../application/validacao";
 
 export type { ChamadoResumo };
 
 // ChamadoResumo mora em infra/chamado-repository.ts (re-exportado acima
 // para preservar a superfície pública deste módulo).
 
-// Autenticação do atendente: ver src/auth.ts (sessão de login próprio,
+// Autenticação do atendente: ver http/auth.ts (sessão de login próprio,
 // DEV_MODE local e Access com e-mail cadastrado). exigirAtendente foi para lá.
 
 /** E-mail do atendente logado (Cloudflare Access), quando presente. */

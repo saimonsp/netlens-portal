@@ -1,7 +1,7 @@
-import type { Env } from "./env";
-import { enviarEmailTexto } from "./notificacao";
-import { erro, gerarToken, json } from "./util";
-import { resolverIdentidade, type Identidade } from "./application/identidade";
+import type { Env } from "../env";
+import { enviarEmailTexto } from "../notificacao";
+import { erro, gerarToken, json } from "../util";
+import { resolverIdentidade, type Identidade } from "../application/identidade";
 import {
   criarSessao as criarSessaoApp,
   destruirSessao as destruirSessaoApp,
@@ -12,12 +12,12 @@ import {
   recuperarSenha as recuperarSenhaApp,
   redefinirSenha as redefinirSenhaApp,
   trocarMinhaSenha as trocarMinhaSenhaApp,
-} from "./application/sessao";
+} from "../application/sessao";
 import {
   atualizarUsuario as atualizarUsuarioApp,
   criarUsuario as criarUsuarioApp,
   listarUsuarios as listarUsuariosApp,
-} from "./application/usuarios";
+} from "../application/usuarios";
 import {
   GOOGLE_AUTH_PADRAO,
   GOOGLE_JWKS_PADRAO,
@@ -26,7 +26,7 @@ import {
   montarUrlAutorizacaoGoogle,
   validarClaimsGoogle,
   verificarAssinaturaJwt,
-} from "./application/google";
+} from "../application/google";
 
 export { decodificarPayloadJwt, montarUrlAutorizacaoGoogle, validarClaimsGoogle };
 

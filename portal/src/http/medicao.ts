@@ -1,6 +1,6 @@
 import { buscarPorToken } from "./atendimento";
-import type { Env } from "./env";
-import { erro, json } from "./util";
+import type { Env } from "../env";
+import { erro, json } from "../util";
 
 /** Maior resposta de download aceita por requisição de medição (bytes). */
 export const MAX_DOWNLOAD_BYTES = 25_000_000;
