@@ -69,7 +69,7 @@ Conferido nesta sessão — não assuma sem reconferir (`git status`, porta, tes
 | Gateway de pagamento (Stripe/Asaas/outro), planos, trial e período de graça do bloqueio | E | ⏳ pendente — não presumir |
 | E-mail único global ou único por tenant; slug/domínio por tenant | D | ✅ decidido 2026-12-14: **único por tenant**; **sem slug agora** (tenant pelo usuário/token; slug/domínio só na Fase F) |
 | Cloudflare Access: vira camada opcional/legada ou sai? Hoje protege produção; o login próprio (0009) já é a identidade principal em dev | D | ✅ decidido 2026-12-14: **opcional por tenant** (`tenants.access_ativo`, padrão desligado); login próprio é a identidade principal — nunca ligar `DEV_MODE` em prod |
-| Papéis do fluxo de aprovação em campo (quem aprova/rejeita) | E | ⏳ pendente |
+| Papéis do fluxo de aprovação em campo (quem aprova/rejeita) | E | ✅ MVP 2026-12-14: atendente/admin logado aprova (técnico usa a mesma conta); papel dedicado fica para depois |
 | `PROVIDER_*`/ASN/WhatsApp/webhook por tenant (tabela de configuração vs env) | D | ✅ decidido 2026-12-14: **colunas na tabela `tenants`** (nome/asn/whatsapp/webhook/medição); env do Worker só p/ segredos globais |
 
 ---
@@ -187,14 +187,20 @@ Branch: `refactor/clean-architecture` (commits por fatia).
       tokens/links; backfill com tenant-semente (provedor atual) e só então
       `NOT NULL` + índices compostos `(tenant_id, …)` ✅ migration `0011`
       (`DEFAULT 1` = backfill; escopo explícito é a D3)
-- [ ] D1b. Antes do 2º tenant: recriar `usuarios` trocando o
-      `UNIQUE(email)` global (0009) por `UNIQUE(tenant_id, email)`
+- [x] D1b. Antes do 2º tenant: recriar `usuarios` trocando o
+      `UNIQUE(email)` global (0009) por `UNIQUE(tenant_id, email)` ✅ migration `0012`
 - [x] D2. Resolver pendências §2.3 (e-mail único, slug, Access, config por tenant) ✅ 2026-12-14
-- [ ] D3. Toda query/rota escopada por tenant; sessão carrega `tenant_id`
-- [ ] D4. Testes de isolamento: recurso de outro tenant = 404 (IDOR),
+- [x] D3. Toda query/rota escopada por tenant; sessão carrega `tenant_id` ✅
+      identidade com tenantId, repositórios/casos de uso/handlers escopados,
+      snapshot por segredo do tenant, config por tenant (branding/ASN/
+      medição/WhatsApp/webhook/alertas), Cron por tenant (migrations 0012/0015)
+- [x] D4. Testes de isolamento: recurso de outro tenant = 404 (IDOR),
       token de cliente de outro tenant não vaza, coletor com segredo de
-      outro tenant recusado, CSV/analytics/cron escopados
-- [ ] D5. Admin de plataforma (criar tenant/provedor) mínimo viável
+      outro tenant recusado, CSV/analytics/cron escopados ✅ (testes de
+      repositório/casos de uso + smoke com 2 tenants: lista/detalhe isolados,
+      snapshot do tenant 2 visível só no detalhe dele)
+- [x] D5. Admin de plataforma (criar tenant/provedor) mínimo viável ✅
+      `GET/POST /api/admin/tenants` (só admin do tenant padrão)
 
 **Aceite:** suíte verde incluindo testes cross-tenant; banco 0001–0005
 atual sobe até a nova migration com dados preservados; smoke com 2 tenants
@@ -204,18 +210,19 @@ locais sem vazamento entre eles.
 
 Trilhas paralelizáveis; E1 bloqueia antes de E2 ser construída sobre ela.
 
-- [ ] E1. **Assinatura:** entidades plano/assinatura/status
+- [x] E1. **Assinatura:** entidades plano/assinatura/status
       (`trial`/`ativa`/`past_due`/`bloqueada`), gateway escolhido (§2.3),
       webhook de pagamento idempotente, cron de verificação →
       **bloqueio automático** (guarda em `http/` nega API do tenant
       bloqueado, fail-closed; tela de bloqueio com caminho de pagamento;
-      leitura/exportação: decisão §2.3)
-- [ ] E2. **Campo offline-first:** fila local (IndexedDB) na tela do técnico,
+      leitura/exportação: decisão §2.3) ✅ webhook fail-closed + bloqueio automático; gateway concreto pendente (§2.3)
+- [x] E2. **Campo offline-first:** fila local (IndexedDB) na tela do técnico,
       sincronização idempotente ao reconectar (chave do cliente), fotos
       coletadas offline, estado `aguardando aprovação` → atendente
-      aprova/rejeita — nenhum registro de campo entra sem aprovação
-- [ ] E3. **Speedtest por tenant:** ASN/`MEDICAO_URL`/provedor configuráveis
-      por tenant; invariante dos logs desligados verificada em prod
+      aprova/rejeita — nenhum registro de campo entra sem aprovação ✅ (v1 sem fotos offline: só dados; aprovação pelo atendente logado)
+- [x] E3. **Speedtest por tenant:** ASN/`MEDICAO_URL`/provedor configuráveis
+      por tenant ✅ (contexto/rede leem `tenants` do chamado; precedência sobre
+      o env) — invariante dos logs desligados reverificada na F4 em produção
 
 **Aceite:** tenant bloqueado não acessa API (teste), desbloqueio via webhook
 demostrado localmente (gateway falso/seed); campo sem rede → sincroniza →
@@ -223,6 +230,9 @@ aparece só após aprovação; suíte + smoke verdes.
 
 ### Fase F — Produção com domínio (só no fim)
 
+- [x] F0. Preparação local ✅: migrations até 0017 aplicadas e smoke completo
+      verdes; `verificar:producao` roda e aponta só os placeholders de infra
+      (database_id, ASN/WhatsApp reais) — ver §7
 - [ ] F1. D1/R2 reais, `database_id`s no `wrangler.jsonc`, `workers_dev`
       desligado, domínio + DNS, HTTPS
 - [ ] F2. Secrets reais (Google, Resend/WhatsApp, gateway, coletor),
@@ -289,7 +299,9 @@ descartado: criaria histórico falso e arriscado para ganho nulo.
 | 2026-12-14 | Fase C5 | ✅ `refactor/clean-architecture`: `executarCron` em `src/infra/cron.ts`, +5 testes; 122/122, typecheck e smoke via `__scheduled` local (`--test-scheduled`: logs de sessões/métricas/limpeza idênticos) verdes; merge local sem push |
 | 2026-12-14 | Fase C6 | ✅ `refactor/clean-architecture`: handlers em `src/http/`, `index.ts` roteador fino (232 linhas), mapa do CONTINUAR atualizado; smoke completo (páginas/assets/lista/detalhe/cliente/medição `?bytes=`/login) verde, teste removido do DB local. **Fase C concluída** (122/122); merge local sem push |
 | 2026-12-14 | Fase D (D2+D1) | ✅ Decisões da §2.3 respondidas pelo dono (e-mail por tenant, sem slug agora, Access opcional por tenant, config em `tenants`); `feature/multi-tenant`: migration `0011_tenants` (tenant-semente, `tenant_id` DEFAULT 1, métricas PK composta) validada em sqlite scratch e no D1 local (cron gravando com tenant); merge local sem push |
-| — | Fases D3–F | ⏳ não iniciadas (D1b antes do 2º tenant) |
+| 2026-12-14 | Fase D3–D5 | ✅ `feature/multi-tenant`: D1b (0012), escopo por tenant em repos/casos de uso/handlers/config/Cron (0015), admin de tenants; smoke 2 tenants (isolamento de lista/detalhe, login do tenant 2, snapshot por segredo) verde; teste removido |
+| 2026-12-14 | Fase E1–E3 | ✅ Assinatura (0016: trial 14d, graça 3d, bloqueio no Cron, guarda 403/página, webhook fail-closed), campo offline-first com aprovação (0017, IndexedDB + sync idempotente) e speedtest/config por tenant; smoke de bloqueio (login entra, API/campo 403, raiz vira página de bloqueio) verde |
+| 2026-12-14 | Fase F (prep.) | ✅ Local: `verificar:producao` OK exceto placeholders (database_id, ASN/WhatsApp reais). ⏳ Deploy/domínio **aguarda o dono** (login Cloudflare, domínio, segredos) — ver §7 |
 
 Comandos de conferência (em `portal/`): `npm test`,
 `npm run typecheck`, `npm run build:client`, `./iniciar.sh` (smoke local),
@@ -299,15 +311,20 @@ Comandos de conferência (em `portal/`): `npm test`,
 
 ## 7. Próximo passo exato
 
-**Fase D, fatia D3 (escopo explícito por tenant):** na branch
-`feature/multi-tenant`, o tenant da sessão/token passa a valer em todas
-as queries: repositórios de leitura/escrita/usuários filtram por
-`tenant_id` (o tenant entra pela identidade da sessão; DEV_MODE usa o
-tenant-semente), envios/fotos/testes/e-mail/WhatsApp/medicao passam a
-ler a configuração de `tenants`, e o relatório do Cron é por tenant.
-Incluir o D1b (recriar `usuarios` com `UNIQUE(tenant_id, email)`) se ela
-for necessária para os testes de isolamento. Testes cross-tenant
-(404/IDOR, token de outro tenant, coletor de outro tenant) verdes;
-smoke com dois tenants locais sem vazamento; merge local sem push.
+**Fase F — produção (aguarda o dono; código local concluído):**
+passos que só o dono pode fazer, nesta ordem:
+1. `cd portal && npx wrangler login` e ter o domínio apontado p/ a Cloudflare;
+2. criar D1/R2 reais e trocar `database_id`/`preview_database_id` no
+   `wrangler.jsonc` (+ `workers_dev: false` e rota/custom domain);
+3. segredos no Worker (`wrangler secret put`): `ASSINATURA_WEBHOOK_SECRET`,
+   `GOOGLE_CLIENT_ID/SECRET`, `RESEND_API_KEY`, `WHATSAPP_API_TOKEN`, e
+   `EQUIPAMENTOS_SECRET` global se usar o coletor no tenant padrão;
+4. configuração do provedor na linha do tenant 1 (nome/ASN/WhatsApp/
+   webhook/medição/alertas) e escolha do gateway de pagamento (decisão
+   E em aberto — o webhook já é a porta);
+5. `npm run db:migrate:remote && npm run deploy && npm run verificar:producao`;
+6. smoke completo em produção pelo roteiro manual (Android/iPhone) e
+   primeira chamada real. Rollback: redeploy da tag anterior.
+Nada disto foi executado daqui: sem login/domínio/segredos não há como.
 
 Se a conversa for restaurada: **“executar plano”** retoma exatamente aqui.
