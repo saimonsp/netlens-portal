@@ -1,7 +1,11 @@
 export function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { "content-type": "application/json; charset=utf-8" },
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "x-content-type-options": "nosniff",
+      "cache-control": "no-store",
+    },
   });
 }
 
@@ -47,4 +51,95 @@ export function agoraIso(): string {
 
 export function isoDaquiPorHoras(horas: number): string {
   return new Date(Date.now() + horas * 3_600_000).toISOString();
+}
+
+export const PRIORIDADES = ["baixa", "normal", "alta", "urgente"] as const;
+export type Prioridade = (typeof PRIORIDADES)[number];
+
+/** Janela de SLA (horas desde a criação) por prioridade. */
+export function horasPorPrioridade(prioridade: string): number {
+  switch (prioridade) {
+    case "urgente":
+      return 4;
+    case "alta":
+      return 8;
+    case "baixa":
+      return 48;
+    default:
+      return 24;
+  }
+}
+
+/** Prazo de atendimento (SLA) calculado a partir da criação do chamado. */
+export function prazoSlaIso(criadoEmIso: string, prioridade: string): string {
+  return new Date(
+    new Date(criadoEmIso).getTime() + horasPorPrioridade(prioridade) * 3_600_000,
+  ).toISOString();
+}
+
+function bytesParaBase64(bytes: Uint8Array): string {
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
+function base64ParaBytes(base64: string): Uint8Array {
+  const bin = atob(base64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+const PBKDF2_ITERACOES = 100_000;
+
+/**
+ * Hash de senha PBKDF2-HMAC-SHA256 (WebCrypto), formato
+ * `pbkdf2$<iteracoes>$<sal b64>$<hash b64>` — nunca a senha em texto.
+ */
+export async function hashSenha(senha: string): Promise<string> {
+  const sal = crypto.getRandomValues(new Uint8Array(16));
+  const material = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(senha),
+    "PBKDF2",
+    false,
+    ["deriveBits"],
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt: sal, iterations: PBKDF2_ITERACOES, hash: "SHA-256" },
+    material,
+    256,
+  );
+  return `pbkdf2$${PBKDF2_ITERACOES}$${bytesParaBase64(sal)}$${bytesParaBase64(new Uint8Array(bits))}`;
+}
+
+/** Confere a senha contra o hash guardado (comparação em tempo constante). */
+export async function verificarSenha(senha: string, armazenado: string): Promise<boolean> {
+  try {
+    const partes = armazenado.split("$");
+    if (partes.length !== 4 || partes[0] !== "pbkdf2") return false;
+    const iteracoes = Number.parseInt(partes[1], 10);
+    if (!Number.isInteger(iteracoes) || iteracoes < 1 || iteracoes > 1_000_000) return false;
+    const sal = base64ParaBytes(partes[2]);
+    const esperado = base64ParaBytes(partes[3]);
+    if (esperado.length === 0) return false;
+    const material = await crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(senha),
+      "PBKDF2",
+      false,
+      ["deriveBits"],
+    );
+    const bits = await crypto.subtle.deriveBits(
+      { name: "PBKDF2", salt: sal, iterations: iteracoes, hash: "SHA-256" },
+      material,
+      esperado.length * 8,
+    );
+    const derivado = new Uint8Array(bits);
+    let dif = 0;
+    for (let i = 0; i < esperado.length; i++) dif |= derivado[i] ^ esperado[i];
+    return dif === 0;
+  } catch {
+    return false;
+  }
 }
