@@ -171,7 +171,10 @@ Fatias independentes, cada uma mergeável sozinha (ordem sugerida):
 - [x] C5. Cron/limpeza como job de infra chamando application ✅
       `src/infra/cron.ts` (`executarCron(env, agora)`), `index.ts` só faz
       o wiring; +5 testes (122/122)
-- [ ] C6. `index.ts` vira roteador fino sobre handlers em `http/`
+- [x] C6. `index.ts` vira roteador fino sobre handlers em `http/` ✅
+      `atendimento/auth/submissao/medicao` → `src/http/` (git mv),
+      `servirAsset`/página de link inválido → `http/assets.ts`;
+      **Fase C concluída**
 
 **Aceite por fatia:** testes verdes, typecheck limpo, `build:client` ok,
 smoke local do fluxo afetado ok, nenhuma URL/contrato de API alterado.
@@ -281,7 +284,8 @@ descartado: criaria histórico falso e arriscado para ganho nulo.
 | 2026-12-14 | Fase C3 | ✅ `refactor/clean-architecture`: casos de uso em `src/application/` (2 commits: chamados do atendente e envio do cliente com portas), +21 testes; 93/93, typecheck e smoke completo (criar→atribuir→status→enviar→409→fechar, teste removido do DB local) verdes; merge local sem push |
 | 2026-12-14 | Fase C4 | ✅ `refactor/clean-architecture`: auth em `infra/usuario-repository.ts` + casos de uso `application/` (identidade/sessão/usuários/Google, 3 commits), +24 testes; 117/117, typecheck e smoke (login/CRUD/403-por-cookie/trocar-senha/desativar/Google-503, usuário de teste removido) verdes; merge local sem push |
 | 2026-12-14 | Fase C5 | ✅ `refactor/clean-architecture`: `executarCron` em `src/infra/cron.ts`, +5 testes; 122/122, typecheck e smoke via `__scheduled` local (`--test-scheduled`: logs de sessões/métricas/limpeza idênticos) verdes; merge local sem push |
-| — | Fases C6–F | ⏳ não iniciadas |
+| 2026-12-14 | Fase C6 | ✅ `refactor/clean-architecture`: handlers em `src/http/`, `index.ts` roteador fino (232 linhas), mapa do CONTINUAR atualizado; smoke completo (páginas/assets/lista/detalhe/cliente/medição `?bytes=`/login) verde, teste removido do DB local. **Fase C concluída** (122/122); merge local sem push |
+| — | Fases D–F | ⏳ não iniciadas |
 
 Comandos de conferência (em `portal/`): `npm test`,
 `npm run typecheck`, `npm run build:client`, `./iniciar.sh` (smoke local),
@@ -291,13 +295,12 @@ Comandos de conferência (em `portal/`): `npm test`,
 
 ## 7. Próximo passo exato
 
-**Fase C, fatia C6:** na branch `refactor/clean-architecture`, transformar
-o `index.ts` em roteador fino sobre handlers em `src/http/` (atendente,
-auth, público/cliente, medição), movendo `atendimento.ts`, `submissao.ts`
-(contexto/status) e o restante de `auth.ts` para handlers HTTP que só
-traduzem. Manter rotas, cookies, mensagens e redirects idênticos;
-`npm test` + `typecheck` + `build:client` + smoke completo (atendente,
-cliente, login, medição, `/saude`, assets) verdes antes de mergear
-(local, sem push).
+**Fase D, passo D2 (decisões antes do schema):** decidir com o dono as
+pendências da §2.3 que afetam a migration `tenant_id` — e-mail único
+global ou por tenant, slug/domínio por tenant, destino do Cloudflare
+Access e onde moram as configurações por tenant (`PROVIDER_*`/ASN/
+WhatsApp/webhook) — registrar as respostas na §2.3 e só então executar
+o D1 (tabela `tenants` + `tenant_id` com backfill do tenant-semente).
+Nada de migration antes dessas decisões.
 
 Se a conversa for restaurada: **“executar plano”** retoma exatamente aqui.
