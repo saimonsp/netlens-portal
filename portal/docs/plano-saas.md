@@ -168,7 +168,9 @@ Fatias independentes, cada uma mergeável sozinha (ordem sugerida):
       `infra/usuario-repository.ts` + `application/identidade|sessao|
       usuarios|google.ts` (3 commits); `auth.ts` sem SQL direto;
       +24 testes (117/117)
-- [ ] C5. Cron/limpeza como job de infra chamando application
+- [x] C5. Cron/limpeza como job de infra chamando application ✅
+      `src/infra/cron.ts` (`executarCron(env, agora)`), `index.ts` só faz
+      o wiring; +5 testes (122/122)
 - [ ] C6. `index.ts` vira roteador fino sobre handlers em `http/`
 
 **Aceite por fatia:** testes verdes, typecheck limpo, `build:client` ok,
@@ -278,7 +280,8 @@ descartado: criaria histórico falso e arriscado para ganho nulo.
 | 2026-12-14 | Fase C2 | ✅ `refactor/clean-architecture`: escrita de chamados/envio em `src/infra/chamado-write-repository.ts`, +12 testes; 72/72, typecheck e smoke de escrita (criar→atribuir→novo-link→enviar→409→fechar, teste removido do DB local) verdes; merge local sem push |
 | 2026-12-14 | Fase C3 | ✅ `refactor/clean-architecture`: casos de uso em `src/application/` (2 commits: chamados do atendente e envio do cliente com portas), +21 testes; 93/93, typecheck e smoke completo (criar→atribuir→status→enviar→409→fechar, teste removido do DB local) verdes; merge local sem push |
 | 2026-12-14 | Fase C4 | ✅ `refactor/clean-architecture`: auth em `infra/usuario-repository.ts` + casos de uso `application/` (identidade/sessão/usuários/Google, 3 commits), +24 testes; 117/117, typecheck e smoke (login/CRUD/403-por-cookie/trocar-senha/desativar/Google-503, usuário de teste removido) verdes; merge local sem push |
-| — | Fases C5–F | ⏳ não iniciadas |
+| 2026-12-14 | Fase C5 | ✅ `refactor/clean-architecture`: `executarCron` em `src/infra/cron.ts`, +5 testes; 122/122, typecheck e smoke via `__scheduled` local (`--test-scheduled`: logs de sessões/métricas/limpeza idênticos) verdes; merge local sem push |
+| — | Fases C6–F | ⏳ não iniciadas |
 
 Comandos de conferência (em `portal/`): `npm test`,
 `npm run typecheck`, `npm run build:client`, `./iniciar.sh` (smoke local),
@@ -288,14 +291,13 @@ Comandos de conferência (em `portal/`): `npm test`,
 
 ## 7. Próximo passo exato
 
-**Fase C, fatia C5:** na branch `refactor/clean-architecture`, mover o
-`scheduled` do Cron de `src/index.ts` para um job em `src/infra/`
-(limpeza de sessões/tokens, métricas diárias, retenção e relatório
-mensal orquestrados num lugar só, com as datas/retenção resolvidas fora
-do relógio). `src/limpeza.ts` continua sendo a implementação da
-retenção/métricas, agora chamada pelo job. Manter horários, mensagens
-de log e comportamento idênticos; `npm test` + `typecheck` +
-`build:client` + smoke de `/saude` e do Cron local verdes antes de
-mergear (local, sem push).
+**Fase C, fatia C6:** na branch `refactor/clean-architecture`, transformar
+o `index.ts` em roteador fino sobre handlers em `src/http/` (atendente,
+auth, público/cliente, medição), movendo `atendimento.ts`, `submissao.ts`
+(contexto/status) e o restante de `auth.ts` para handlers HTTP que só
+traduzem. Manter rotas, cookies, mensagens e redirects idênticos;
+`npm test` + `typecheck` + `build:client` + smoke completo (atendente,
+cliente, login, medição, `/saude`, assets) verdes antes de mergear
+(local, sem push).
 
 Se a conversa for restaurada: **“executar plano”** retoma exatamente aqui.
