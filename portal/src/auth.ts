@@ -1,6 +1,6 @@
 import type { Env } from "./env";
 import { enviarEmailTexto } from "./notificacao";
-import { agoraIso, erro, gerarToken, hashSenha, json } from "./util";
+import { erro, gerarToken, json } from "./util";
 import { resolverIdentidade, type Identidade } from "./application/identidade";
 import {
   criarSessao as criarSessaoApp,
@@ -13,7 +13,22 @@ import {
   redefinirSenha as redefinirSenhaApp,
   trocarMinhaSenha as trocarMinhaSenhaApp,
 } from "./application/sessao";
-import { PAPEIS, lerNome, normalizarEmail } from "./application/validacao";
+import {
+  atualizarUsuario as atualizarUsuarioApp,
+  criarUsuario as criarUsuarioApp,
+  listarUsuarios as listarUsuariosApp,
+} from "./application/usuarios";
+import {
+  GOOGLE_AUTH_PADRAO,
+  GOOGLE_JWKS_PADRAO,
+  GOOGLE_TOKEN_PADRAO,
+  decodificarPayloadJwt,
+  montarUrlAutorizacaoGoogle,
+  validarClaimsGoogle,
+  verificarAssinaturaJwt,
+} from "./application/google";
+
+export { decodificarPayloadJwt, montarUrlAutorizacaoGoogle, validarClaimsGoogle };
 
 export type { Identidade };
 
@@ -25,16 +40,6 @@ export type { Identidade };
  * - páginas do painel sem sessão redirecionam para /login;
  * - só papel "admin" cadastra/administra usuários e abre o menu Configurações.
  */
-
-interface UsuarioRow {
-  id: number;
-  nome: string;
-  email: string;
-  senha_hash: string;
-  papel: string;
-  ativo: number;
-  criado_em: string;
-}
 
 const COOKIE_SESSAO = "netlens_sessao";
 const SESSAO_VALIDADE_HORAS = 24 * 7;
@@ -95,17 +100,6 @@ export async function exigirAtendente(
     401,
     "Não autenticado. Faça login em /login ou proteja /atendimento/* com o Cloudflare Access para e-mails cadastrados.",
   );
-}
-
-function resumoUsuario(u: UsuarioRow): Record<string, unknown> {
-  return {
-    id: u.id,
-    nome: u.nome,
-    email: u.email,
-    papel: u.papel,
-    ativo: u.ativo === 1,
-    criadoEm: u.criado_em,
-  };
 }
 
 /** GET /api/auth/estado — a tela de login decide o modo (entrar x primeiro admin). */
@@ -214,93 +208,6 @@ export async function trocarMinhaSenha(request: Request, env: Env): Promise<Resp
 // o administrador precisa cadastrar o e-mail antes (mesma regra do Access).
 
 const COOKIE_STATE = "netlens_oauth_state";
-const GOOGLE_AUTH_PADRAO = "https://accounts.google.com/o/oauth2/v2/auth";
-const GOOGLE_TOKEN_PADRAO = "https://oauth2.googleapis.com/token";
-const GOOGLE_JWKS_PADRAO = "https://www.googleapis.com/oauth2/v3/certs";
-
-export function montarUrlAutorizacaoGoogle(params: {
-  authUrl: string;
-  clientId: string;
-  redirectUri: string;
-  state: string;
-}): string {
-  const url = new URL(params.authUrl);
-  url.searchParams.set("client_id", params.clientId);
-  url.searchParams.set("redirect_uri", params.redirectUri);
-  url.searchParams.set("response_type", "code");
-  url.searchParams.set("scope", "openid email profile");
-  url.searchParams.set("state", params.state);
-  url.searchParams.set("prompt", "select_account");
-  return url.toString();
-}
-
-function decodificarBase64Url(texto: string): Uint8Array {
-  const normalizado = texto.replace(/-/g, "+").replace(/_/g, "/");
-  const comPadding = normalizado.padEnd(Math.ceil(normalizado.length / 4) * 4, "=");
-  const bin = atob(comPadding);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return bytes;
-}
-
-export function decodificarPayloadJwt(idToken: string): Record<string, unknown> | null {
-  const partes = idToken.split(".");
-  if (partes.length !== 3) return null;
-  try {
-    return JSON.parse(
-      new TextDecoder().decode(decodificarBase64Url(partes[1])),
-    ) as Record<string, unknown>;
-  } catch {
-    return null;
-  }
-}
-
-export function validarClaimsGoogle(
-  claims: Record<string, unknown>,
-  clientId: string,
-  agoraSegundos: number,
-): boolean {
-  return (
-    claims.iss === "https://accounts.google.com" &&
-    claims.aud === clientId &&
-    typeof claims.exp === "number" &&
-    claims.exp > agoraSegundos &&
-    typeof claims.email === "string" &&
-    claims.email_verified === true
-  );
-}
-
-async function verificarAssinaturaJwt(idToken: string, jwksUrl: string): Promise<boolean> {
-  try {
-    const [cabecaB64, payloadB64, assinaturaB64] = idToken.split(".");
-    if (!assinaturaB64) return false;
-    const cabeca = JSON.parse(
-      new TextDecoder().decode(decodificarBase64Url(cabecaB64)),
-    ) as { kid?: string; alg?: string };
-    if (cabeca.alg !== "RS256" || !cabeca.kid) return false;
-    const jwksResp = await fetch(jwksUrl);
-    if (!jwksResp.ok) return false;
-    const jwks = (await jwksResp.json()) as { keys?: JsonWebKey[] };
-    const jwk = jwks.keys?.find((k) => (k as { kid?: string }).kid === cabeca.kid);
-    if (!jwk) return false;
-    const chave = await crypto.subtle.importKey(
-      "jwk",
-      jwk,
-      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
-      false,
-      ["verify"],
-    );
-    return await crypto.subtle.verify(
-      "RSASSA-PKCS1-v1_5",
-      chave,
-      decodificarBase64Url(assinaturaB64) as unknown as BufferSource,
-      new TextEncoder().encode(`${cabecaB64}.${payloadB64}`),
-    );
-  } catch {
-    return false;
-  }
-}
-
 function redirectGoogle(request: Request): string {
   return `${new URL(request.url).origin}/api/auth/google/callback`;
 }
@@ -402,68 +309,27 @@ export async function callbackGoogle(request: Request, env: Env): Promise<Respon
   return new Response(null, { status: 302, headers });
 }
 
-async function exigirAdmin(request: Request, env: Env): Promise<Response | null> {
-  const identidade = await identidadeAtendente(request, env);
-  if (!identidade) return erro(401, "Não autenticado.");
-  if (identidade.papel !== "admin") {
-    return erro(403, "Só administradores podem gerenciar usuários.");
-  }
-  return null;
-}
-
 /** GET /atendimento/api/usuarios (só admin) */
 export async function listarUsuarios(request: Request, env: Env): Promise<Response> {
-  const negado = await exigirAdmin(request, env);
-  if (negado) return negado;
-  const { results } = await env.DB.prepare(
-    "SELECT id, nome, email, senha_hash, papel, ativo, criado_em FROM usuarios ORDER BY nome",
-  ).all<UsuarioRow>();
-  return json({ usuarios: results.map(resumoUsuario) });
+  const identidade = await identidadeAtendente(request, env);
+  const r = await listarUsuariosApp(env.DB, identidade);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ usuarios: r.usuarios });
 }
 
 /** POST /atendimento/api/usuarios (só admin) */
 export async function criarUsuario(request: Request, env: Env): Promise<Response> {
-  const negado = await exigirAdmin(request, env);
-  if (negado) return negado;
-  let corpo: Record<string, unknown>;
+  const identidade = await identidadeAtendente(request, env);
+  let corpo: Record<string, unknown> | undefined;
+  let corpoValido = true;
   try {
     corpo = (await request.json()) as Record<string, unknown>;
   } catch {
-    return erro(400, "Corpo inválido: esperado JSON.");
+    corpoValido = false;
   }
-  const nome = lerNome(corpo.nome);
-  const email = normalizarEmail(corpo.email);
-  const senha = typeof corpo.senha === "string" ? corpo.senha : "";
-  const papel = corpo.papel === undefined || corpo.papel === "" ? "atendente" : corpo.papel;
-  if (!nome) return erro(400, "Informe o nome (até 80 caracteres).");
-  if (!email) return erro(400, "Informe um e-mail válido.");
-  if (senha.length < 8) return erro(400, "A senha precisa de ao menos 8 caracteres.");
-  if (!(PAPEIS as readonly string[]).includes(papel as string)) {
-    return erro(400, "Papel deve ser admin ou atendente.");
-  }
-  const agora = agoraIso();
-  try {
-    const inserido = await env.DB.prepare(
-      "INSERT INTO usuarios (nome, email, senha_hash, papel, ativo, criado_em, atualizado_em) VALUES (?, ?, ?, ?, 1, ?, ?)",
-    )
-      .bind(nome, email, await hashSenha(senha), papel, agora, agora)
-      .run();
-    return json(
-      {
-        usuario: {
-          id: Number(inserido.meta.last_row_id),
-          nome,
-          email,
-          papel,
-          ativo: true,
-          criadoEm: agora,
-        },
-      },
-      201,
-    );
-  } catch {
-    return erro(409, "Já existe um usuário com este e-mail.");
-  }
+  const r = await criarUsuarioApp(env.DB, identidade, { corpoValido, corpo });
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ usuario: r.usuario }, 201);
 }
 
 /** POST /atendimento/api/usuarios/:id/atualizar (só admin) */
@@ -472,73 +338,15 @@ export async function atualizarUsuario(
   env: Env,
   usuarioId: number,
 ): Promise<Response> {
-  const negado = await exigirAdmin(request, env);
-  if (negado) return negado;
-  const atual = await env.DB.prepare("SELECT * FROM usuarios WHERE id = ?")
-    .bind(usuarioId)
-    .first<UsuarioRow>();
-  if (!atual) return erro(404, "Usuário não encontrado.");
-
-  let corpo: Record<string, unknown>;
+  const identidade = await identidadeAtendente(request, env);
+  let corpo: Record<string, unknown> | undefined;
+  let corpoValido = true;
   try {
     corpo = (await request.json()) as Record<string, unknown>;
   } catch {
-    return erro(400, "Corpo inválido: esperado JSON.");
+    corpoValido = false;
   }
-
-  const campos: string[] = [];
-  const valores: unknown[] = [];
-  if ("nome" in corpo) {
-    const nome = lerNome(corpo.nome);
-    if (!nome) return erro(400, "Nome inválido (até 80 caracteres).");
-    campos.push("nome = ?");
-    valores.push(nome);
-  }
-  if ("email" in corpo) {
-    const email = normalizarEmail(corpo.email);
-    if (!email) return erro(400, "E-mail inválido.");
-    campos.push("email = ?");
-    valores.push(email);
-  }
-  if ("papel" in corpo) {
-    if (!(PAPEIS as readonly string[]).includes(corpo.papel as string)) {
-      return erro(400, "Papel deve ser admin ou atendente.");
-    }
-    campos.push("papel = ?");
-    valores.push(corpo.papel);
-  }
-  if ("ativo" in corpo) {
-    if (typeof corpo.ativo !== "boolean") return erro(400, "ativo deve ser true ou false.");
-    campos.push("ativo = ?");
-    valores.push(corpo.ativo ? 1 : 0);
-  }
-  if ("senha" in corpo && corpo.senha !== undefined && corpo.senha !== "") {
-    if (typeof corpo.senha !== "string" || corpo.senha.length < 8) {
-      return erro(400, "A senha precisa de ao menos 8 caracteres.");
-    }
-    campos.push("senha_hash = ?");
-    valores.push(await hashSenha(corpo.senha));
-  }
-  if (!campos.length) return erro(400, "Nada para atualizar.");
-
-  campos.push("atualizado_em = ?");
-  valores.push(agoraIso(), usuarioId);
-  try {
-    await env.DB.prepare(`UPDATE usuarios SET ${campos.join(", ")} WHERE id = ?`)
-      .bind(...valores)
-      .run();
-  } catch {
-    return erro(409, "Já existe um usuário com este e-mail.");
-  }
-  if (corpo.ativo === false) {
-    await env.DB.prepare("DELETE FROM sessoes WHERE usuario_id = ?")
-      .bind(usuarioId)
-      .run()
-      .catch(() => undefined);
-  }
-
-  const atualizado = await env.DB.prepare("SELECT * FROM usuarios WHERE id = ?")
-    .bind(usuarioId)
-    .first<UsuarioRow>();
-  return json({ usuario: resumoUsuario(atualizado!) });
+  const r = await atualizarUsuarioApp(env.DB, identidade, usuarioId, { corpoValido, corpo });
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ usuario: r.usuario });
 }
