@@ -1286,6 +1286,24 @@ body.sem-rolagem { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .fluxo-teste { display: none !important; }
 }
+.cartao-analise {
+  border: 1px solid var(--cor-borda); border-radius: 12px;
+  padding: 12px 14px; margin: 12px 0; background: var(--cor-cartao);
+}
+.problema { margin: 6px 0; padding-left: 10px; border-left: 4px solid var(--cor-borda); }
+.problema-alerta { border-left-color: #dc2626; }
+.problema-atencao { border-left-color: #d97706; }
+.problema-info { border-left-color: var(--cor-destaque); }
+.vel-barra {
+  height: 10px; background: var(--cor-fundo);
+  border: 1px solid var(--cor-borda); border-radius: 999px; overflow: hidden; margin: 4px 0 10px;
+}
+.vel-preenchimento { height: 100%; }
+.faixa-acimaMeta { background: #16a34a; }
+.faixa-entrePisoEMeta { background: #d97706; }
+.faixa-abaixoPiso { background: #dc2626; }
+.faixa-semContratada { background: var(--cor-borda); }
+.alertas-anatel li { margin: 4px 0; }
 .novo-link-box {
   border: 1px dashed var(--cor-borda); border-radius: 12px;
   padding: 12px 14px; margin: 14px 0; background: var(--cor-cartao);

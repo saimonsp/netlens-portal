@@ -186,7 +186,7 @@ function abrirZoomFoto(src, alt, legendaTexto) {
   document.body.classList.add("sem-rolagem");
 }
 
-function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamento) {
+function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamento, analiseOperador) {
   chamadoAtualId = chamado.id;
   $("fech-erro").textContent = "";
   $("atrib-erro").textContent = "";
@@ -281,6 +281,80 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
     chips.appendChild(chipResp);
   }
   div.append(chips, dl);
+
+  if (analiseOperador) {
+    const cartaoAnalise = document.createElement("div");
+    cartaoAnalise.className = "cartao-analise";
+    const tituloAnalise = document.createElement("h3");
+    tituloAnalise.textContent = "Possíveis problemas identificados";
+    cartaoAnalise.appendChild(tituloAnalise);
+    if (analiseOperador.problemas && analiseOperador.problemas.length) {
+      const ul = document.createElement("ul");
+      ul.className = "problemas-lista";
+      for (const prob of analiseOperador.problemas) {
+        const li = document.createElement("li");
+        li.className = `problema problema-${prob.nivel}`;
+        const strong = document.createElement("strong");
+        strong.textContent = prob.titulo;
+        li.append(strong, document.createTextNode(` — ${prob.detalhe}`));
+        ul.appendChild(li);
+      }
+      cartaoAnalise.appendChild(ul);
+    } else {
+      const p = document.createElement("p");
+      p.textContent = "Nenhum problema evidente nas respostas até aqui.";
+      cartaoAnalise.appendChild(p);
+    }
+    if (analiseOperador.velocidades && analiseOperador.velocidades.length) {
+      const tituloVel = document.createElement("h4");
+      tituloVel.textContent = "Velocidade medida × contratada";
+      cartaoAnalise.appendChild(tituloVel);
+      const contratada = analiseOperador.velocidades[0].contratadaMbps;
+      const pPlano = document.createElement("p");
+      pPlano.className = "chamado-meta";
+      pPlano.textContent = contratada
+        ? `Plano contratado (download): ${contratada} Mbps`
+        : "Plano contratado não informado — comparativo percentual indisponível.";
+      cartaoAnalise.appendChild(pPlano);
+      for (const v of analiseOperador.velocidades) {
+        const linha = document.createElement("div");
+        linha.className = "vel-linha";
+        const rot = document.createElement("div");
+        rot.className = "vel-rotulo";
+        rot.textContent =
+          `${v.rotulo}: ${v.downloadMbps} Mbps ↓ · ${v.uploadMbps} Mbps ↑` +
+          (v.pctContratada !== null ? ` (${v.pctContratada}% do plano)` : "");
+        const barra = document.createElement("div");
+        barra.className = "vel-barra";
+        barra.setAttribute("role", "img");
+        barra.setAttribute("aria-label", rot.textContent);
+        const preench = document.createElement("div");
+        preench.className = `vel-preenchimento faixa-${v.faixa}`;
+        preench.style.width = `${Math.min(v.pctContratada ?? 0, 100)}%`;
+        barra.appendChild(preench);
+        linha.append(rot, barra);
+        cartaoAnalise.appendChild(linha);
+      }
+      const nota = document.createElement("p");
+      nota.className = "chamado-meta";
+      nota.textContent =
+        "Referência ANATEL (indicadores SCM): piso de 40% em medições instantâneas e meta de 80% na média mensal (10h–22h) da velocidade contratada. A medição feita pelo cliente é pontual e serve de evidência de triagem — não é a aferição oficial.";
+      cartaoAnalise.appendChild(nota);
+    }
+    if (analiseOperador.alertas && analiseOperador.alertas.length) {
+      const tituloAlertas = document.createElement("h4");
+      tituloAlertas.textContent = "Conformidade — atenção do atendente";
+      const ulAlertas = document.createElement("ul");
+      ulAlertas.className = "alertas-anatel";
+      for (const alerta of analiseOperador.alertas) {
+        const li = document.createElement("li");
+        li.textContent = alerta;
+        ulAlertas.appendChild(li);
+      }
+      cartaoAnalise.append(tituloAlertas, ulAlertas);
+    }
+    div.appendChild(cartaoAnalise);
+  }
 
   if (efetivo === "aguardando" || efetivo === "expirado") {
     const caixaLink = document.createElement("div");
@@ -513,7 +587,7 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
 async function abrirDetalhe(id) {
   try {
     const corpo = await lerJson(await fetch(`/atendimento/api/chamados/${id}`));
-    mostrarDetalhe(corpo.chamado, corpo.submissao, corpo.fotos, corpo.testes, corpo.fechamento, corpo.equipamento);
+    mostrarDetalhe(corpo.chamado, corpo.submissao, corpo.fotos, corpo.testes, corpo.fechamento, corpo.equipamento, corpo.analiseOperador);
     renderizarLista();
   } catch (e) {
     $("area-lista").hidden = false;
@@ -1173,7 +1247,7 @@ $("form-fechamento").addEventListener("submit", async (evento) => {
     const corpo = await lerJson(
       await fetch(`/atendimento/api/chamados/${chamadoAtualId}`),
     );
-    mostrarDetalhe(corpo.chamado, corpo.submissao, corpo.fotos, corpo.testes, corpo.fechamento, corpo.equipamento);
+    mostrarDetalhe(corpo.chamado, corpo.submissao, corpo.fotos, corpo.testes, corpo.fechamento, corpo.equipamento, corpo.analiseOperador);
     await carregarLista();
   } catch (e) {
     $("fech-erro").textContent = e.message;

@@ -29,6 +29,7 @@ import { criarChamado as criarChamadoApp } from "../application/criar-chamado";
 import { fecharChamado as fecharChamadoApp } from "../application/fechar-chamado";
 import { atribuirChamado as atribuirChamadoApp } from "../application/atribuir-chamado";
 import { gerarNovoLink as gerarNovoLinkApp } from "../application/gerar-novo-link";
+import { analisarChamado } from "../application/analise-chamado";
 import {
   CODIGO_CONTRATO_REGEX,
   TOKEN_VALIDADE_HORAS,
@@ -196,8 +197,45 @@ export async function detalharChamado(
     tenantId,
   );
 
+  let codigoDiagnostico: string | null = null;
+  if (sub?.diagnostico_json) {
+    try {
+      const d = JSON.parse(sub.diagnostico_json) as { codigo?: string };
+      codigoDiagnostico = typeof d.codigo === "string" ? d.codigo : null;
+    } catch {
+      codigoDiagnostico = null;
+    }
+  }
+  const analiseOperador = analisarChamado({
+    chamado: { tecnologia: chamado.tecnologia, planoDownloadMbps: chamado.planoDownloadMbps },
+    submissao: sub
+      ? {
+          sintoma: sub.sintoma,
+          afetaTodos: sub.afeta_todos,
+          jaReiniciou: sub.ja_reiniciou,
+          luzVermelhaLos: sub.luz_vermelha_los,
+          diagnosticoCodigo: codigoDiagnostico,
+        }
+      : null,
+    testes: testes.map((t) => ({
+      tipo: t.tipo,
+      downloadMbps: t.download_mbps,
+      uploadMbps: t.upload_mbps,
+      foraRede: t.fora_da_rede === 1,
+    })),
+    equipamento: equipRow
+      ? {
+          tipo: equipRow.tipo,
+          sinalDbm: equipRow.sinal_dbm,
+          nivelOpticoDbm: equipRow.nivel_optico_dbm,
+          losRemoto: equipRow.los === 1,
+        }
+      : null,
+  });
+
   return json({
     chamado,
+    analiseOperador,
     equipamento: equipRow
       ? {
           tipo: equipRow.tipo,
