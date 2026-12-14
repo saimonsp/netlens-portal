@@ -227,6 +227,9 @@ function el<T extends HTMLElement = HTMLElement>(id: string): T {
 const tokenMatch = location.pathname.match(/^\/c\/([^/]+)$/);
 const TOKEN = tokenMatch ? decodeURIComponent(tokenMatch[1]) : "";
 
+/** Origem do servidor de medição: a do portal ou MEDICAO_URL (contexto). */
+let medicaoOrigem = location.origin;
+
 const fotos: Record<"onu" | "roteador", FotoEstado | null> = {
   onu: null,
   roteador: null,
@@ -516,7 +519,7 @@ function medirVelocidade(
     let ultimoErro = "";
     const engine = new SpeedTest({
       autoStart: false,
-      measurementTargets: [location.origin],
+      measurementTargets: [medicaoOrigem],
       logAimApiUrl: null,
       logMeasurementApiUrl: null,
       measureDownloadLoadedLatency: false,
@@ -816,6 +819,55 @@ function preencherLista(id: string, itens: string[]): void {
   }
 }
 
+let acompTimer: number | null = null;
+
+function rotuloStatusCliente(status: string): string {
+  if (status === "fechado") return "Concluído pelo atendimento";
+  if (status === "enviado") return "Recebido — em análise pelo atendimento";
+  return "Aguardando seu envio";
+}
+
+async function atualizarAcompanhamento(): Promise<void> {
+  if (!TOKEN) return;
+  try {
+    const resposta = await fetch(
+      `/api/public/${encodeURIComponent(TOKEN)}/status`,
+    );
+    if (!resposta.ok) return;
+    const corpo = (await resposta.json().catch(() => ({}))) as {
+      status?: string;
+      enviadoEm?: string | null;
+      fechadoEm?: string | null;
+      diagnostico?: Diagnostico | null;
+    };
+    el("acomp-status").textContent = rotuloStatusCliente(corpo.status ?? "");
+    const partes: string[] = [];
+    if (corpo.enviadoEm) {
+      partes.push(`Enviado em ${new Date(corpo.enviadoEm).toLocaleString("pt-BR")}`);
+    }
+    if (corpo.fechadoEm) {
+      partes.push(`Concluído em ${new Date(corpo.fechadoEm).toLocaleString("pt-BR")}`);
+    }
+    el("acomp-detalhe").textContent = partes.join(" · ");
+    if (corpo.diagnostico && el("diagnostico-sucesso").hidden) {
+      preencherSucesso({ diagnostico: corpo.diagnostico });
+    }
+    if (corpo.status === "fechado" && acompTimer !== null) {
+      window.clearInterval(acompTimer);
+      acompTimer = null;
+    }
+  } catch {
+    // Sem conexão: mantém o último status mostrado.
+  }
+}
+
+function iniciarAcompanhamento(): void {
+  void atualizarAcompanhamento();
+  if (acompTimer === null) {
+    acompTimer = window.setInterval(() => void atualizarAcompanhamento(), 30000);
+  }
+}
+
 function preencherSucesso(corpo: {
   diagnostico?: Diagnostico;
   whatsappUrl?: string | null;
@@ -897,6 +949,7 @@ async function enviar(respostas: Respostas): Promise<void> {
     el("sucesso-protocolo").textContent = corpo.protocolo ?? "";
     preencherSucesso(corpo);
     mostrarEtapa("sucesso");
+    iniciarAcompanhamento();
   } catch (e) {
     erroEnvio.textContent =
       (e instanceof Error ? e.message : "Não foi possível enviar.") +
@@ -973,9 +1026,22 @@ function iniciar(): void {
       const resposta = await fetch(
         `/api/public/${encodeURIComponent(TOKEN)}/contexto`,
       );
-      const corpo = (await resposta.json().catch(() => ({}))) as { erro?: string };
+      const corpo = (await resposta.json().catch(() => ({}))) as {
+        erro?: string;
+        protocolo?: string;
+        status?: string;
+        medicaoUrl?: string | null;
+      };
       if (!resposta.ok) {
         throw new Error(corpo.erro || "Link inválido ou expirado.");
+      }
+      if (corpo.medicaoUrl) medicaoOrigem = corpo.medicaoUrl;
+      if (corpo.status === "enviado" || corpo.status === "fechado") {
+        el("sucesso-protocolo").textContent = corpo.protocolo ?? "";
+        preencherSucesso({});
+        mostrarEtapa("sucesso");
+        iniciarAcompanhamento();
+        return;
       }
       mostrarEtapa("sintomas");
     } catch (e) {

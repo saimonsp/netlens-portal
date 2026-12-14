@@ -10,7 +10,7 @@
 <body>
   <main class="container">
     <header class="topo painel-topo">
-      <div class="painel-marca">
+      <a class="painel-marca painel-marca-link" href="/" aria-label="Ir para a página inicial">
         <div class="painel-logo" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2.5 9a15 15 0 0 1 19 0M5.5 12.5a10 10 0 0 1 13 0M8.6 16a5 5 0 0 1 6.8 0"/><circle cx="12" cy="19.4" r="1.4" fill="currentColor" stroke="none"/></svg>
         </div>
@@ -18,7 +18,7 @@
           <h1>Sobre sua conexão</h1>
           <p class="subtitulo">Provedor Teste · Triagem</p>
         </div>
-      </div>
+      </a>
       <div class="painel-topo-acoes">
         <span class="painel-pill">2–3 minutos · pode pular fotos e testes</span>
         <button type="button" id="btn-tema" class="secundario botao-tema" aria-pressed="false">Tema escuro</button>
@@ -419,6 +419,12 @@
       <h2 id="titulo-sucesso">Recebido!</h2>
       <p>Protocolo: <strong id="sucesso-protocolo"></strong></p>
       <p>O atendimento já recebeu as suas informações — isso está gravado mesmo se o WhatsApp não abrir.</p>
+
+      <div class="acompanhamento" id="acompanhamento">
+        <h3>Acompanhe seu chamado</h3>
+        <p><strong id="acomp-status">Recebido pelo atendimento</strong></p>
+        <p class="chamado-meta" id="acomp-detalhe"></p>
+      </div>
 
       <div id="diagnostico-sucesso" hidden>
         <h3>Diagnóstico inicial automático</h3>
