@@ -15,12 +15,13 @@ export async function limparChamadosAntigos(
   env: Env,
   agora: Date = new Date(),
   diasRetencao: number = DIAS_RETENCAO,
+  tenantId = 1,
 ): Promise<{ chamadosRemovidos: number; fotosRemovidas: number }> {
   const corte = dataDeCorte(diasRetencao, agora);
   const { results } = await env.DB.prepare(
-    "SELECT id FROM chamados WHERE criado_em < ? ORDER BY criado_em ASC LIMIT 200",
+    "SELECT id FROM chamados WHERE criado_em < ? AND tenant_id = ? ORDER BY criado_em ASC LIMIT 200",
   )
-    .bind(corte)
+    .bind(corte, tenantId)
     .all<{ id: number }>();
   const ids = results.map((r) => r.id);
   if (ids.length === 0) return { chamadosRemovidos: 0, fotosRemovidas: 0 };
@@ -55,17 +56,22 @@ export async function limparChamadosAntigos(
 export async function registrarMetricasDiarias(
   env: Env,
   agora: Date = new Date(),
+  tenantId = 1,
 ): Promise<number> {
   const [chamadosRes, subsRes] = await Promise.all([
     env.DB.prepare(
       `SELECT substr(criado_em, 1, 10) AS dia, COUNT(*) AS total,
               SUM(CASE WHEN status = 'fechado' THEN 1 ELSE 0 END) AS fechados,
               SUM(CASE WHEN status = 'enviado' THEN 1 ELSE 0 END) AS enviados
-         FROM chamados GROUP BY dia`,
-    ).all<{ dia: string; total: number; fechados: number | null; enviados: number | null }>(),
+         FROM chamados WHERE tenant_id = ? GROUP BY dia`,
+    )
+      .bind(tenantId)
+      .all<{ dia: string; total: number; fechados: number | null; enviados: number | null }>(),
     env.DB.prepare(
-      "SELECT substr(criado_em, 1, 10) AS dia, diagnostico_json FROM submissoes",
-    ).all<{ dia: string; diagnostico_json: string | null }>(),
+      "SELECT substr(criado_em, 1, 10) AS dia, diagnostico_json FROM submissoes WHERE tenant_id = ?",
+    )
+      .bind(tenantId)
+      .all<{ dia: string; diagnostico_json: string | null }>(),
   ]);
 
   const diagPorDia = new Map<string, Record<string, number>>();
@@ -89,7 +95,7 @@ export async function registrarMetricasDiarias(
        ON CONFLICT(dia, tenant_id) DO UPDATE SET payload = excluded.payload, atualizado_em = excluded.atualizado_em`,
     ).bind(
       r.dia,
-      1, // tenant-semente até o escopo multi-tenant (Fase D3)
+      tenantId,
       JSON.stringify({
         total: r.total,
         fechados: r.fechados ?? 0,

@@ -54,13 +54,13 @@ export default {
         return criarChamado(request, env);
       }
       if (pathname === "/atendimento/api/chamados" && request.method === "GET") {
-        return listarChamados(env, url);
+        return listarChamados(request, env, url);
       }
       if (pathname === "/atendimento/api/exportar.csv" && request.method === "GET") {
         return exportarCsv(request, env);
       }
       if (pathname === "/atendimento/api/analytics" && request.method === "GET") {
-        return exportarAnalytics(env);
+        return exportarAnalytics(request, env);
       }
       if (pathname === "/atendimento/api/usuarios" && request.method === "GET") {
         return listarUsuarios(request, env);
@@ -84,7 +84,7 @@ export default {
         /^\/atendimento\/api\/contratos\/([^/]+)\/sugerir$/,
       );
       if (sugerir && request.method === "GET") {
-        return sugerirContrato(env, decodeURIComponent(sugerir[1]));
+        return sugerirContrato(request, env, decodeURIComponent(sugerir[1]));
       }
       const atribuir = pathname.match(
         /^\/atendimento\/api\/chamados\/(\d+)\/atribuir$/,

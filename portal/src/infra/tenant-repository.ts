@@ -16,13 +16,15 @@ export interface TenantRow {
   access_ativo: number;
   google_permitir_cadastro: number;
   equipamentos_secret: string | null;
+  alerta_email_to: string | null;
+  alerta_whatsapp_to: string | null;
   ativo: number;
   criado_em: string;
   atualizado_em: string;
 }
 
 const COLUNAS =
-  "id, nome, slug, asn, whatsapp_number, webhook_url, medicao_url, access_ativo, google_permitir_cadastro, equipamentos_secret, ativo, criado_em, atualizado_em";
+  "id, nome, slug, asn, whatsapp_number, webhook_url, medicao_url, access_ativo, google_permitir_cadastro, equipamentos_secret, alerta_email_to, alerta_whatsapp_to, ativo, criado_em, atualizado_em";
 
 /** Tenant-semente: primeiro ativo por id (o provedor atual). */
 export async function buscarTenantPadrao(db: D1Database): Promise<TenantRow | null> {

@@ -9,6 +9,7 @@
  */
 
 export interface NovoChamadoDados {
+  tenantId: number;
   protocolo: string;
   codigoContrato: string;
   tecnologia: string;
@@ -37,8 +38,8 @@ export async function inserirChamado(
         `INSERT INTO chamados
            (protocolo, codigo_contrato, tecnologia, plano_download_mbps, bairro,
              responsavel, prioridade, prazo_atendimento_em,
-             token_hash, token_expira_em, status, criado_em, atualizado_em)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'aguardando', ?, ?)`,
+             token_hash, token_expira_em, status, criado_em, atualizado_em, tenant_id)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'aguardando', ?, ?, ?)`,
       )
       .bind(
         dados.protocolo,
@@ -53,6 +54,7 @@ export async function inserirChamado(
         dados.tokenExpiraEm,
         dados.agora,
         dados.agora,
+        dados.tenantId,
       )
       .run();
     return resultado.success ? Number(resultado.meta.last_row_id) : null;
@@ -61,15 +63,20 @@ export async function inserirChamado(
   }
 }
 
-export async function chamadoExiste(db: D1Database, id: number): Promise<boolean> {
+export async function chamadoExiste(
+  db: D1Database,
+  id: number,
+  tenantId: number,
+): Promise<boolean> {
   const existente = await db
-    .prepare("SELECT id FROM chamados WHERE id = ?")
-    .bind(id)
+    .prepare("SELECT id FROM chamados WHERE id = ? AND tenant_id = ?")
+    .bind(id, tenantId)
     .first<{ id: number }>();
   return existente !== null;
 }
 
 export interface FechamentoDados {
+  tenantId: number;
   causaReal: string;
   numeroMensagens: number;
   resumoAjudou: string;
@@ -91,8 +98,8 @@ export async function salvarFechamento(
     db
       .prepare(
         `INSERT INTO fechamentos
-           (chamado_id, causa_real, numero_mensagens, resumo_ajudou, fechado_em)
-         VALUES (?, ?, ?, ?, ?)
+           (chamado_id, causa_real, numero_mensagens, resumo_ajudou, fechado_em, tenant_id)
+         VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT(chamado_id) DO UPDATE SET
            causa_real = excluded.causa_real,
            numero_mensagens = excluded.numero_mensagens,
@@ -105,16 +112,19 @@ export async function salvarFechamento(
         dados.numeroMensagens,
         dados.resumoAjudou,
         dados.fechadoEm,
+        dados.tenantId,
       ),
     db
-      .prepare("UPDATE chamados SET status = 'fechado', atualizado_em = ? WHERE id = ?")
-      .bind(dados.fechadoEm, chamadoId),
+      .prepare(
+        "UPDATE chamados SET status = 'fechado', atualizado_em = ? WHERE id = ? AND tenant_id = ?",
+      )
+      .bind(dados.fechadoEm, chamadoId, dados.tenantId),
   ];
   if (dados.responsavel) {
     statements.push(
       db
-        .prepare("UPDATE chamados SET responsavel = ? WHERE id = ?")
-        .bind(dados.responsavel, chamadoId),
+        .prepare("UPDATE chamados SET responsavel = ? WHERE id = ? AND tenant_id = ?")
+        .bind(dados.responsavel, chamadoId, dados.tenantId),
     );
   }
   await db.batch(statements);
@@ -131,10 +141,13 @@ export interface AtribuicaoAtual {
 export async function buscarParaAtribuicao(
   db: D1Database,
   id: number,
+  tenantId: number,
 ): Promise<AtribuicaoAtual | null> {
   const row = await db
-    .prepare("SELECT id, criado_em, responsavel, prioridade FROM chamados WHERE id = ?")
-    .bind(id)
+    .prepare(
+      "SELECT id, criado_em, responsavel, prioridade FROM chamados WHERE id = ? AND tenant_id = ?",
+    )
+    .bind(id, tenantId)
     .first<{
       id: number;
       criado_em: string;
@@ -154,13 +167,14 @@ export async function buscarParaAtribuicao(
 export async function atualizarAtribuicao(
   db: D1Database,
   chamadoId: number,
+  tenantId: number,
   dados: { responsavel: string | null; prioridade: string; prazoAtendimentoEm: string },
 ): Promise<void> {
   await db
     .prepare(
-      "UPDATE chamados SET responsavel = ?, prioridade = ?, prazo_atendimento_em = ? WHERE id = ?",
+      "UPDATE chamados SET responsavel = ?, prioridade = ?, prazo_atendimento_em = ? WHERE id = ? AND tenant_id = ?",
     )
-    .bind(dados.responsavel, dados.prioridade, dados.prazoAtendimentoEm, chamadoId)
+    .bind(dados.responsavel, dados.prioridade, dados.prazoAtendimentoEm, chamadoId, tenantId)
     .run();
 }
 
@@ -173,23 +187,25 @@ export interface ChamadoParaNovoLink {
 export async function buscarParaNovoLink(
   db: D1Database,
   id: number,
+  tenantId: number,
 ): Promise<ChamadoParaNovoLink | null> {
   return db
-    .prepare("SELECT id, protocolo, status FROM chamados WHERE id = ?")
-    .bind(id)
+    .prepare("SELECT id, protocolo, status FROM chamados WHERE id = ? AND tenant_id = ?")
+    .bind(id, tenantId)
     .first<ChamadoParaNovoLink>();
 }
 
 export async function atualizarTokenDoChamado(
   db: D1Database,
   chamadoId: number,
+  tenantId: number,
   dados: { tokenHash: string; tokenExpiraEm: string; atualizadoEm: string },
 ): Promise<void> {
   await db
     .prepare(
-      "UPDATE chamados SET token_hash = ?, token_expira_em = ?, atualizado_em = ? WHERE id = ?",
+      "UPDATE chamados SET token_hash = ?, token_expira_em = ?, atualizado_em = ? WHERE id = ? AND tenant_id = ?",
     )
-    .bind(dados.tokenHash, dados.tokenExpiraEm, dados.atualizadoEm, chamadoId)
+    .bind(dados.tokenHash, dados.tokenExpiraEm, dados.atualizadoEm, chamadoId, tenantId)
     .run();
 }
 
@@ -198,15 +214,17 @@ export async function atualizarTokenDoChamado(
 export async function statusAtualDoChamado(
   db: D1Database,
   id: number,
+  tenantId: number,
 ): Promise<string | null> {
   const row = await db
-    .prepare("SELECT status FROM chamados WHERE id = ?")
-    .bind(id)
+    .prepare("SELECT status FROM chamados WHERE id = ? AND tenant_id = ?")
+    .bind(id, tenantId)
     .first<{ status: string }>();
   return row?.status ?? null;
 }
 
 export interface SubmissaoParaGravar {
+  tenantId: number;
   chamadoId: number;
   sintoma: string;
   desdeQuando: string;
@@ -253,8 +271,8 @@ export async function gravarEnvioDoCliente(
         `INSERT INTO submissoes
            (chamado_id, sintoma, desde_quando, horario, afeta_todos,
              ja_reiniciou, luz_vermelha_los, consentimento, consentimento_versao,
-             diagnostico_json, criado_em)
-          VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+             diagnostico_json, criado_em, tenant_id)
+          VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
       )
       .bind(
         submissao.chamadoId,
@@ -267,16 +285,17 @@ export async function gravarEnvioDoCliente(
         submissao.consentimentoVersao,
         submissao.diagnosticoJson,
         agora,
+        submissao.tenantId,
       ),
   ];
   for (const foto of fotos) {
     statements.push(
       db
         .prepare(
-          `INSERT INTO fotos (chamado_id, tipo, r2_key, content_type, tamanho_bytes, criado_em)
-           VALUES (?, ?, ?, 'image/jpeg', ?, ?)`,
+          `INSERT INTO fotos (chamado_id, tipo, r2_key, content_type, tamanho_bytes, criado_em, tenant_id)
+           VALUES (?, ?, ?, 'image/jpeg', ?, ?, ?)`,
         )
-        .bind(submissao.chamadoId, foto.tipo, foto.chave, foto.tamanho, agora),
+        .bind(submissao.chamadoId, foto.tipo, foto.chave, foto.tamanho, agora, submissao.tenantId),
     );
   }
   for (const teste of testes) {
@@ -285,8 +304,8 @@ export async function gravarEnvioDoCliente(
         .prepare(
           `INSERT INTO resultados_testes
              (chamado_id, tipo, download_mbps, upload_mbps, latencia_ms,
-               jitter_ms, fora_da_rede, asn_origem, criado_em)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+               jitter_ms, fora_da_rede, asn_origem, criado_em, tenant_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .bind(
           submissao.chamadoId,
@@ -298,13 +317,16 @@ export async function gravarEnvioDoCliente(
           teste.foraRede ? 1 : 0,
           teste.asnOrigem,
           agora,
+          submissao.tenantId,
         ),
     );
   }
   statements.push(
     db
-      .prepare("UPDATE chamados SET status = 'enviado', atualizado_em = ? WHERE id = ?")
-      .bind(agora, submissao.chamadoId),
+      .prepare(
+        "UPDATE chamados SET status = 'enviado', atualizado_em = ? WHERE id = ? AND tenant_id = ?",
+      )
+      .bind(agora, submissao.chamadoId, submissao.tenantId),
   );
   await db.batch(statements);
 }

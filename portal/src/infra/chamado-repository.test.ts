@@ -37,6 +37,7 @@ function dbFalso(opts: {
 }
 
 const LINHA = {
+  tenant_id: 1,
   id: 7,
   protocolo: "NL-TESTE",
   codigo_contrato: "C-100",
@@ -56,7 +57,7 @@ const LINHA = {
 describe("listarChamados (repositório)", () => {
   it("mapeia linha p/ resumo camelCase e repassa paginação nos binds", async () => {
     const { db, chamadas } = dbFalso({ linha: LINHA, linhas: [LINHA], total: 1 });
-    const r = await listarChamados(db, {
+    const r = await listarChamados(db, { tenantId: 1,
       agora: "2026-12-14T12:00:00.000Z",
       limite: 10,
       deslocamento: 20,
@@ -73,12 +74,12 @@ describe("listarChamados (repositório)", () => {
       fotosCount: 2,
     });
     expect(chamadas).toHaveLength(2);
-    expect(chamadas[1].binds).toEqual([10, 20]);
+    expect(chamadas[1].binds).toEqual([1, 10, 20]);
   });
 
   it("tecnologia inválida -> erro sem tocar o banco", async () => {
     const { db, chamadas } = dbFalso({});
-    const r = await listarChamados(db, {
+    const r = await listarChamados(db, { tenantId: 1,
       tecnologia: "satelite",
       agora: "2026-12-14T12:00:00.000Z",
       limite: 10,
@@ -90,7 +91,7 @@ describe("listarChamados (repositório)", () => {
 
   it("status inválido -> erro sem tocar o banco", async () => {
     const { db, chamadas } = dbFalso({});
-    const r = await listarChamados(db, {
+    const r = await listarChamados(db, { tenantId: 1,
       status: "arquivado",
       agora: "2026-12-14T12:00:00.000Z",
       limite: 10,
@@ -103,29 +104,29 @@ describe("listarChamados (repositório)", () => {
   it("status expirado liga o 'agora' nos binds das duas queries", async () => {
     const agora = "2026-12-14T12:00:00.000Z";
     const { db, chamadas } = dbFalso({ linhas: [], total: 0 });
-    const r = await listarChamados(db, { status: "expirado", agora, limite: 5, deslocamento: 0 });
+    const r = await listarChamados(db, { tenantId: 1, status: "expirado", agora, limite: 5, deslocamento: 0 });
     expect(r.ok).toBe(true);
-    expect(chamadas[0].binds).toEqual([agora]);
-    expect(chamadas[1].binds).toEqual([agora, 5, 0]);
+    expect(chamadas[0].binds).toEqual([1, agora]);
+    expect(chamadas[1].binds).toEqual([1, agora, 5, 0]);
     expect(chamadas[1].sql).toContain("token_expira_em <=");
   });
 
   it("busca vira dois LIKEs com %termo%", async () => {
     const { db, chamadas } = dbFalso({ linhas: [], total: 0 });
-    await listarChamados(db, {
+    await listarChamados(db, { tenantId: 1,
       busca: "NL-9",
       agora: "2026-12-14T12:00:00.000Z",
       limite: 5,
       deslocamento: 0,
     });
-    expect(chamadas[0].binds).toEqual(["%NL-9%", "%NL-9%"]);
+    expect(chamadas[0].binds).toEqual([1, "%NL-9%", "%NL-9%"]);
   });
 });
 
 describe("buscarChamadoPorId / PorTokenHash", () => {
   it("id inexistente -> null", async () => {
     const { db } = dbFalso({ linha: null });
-    expect(await buscarChamadoPorId(db, 999)).toBeNull();
+    expect(await buscarChamadoPorId(db, 999, 1)).toBeNull();
   });
 
   it("token: liga o hash e mapeia o resumo", async () => {
@@ -142,13 +143,13 @@ describe("buscarEquipamentoDoChamado", () => {
     const olt = { tipo: "olt", sinal_dbm: -20 };
     const radio = { tipo: "radio", sinal_dbm: -70 };
     const { db } = dbFalso({ linhas: [olt, radio] });
-    expect((await buscarEquipamentoDoChamado(db, "C-1", "radio"))?.tipo).toBe("radio");
-    expect((await buscarEquipamentoDoChamado(db, "C-1", "fibra"))?.tipo).toBe("olt");
+    expect((await buscarEquipamentoDoChamado(db, "C-1", "radio", 1))?.tipo).toBe("radio");
+    expect((await buscarEquipamentoDoChamado(db, "C-1", "fibra", 1))?.tipo).toBe("olt");
 
     const { db: db2 } = dbFalso({ linhas: [olt] });
-    expect((await buscarEquipamentoDoChamado(db2, "C-1", "radio"))?.tipo).toBe("olt");
+    expect((await buscarEquipamentoDoChamado(db2, "C-1", "radio", 1))?.tipo).toBe("olt");
 
     const { db: db3 } = dbFalso({ linhas: [] });
-    expect(await buscarEquipamentoDoChamado(db3, "C-1", "fibra")).toBeNull();
+    expect(await buscarEquipamentoDoChamado(db3, "C-1", "fibra", 1)).toBeNull();
   });
 });

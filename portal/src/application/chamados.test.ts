@@ -49,28 +49,28 @@ describe("criarChamado (application)", () => {
   it("contrato/tecnologia/plano/bairro/prioridade inválidos -> 400", async () => {
     const { db, stmts } = dbFalso();
     const base = { codigoContrato: "C-1", tecnologia: "fibra" };
-    expect(await criarChamado(db, { ...base, codigoContrato: "com espaço" }, semResolver)).toMatchObject({
+    expect(await criarChamado(db, { ...base, codigoContrato: "com espaço" }, semResolver, 1)).toMatchObject({
       ok: false,
       status: 400,
       erro: expect.stringContaining("Código do contrato inválido"),
     });
-    expect(await criarChamado(db, { ...base, tecnologia: "satelite" }, semResolver)).toMatchObject({
+    expect(await criarChamado(db, { ...base, tecnologia: "satelite" }, semResolver, 1)).toMatchObject({
       ok: false,
       erro: "Tecnologia deve ser 'fibra' ou 'radio'.",
     });
-    expect(await criarChamado(db, { ...base, planoDownloadMbps: 0 }, semResolver)).toMatchObject({
+    expect(await criarChamado(db, { ...base, planoDownloadMbps: 0 }, semResolver, 1)).toMatchObject({
       ok: false,
       erro: expect.stringContaining("Velocidade do plano"),
     });
-    expect(await criarChamado(db, { ...base, planoDownloadMbps: 1.5 }, semResolver)).toMatchObject({
+    expect(await criarChamado(db, { ...base, planoDownloadMbps: 1.5 }, semResolver, 1)).toMatchObject({
       ok: false,
       status: 400,
     });
-    expect(await criarChamado(db, { ...base, bairro: 42 }, semResolver)).toMatchObject({
+    expect(await criarChamado(db, { ...base, bairro: 42 }, semResolver, 1)).toMatchObject({
       ok: false,
       erro: "Bairro inválido.",
     });
-    expect(await criarChamado(db, { ...base, prioridade: "maxima" }, semResolver)).toMatchObject({
+    expect(await criarChamado(db, { ...base, prioridade: "maxima" }, semResolver, 1)).toMatchObject({
       ok: false,
       erro: "Prioridade deve ser baixa, normal, alta ou urgente.",
     });
@@ -87,6 +87,7 @@ describe("criarChamado (application)", () => {
         consultou = true;
         return "outro@provedor.ex";
       },
+      1,
     );
     expect(r.ok).toBe(true);
     if (!r.ok) return;
@@ -103,6 +104,7 @@ describe("criarChamado (application)", () => {
       db,
       { codigoContrato: "C-1", tecnologia: "fibra" },
       async () => "logado@provedor.ex",
+      1,
     );
     expect(r.ok).toBe(true);
     if (!r.ok) return;
@@ -112,7 +114,7 @@ describe("criarChamado (application)", () => {
 
   it("insert sempre falhando -> 500 após as tentativas", async () => {
     const { db, stmts } = dbFalso({ insertOk: false });
-    const r = await criarChamado(db, { codigoContrato: "C-1", tecnologia: "fibra" }, semResolver);
+    const r = await criarChamado(db, { codigoContrato: "C-1", tecnologia: "fibra" }, semResolver, 1);
     expect(r).toMatchObject({ ok: false, status: 500 });
     expect(stmts).toHaveLength(5);
   });
@@ -123,13 +125,13 @@ describe("fecharChamado (application)", () => {
 
   it("inexistente -> 404 mesmo com corpo inválido (ordem histórica)", async () => {
     const { db } = dbFalso({ linha: null });
-    const r = await fecharChamado(db, 9, { corpoValido: false }, semResolver);
+    const r = await fecharChamado(db, 9, { corpoValido: false }, semResolver, 1);
     expect(r).toMatchObject({ ok: false, status: 404 });
   });
 
   it("corpo inválido com chamado existente -> 400", async () => {
     const { db } = dbFalso({ linha: { id: 9 } });
-    const r = await fecharChamado(db, 9, { corpoValido: false }, semResolver);
+    const r = await fecharChamado(db, 9, { corpoValido: false }, semResolver, 1);
     expect(r).toMatchObject({
       ok: false,
       status: 400,
@@ -144,6 +146,7 @@ describe("fecharChamado (application)", () => {
       9,
       { corpoValido: true, corpo: { ...corpoOk, causaReal: "XXX" } },
       semResolver,
+      1,
     );
     expect(r).toMatchObject({ ok: false, erro: "Causa real inválida." });
     expect(batches).toHaveLength(0);
@@ -156,6 +159,7 @@ describe("fecharChamado (application)", () => {
       9,
       { corpoValido: true, corpo: corpoOk },
       async () => "fechou@provedor.ex",
+      1,
     );
     expect(r.ok).toBe(true);
     if (!r.ok) return;
@@ -163,7 +167,7 @@ describe("fecharChamado (application)", () => {
     expect(batches[0]).toHaveLength(3);
 
     const { db: db2 } = dbFalso({ linha: { id: 9 }, batchFalha: true });
-    const r2 = await fecharChamado(db2, 9, { corpoValido: true, corpo: corpoOk }, semResolver);
+    const r2 = await fecharChamado(db2, 9, { corpoValido: true, corpo: corpoOk }, semResolver, 1);
     expect(r2).toMatchObject({ ok: false, status: 500 });
   });
 });
@@ -178,25 +182,30 @@ describe("atribuirChamado (application)", () => {
 
   it("404 antes do corpo; corpo inválido com existente -> 400", async () => {
     expect(
-      await atribuirChamado(dbFalso({ linha: null }).db, 4, { corpoValido: false }),
+      await atribuirChamado(dbFalso({ linha: null }).db, 4, { corpoValido: false }, 1),
     ).toMatchObject({ ok: false, status: 404 });
     expect(
-      await atribuirChamado(dbFalso({ linha: atual }).db, 4, { corpoValido: false }),
+      await atribuirChamado(dbFalso({ linha: atual }).db, 4, { corpoValido: false }, 1),
     ).toMatchObject({ ok: false, status: 400 });
   });
 
   it("sem responsável nem prioridade -> 400", async () => {
     const { db } = dbFalso({ linha: atual });
-    const r = await atribuirChamado(db, 4, { corpoValido: true, corpo: {} });
+    const r = await atribuirChamado(db, 4, { corpoValido: true, corpo: {} }, 1);
     expect(r).toMatchObject({ ok: false, erro: "Informe o responsável ou a prioridade." });
   });
 
   it("sucesso: só prioridade mantém responsável e recalcula o prazo da criação", async () => {
     const { db, stmts } = dbFalso({ linha: atual });
-    const r = await atribuirChamado(db, 4, {
-      corpoValido: true,
-      corpo: { prioridade: "urgente" },
-    });
+    const r = await atribuirChamado(
+      db,
+      4,
+      {
+        corpoValido: true,
+        corpo: { prioridade: "urgente" },
+      },
+      1,
+    );
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.responsavel).toBe("ana@provedor.ex");
@@ -206,20 +215,21 @@ describe("atribuirChamado (application)", () => {
       "urgente",
       "2026-12-14T14:00:00.000Z",
       4,
+      1,
     ]);
   });
 });
 
 describe("gerarNovoLink (application)", () => {
   it("404 inexistente; 409 se já enviado", async () => {
-    expect(await gerarNovoLink(dbFalso({ linha: null }).db, 5)).toMatchObject({
+    expect(await gerarNovoLink(dbFalso({ linha: null }).db, 5, 1)).toMatchObject({
       ok: false,
       status: 404,
     });
     const { db } = dbFalso({
       linha: { id: 5, protocolo: "NL-5", status: "enviado" },
     });
-    expect(await gerarNovoLink(db, 5)).toMatchObject({ ok: false, status: 409 });
+    expect(await gerarNovoLink(db, 5, 1)).toMatchObject({ ok: false, status: 409 });
   });
 
   it("sucesso em aguardando: devolve token novo e expiração ~48h", async () => {
@@ -227,7 +237,7 @@ describe("gerarNovoLink (application)", () => {
       linha: { id: 5, protocolo: "NL-5", status: "aguardando" },
     });
     const antes = Date.now();
-    const r = await gerarNovoLink(db, 5);
+    const r = await gerarNovoLink(db, 5, 1);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.protocolo).toBe("NL-5");

@@ -29,8 +29,9 @@ export async function atribuirChamado(
   db: D1Database,
   chamadoId: number,
   entrada: { corpoValido: boolean; corpo?: Record<string, unknown> },
+  tenantId: number,
 ): Promise<ResultadoAtribuirChamado> {
-  const atual = await buscarParaAtribuicao(db, chamadoId);
+  const atual = await buscarParaAtribuicao(db, chamadoId, tenantId);
   if (!atual) return falha(404, "Chamado não encontrado.");
   if (!entrada.corpoValido) return falha(400, "Corpo inválido: esperado JSON.");
   const corpoJson = entrada.corpo as Record<string, unknown>;
@@ -61,7 +62,7 @@ export async function atribuirChamado(
   }
 
   const prazoAtendimentoEm = prazoSlaIso(atual.criadoEm, prioridade);
-  await atualizarAtribuicao(db, chamadoId, {
+  await atualizarAtribuicao(db, chamadoId, tenantId, {
     responsavel: responsavelLido,
     prioridade,
     prazoAtendimentoEm,

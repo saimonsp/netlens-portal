@@ -24,6 +24,9 @@ function envFalso(
   const executar = (sql: string) => ({
     first: async () => null,
     all: async () => {
+      if (sql.includes("FROM tenants")) {
+        return { results: [{ id: 1, alerta_email_to: opts.alertaTo ?? null }] };
+      }
       if (sql.includes("SELECT dia, payload FROM metricas_diarias")) {
         return { results: opts.relatorioRows ?? [] };
       }
@@ -108,14 +111,14 @@ describe("executarCron", () => {
     const bindSete = sete.stmts.find((s) =>
       s.sql.includes("SELECT id FROM chamados WHERE criado_em"),
     );
-    expect(bindSete?.binds).toEqual(["2026-12-07T03:00:00.000Z"]);
+    expect(bindSete?.binds).toEqual(["2026-12-07T03:00:00.000Z", 1]);
 
     const invalido = envFalso({ retencao: "abc" });
     await executarCron(invalido.env, agora);
     const bindPadrao = invalido.stmts.find((s) =>
       s.sql.includes("SELECT id FROM chamados WHERE criado_em"),
     );
-    expect(bindPadrao?.binds).toEqual(["2026-11-14T03:00:00.000Z"]);
+    expect(bindPadrao?.binds).toEqual(["2026-11-14T03:00:00.000Z", 1]);
   });
 
   it("dia 1º com e-mail configurado: relatório mensal enviado (payload quebrado conta 0)", async () => {

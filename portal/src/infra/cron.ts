@@ -4,6 +4,7 @@ import {
   registrarMetricasDiarias,
 } from "../limpeza";
 import { enviarEmailTexto, montarTextoRelatorio } from "../notificacao";
+import { listarTenantsAtivos } from "./tenant-repository";
 import { limparSessoesETokensVencidos } from "./usuario-repository";
 
 /**
@@ -41,10 +42,15 @@ export async function executarCron(env: Env, agora: Date): Promise<ResultadoCron
     console.error("cron sessoes: erro", e);
   }
 
+  const tenants = await listarTenantsAtivos(env.DB).catch(() => []);
+
   try {
-    const dias = await registrarMetricasDiarias(env, agora);
-    console.log(`cron metricas: ${dias} dia(s) agregados`);
-    resultado.metricasDias = dias;
+    let diasTotal = 0;
+    for (const tenant of tenants) {
+      diasTotal += await registrarMetricasDiarias(env, agora, tenant.id);
+    }
+    console.log(`cron metricas: ${diasTotal} dia(s) agregados`);
+    resultado.metricasDias = diasTotal;
   } catch (e) {
     console.error("cron metricas: erro", e);
   }
@@ -53,40 +59,54 @@ export async function executarCron(env: Env, agora: Date): Promise<ResultadoCron
     const diasBruto = Number.parseInt(env.RETENCAO_DIAS ?? "", 10);
     const diasRetencao =
       Number.isInteger(diasBruto) && diasBruto >= 1 ? diasBruto : undefined;
-    const limpeza = await limparChamadosAntigos(env, agora, diasRetencao);
+    const limpezaTotal = { chamadosRemovidos: 0, fotosRemovidas: 0 };
+    for (const tenant of tenants) {
+      const parcial = await limparChamadosAntigos(env, agora, diasRetencao, tenant.id);
+      limpezaTotal.chamadosRemovidos += parcial.chamadosRemovidos;
+      limpezaTotal.fotosRemovidas += parcial.fotosRemovidas;
+    }
     console.log(
-      `cron limpeza: ${limpeza.chamadosRemovidos} chamado(s), ${limpeza.fotosRemovidas} foto(s) removidos`,
+      `cron limpeza: ${limpezaTotal.chamadosRemovidos} chamado(s), ${limpezaTotal.fotosRemovidas} foto(s) removidos`,
     );
-    resultado.limpeza = limpeza;
+    resultado.limpeza = limpezaTotal;
   } catch (e) {
     console.error("cron limpeza: erro", e);
   }
 
-  // Relatório mensal por e-mail no dia 1º (só se o e-mail estiver configurado).
-  if (agora.getUTCDate() === 1 && env.ALERTA_EMAIL_TO) {
-    try {
-      const { results } = await env.DB.prepare(
-        "SELECT dia, payload FROM metricas_diarias ORDER BY dia DESC LIMIT 31",
-      ).all<{ dia: string; payload: string }>();
-      const linhas = results
-        .map((r) => {
-          try {
-            const p = JSON.parse(r.payload) as { total?: number };
-            return { dia: r.dia, total: p.total ?? 0 };
-          } catch {
-            return { dia: r.dia, total: 0 };
-          }
-        })
-        .reverse();
-      await enviarEmailTexto(
-        env,
-        "NetLens — relatório mensal de chamados",
-        montarTextoRelatorio(linhas),
-      );
+  // Relatório mensal por e-mail no dia 1º, por tenant com destinatário.
+  if (agora.getUTCDate() === 1) {
+    for (const tenant of tenants) {
+      const destino = tenant.alerta_email_to?.trim() || env.ALERTA_EMAIL_TO;
+      if (!destino) continue;
+      try {
+        const { results } = await env.DB.prepare(
+          "SELECT dia, payload FROM metricas_diarias WHERE tenant_id = ? ORDER BY dia DESC LIMIT 31",
+        )
+          .bind(tenant.id)
+          .all<{ dia: string; payload: string }>();
+        const linhas = results
+          .map((r) => {
+            try {
+              const p = JSON.parse(r.payload) as { total?: number };
+              return { dia: r.dia, total: p.total ?? 0 };
+            } catch {
+              return { dia: r.dia, total: 0 };
+            }
+          })
+          .reverse();
+        await enviarEmailTexto(
+          env,
+          "NetLens — relatório mensal de chamados",
+          montarTextoRelatorio(linhas),
+          destino,
+        );
+        resultado.relatorioEnviado = true;
+      } catch (e) {
+        console.error("cron relatorio: erro", e);
+      }
+    }
+    if (resultado.relatorioEnviado) {
       console.log("cron relatorio: e-mail mensal enviado");
-      resultado.relatorioEnviado = true;
-    } catch (e) {
-      console.error("cron relatorio: erro", e);
     }
   }
 

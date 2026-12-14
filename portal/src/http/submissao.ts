@@ -6,6 +6,7 @@ import {
 import { notificarNovoChamado } from "../notificacao";
 import { MAX_CORPO_ENVIO_BYTES } from "../config";
 import type { Env } from "../env";
+import { buscarTenantPorId } from "../infra/tenant-repository";
 import { erro, json } from "../util";
 import { enviarSubmissao as enviarSubmissaoApp } from "../application/enviar-submissao";
 
@@ -16,9 +17,11 @@ export async function contextoPublico(
   const chamado = await buscarPorToken(env, token);
   if (!chamado) return erro(404, "Link inválido ou expirado.");
   let medicaoUrl: string | null = null;
-  if (env.MEDICAO_URL) {
+  const tenant = await buscarTenantPorId(env.DB, chamado.tenantId).catch(() => null);
+  const configurada = tenant?.medicao_url?.trim() || env.MEDICAO_URL;
+  if (configurada) {
     try {
-      const u = new URL(env.MEDICAO_URL);
+      const u = new URL(configurada);
       if (u.protocol === "http:" || u.protocol === "https:") medicaoUrl = u.origin;
     } catch {
       medicaoUrl = null;
@@ -44,14 +47,14 @@ export async function statusPublico(
   if (!chamado) return erro(404, "Link inválido ou expirado.");
 
   const sub = await env.DB.prepare(
-    "SELECT diagnostico_json, criado_em FROM submissoes WHERE chamado_id = ?",
+    "SELECT diagnostico_json, criado_em FROM submissoes WHERE chamado_id = ? AND tenant_id = ?",
   )
-    .bind(chamado.id)
+    .bind(chamado.id, chamado.tenantId)
     .first<{ diagnostico_json: string | null; criado_em: string }>();
   const fec = await env.DB.prepare(
-    "SELECT fechado_em FROM fechamentos WHERE chamado_id = ?",
+    "SELECT fechado_em FROM fechamentos WHERE chamado_id = ? AND tenant_id = ?",
   )
-    .bind(chamado.id)
+    .bind(chamado.id, chamado.tenantId)
     .first<{ fechado_em: string }>();
 
   let diagnostico: unknown = null;
@@ -117,7 +120,9 @@ export async function enviarSubmissao(
       db: env.DB,
       photos: env.PHOTOS,
       limites: lerLimites(env),
-      whatsappNumber: env.WHATSAPP_NUMBER,
+      whatsappNumber:
+        (await buscarTenantPorId(env.DB, chamado.tenantId).catch(() => null))
+          ?.whatsapp_number ?? env.WHATSAPP_NUMBER,
       notificar: (aviso) => notificarNovoChamado(env, ctx, aviso),
     },
     { chamado, form },

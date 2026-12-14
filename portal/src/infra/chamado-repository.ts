@@ -11,6 +11,7 @@
  */
 
 export interface ChamadoResumo {
+  tenantId: number;
   id: number;
   protocolo: string;
   codigoContrato: string;
@@ -29,6 +30,7 @@ export interface ChamadoResumo {
 }
 
 interface ChamadoRow {
+  tenant_id: number;
   id: number;
   protocolo: string;
   codigo_contrato: string;
@@ -48,6 +50,7 @@ interface ChamadoRow {
 function paraResumo(row: ChamadoRow): ChamadoResumo {
   const fotosCount = row.fotos_count ?? 0;
   return {
+    tenantId: row.tenant_id ?? 1,
     id: row.id,
     protocolo: row.protocolo,
     codigoContrato: row.codigo_contrato,
@@ -71,6 +74,7 @@ const COLUNAS =
   "(SELECT COUNT(*) FROM fotos WHERE fotos.chamado_id = chamados.id) AS fotos_count";
 
 export interface FiltrosListagemChamados {
+  tenantId: number;
   busca?: string | null;
   tecnologia?: string | null;
   status?: string | null;
@@ -93,8 +97,8 @@ export async function listarChamados(
   db: D1Database,
   filtros: FiltrosListagemChamados,
 ): Promise<ResultadoListagem> {
-  const condicoes: string[] = [];
-  const binds: unknown[] = [];
+  const condicoes: string[] = ["tenant_id = ?"];
+  const binds: unknown[] = [filtros.tenantId];
 
   if (filtros.busca) {
     condicoes.push("(protocolo LIKE ? OR codigo_contrato LIKE ?)");
@@ -146,12 +150,58 @@ export async function listarChamados(
 export async function buscarChamadoPorId(
   db: D1Database,
   id: number,
+  tenantId: number,
 ): Promise<ChamadoResumo | null> {
   const row = await db
-    .prepare(`SELECT ${COLUNAS} FROM chamados WHERE id = ?`)
-    .bind(id)
+    .prepare(`SELECT ${COLUNAS} FROM chamados WHERE id = ? AND tenant_id = ?`)
+    .bind(id, tenantId)
     .first<ChamadoRow>();
   return row ? paraResumo(row) : null;
+}
+
+/** Chamado mínimo do link do cliente (contexto/medição/envio), com expiração p/ o chamador decidir. */
+export interface ChamadoParaLink {
+  id: number;
+  protocolo: string;
+  tecnologia: string;
+  planoDownloadMbps: number | null;
+  status: string;
+  codigoContrato: string;
+  tenantId: number;
+  tokenExpiraEm: string;
+}
+
+export async function buscarChamadoParaLink(
+  db: D1Database,
+  tokenHash: string,
+): Promise<ChamadoParaLink | null> {
+  const row = await db
+    .prepare(
+      `SELECT id, protocolo, tecnologia, plano_download_mbps AS planoDownloadMbps, token_expira_em, status, codigo_contrato, tenant_id
+         FROM chamados WHERE token_hash = ?`,
+    )
+    .bind(tokenHash)
+    .first<{
+      id: number;
+      protocolo: string;
+      tecnologia: string;
+      planoDownloadMbps: number | null;
+      token_expira_em: string;
+      status: string;
+      codigo_contrato: string;
+      tenant_id: number;
+    }>();
+  if (!row) return null;
+  return {
+    id: row.id,
+    protocolo: row.protocolo,
+    tecnologia: row.tecnologia,
+    planoDownloadMbps: row.planoDownloadMbps,
+    status: row.status,
+    codigoContrato: row.codigo_contrato,
+    tenantId: row.tenant_id ?? 1,
+    tokenExpiraEm: row.token_expira_em,
+  };
 }
 
 export async function buscarChamadoPorTokenHash(
@@ -179,14 +229,15 @@ export interface SubmissaoRow {
 export async function buscarSubmissaoDoChamado(
   db: D1Database,
   chamadoId: number,
+  tenantId: number,
 ): Promise<SubmissaoRow | null> {
   return db
     .prepare(
       `SELECT sintoma, desde_quando, horario, afeta_todos, ja_reiniciou,
               luz_vermelha_los, diagnostico_json, criado_em
-         FROM submissoes WHERE chamado_id = ?`,
+         FROM submissoes WHERE chamado_id = ? AND tenant_id = ?`,
     )
-    .bind(chamadoId)
+    .bind(chamadoId, tenantId)
     .first<SubmissaoRow>();
 }
 
@@ -201,13 +252,14 @@ export interface FotoResumoRow {
 export async function listarFotosDoChamado(
   db: D1Database,
   chamadoId: number,
+  tenantId: number,
 ): Promise<FotoResumoRow[]> {
   const { results } = await db
     .prepare(
       `SELECT id, tipo, content_type, tamanho_bytes, criado_em
-         FROM fotos WHERE chamado_id = ? ORDER BY tipo`,
+         FROM fotos WHERE chamado_id = ? AND tenant_id = ? ORDER BY tipo`,
     )
-    .bind(chamadoId)
+    .bind(chamadoId, tenantId)
     .all<FotoResumoRow>();
   return results;
 }
@@ -225,15 +277,16 @@ export interface TesteRow {
 export async function listarTestesDoChamado(
   db: D1Database,
   chamadoId: number,
+  tenantId: number,
 ): Promise<TesteRow[]> {
   const { results } = await db
     .prepare(
       `SELECT tipo, download_mbps, upload_mbps, latencia_ms, jitter_ms,
               fora_da_rede, asn_origem
-         FROM resultados_testes WHERE chamado_id = ?
+         FROM resultados_testes WHERE chamado_id = ? AND tenant_id = ?
          ORDER BY CASE tipo WHEN 'cabo' THEN 0 WHEN 'wifi_lado' THEN 1 ELSE 2 END`,
     )
-    .bind(chamadoId)
+    .bind(chamadoId, tenantId)
     .all<TesteRow>();
   return results;
 }
@@ -248,13 +301,14 @@ export interface FechamentoRow {
 export async function buscarFechamentoDoChamado(
   db: D1Database,
   chamadoId: number,
+  tenantId: number,
 ): Promise<FechamentoRow | null> {
   return db
     .prepare(
       `SELECT causa_real, numero_mensagens, resumo_ajudou, fechado_em
-         FROM fechamentos WHERE chamado_id = ?`,
+         FROM fechamentos WHERE chamado_id = ? AND tenant_id = ?`,
     )
-    .bind(chamadoId)
+    .bind(chamadoId, tenantId)
     .first<FechamentoRow>();
 }
 
@@ -275,14 +329,15 @@ export async function buscarEquipamentoDoChamado(
   db: D1Database,
   codigoContrato: string,
   tecnologia: string,
+  tenantId: number,
 ): Promise<EquipamentoRow | null> {
   const { results } = await db
     .prepare(
       `SELECT tipo, sinal_dbm, nivel_optico_dbm, los, modelo, uptime_seg,
               clientes_wifi, canal_wifi, atualizado_em
-         FROM equipamentos_snapshot WHERE codigo_contrato = ?`,
+         FROM equipamentos_snapshot WHERE codigo_contrato = ? AND tenant_id = ?`,
     )
-    .bind(codigoContrato)
+    .bind(codigoContrato, tenantId)
     .all<EquipamentoRow>();
   const tipoPreferido = tecnologia === "radio" ? "radio" : "olt";
   return results.find((e) => e.tipo === tipoPreferido) ?? results[0] ?? null;

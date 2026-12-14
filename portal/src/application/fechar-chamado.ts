@@ -45,8 +45,9 @@ export async function fecharChamado(
   chamadoId: number,
   entrada: { corpoValido: boolean; corpo?: Record<string, unknown> },
   resolverEmail: () => Promise<string | null>,
+  tenantId: number,
 ): Promise<ResultadoFecharChamado> {
-  if (!(await chamadoExiste(db, chamadoId))) {
+  if (!(await chamadoExiste(db, chamadoId, tenantId))) {
     return falha(404, "Chamado não encontrado.");
   }
   if (!entrada.corpoValido) {
@@ -71,6 +72,7 @@ export async function fecharChamado(
   try {
     const email = await resolverEmail();
     await salvarFechamentoRepo(db, chamadoId, {
+      tenantId,
       causaReal,
       numeroMensagens,
       resumoAjudou,
