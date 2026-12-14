@@ -52,8 +52,8 @@
     {
       "binding": "DB",
       "database_name": "netlens-portal",
-      "database_id": "local-dev-placeholder-substituir-no-deploy",
-      "preview_database_id": "local-dev-placeholder-substituir-no-deploy"
+      "database_id": "94b8190e-6312-44ac-a67a-9a68eb2d6d51",
+      "preview_database_id": "94b8190e-6312-44ac-a67a-9a68eb2d6d51"
     }
   ],
 
