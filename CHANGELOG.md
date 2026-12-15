@@ -7,6 +7,20 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.8.0] - 2026-12-15
+
+### Alterado
+
+- **Detalhe do chamado otimizado:** grade em duas colunas no desktop
+  (conteúdo à esquerda, ações/contexto à direita com atribuição e
+  fechamento), informações compactas em grade de pares rotulo/valor,
+  seções secundárias recolhíveis (equipamento, diagnóstico, KB, anexos,
+  portal, problema relacionado) e timeline com rolagem própria.
+- **Listas compactas em todo o app:** cards de chamados em duas linhas
+  (protocolo/status/tempo/ações numa linha, meta na outra), espaçamentos
+  menores e sem hover lift em usuários, timeline, coletas, pendências de
+  campo e itens do `/admin`. Verificado com Chromium headless.
+
 ## [0.7.0] - 2026-12-15
 
 ### Alterado

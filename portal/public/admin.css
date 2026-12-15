@@ -13,12 +13,12 @@ a.menu-item { text-decoration: none; }
 .badge-admin-bloqueada, .badge-admin-cancelada { border-color: var(--cor-erro); color: var(--cor-erro); }
 .badge-admin-trial { background: var(--cor-destaque-fundo); border-color: var(--cor-destaque); color: var(--cor-destaque); }
 
-.admin-lista { list-style: none; padding: 0; margin: 12px 0 0; display: flex; flex-direction: column; gap: 10px; }
+.admin-lista { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-direction: column; gap: 8px; }
 .admin-item {
-  display: flex; gap: 12px; align-items: center;
-  border: 1px solid var(--cor-borda); border-radius: 14px;
+  display: flex; gap: 10px; align-items: center;
+  border: 1px solid var(--cor-borda); border-radius: 12px;
   background: var(--cor-cartao); box-shadow: var(--sombra);
-  padding: 12px 14px; flex-wrap: wrap;
+  padding: 9px 12px; flex-wrap: wrap;
 }
 .admin-item.selecionado { border-color: var(--cor-destaque); }
 .admin-item-main { flex: 1 1 220px; min-width: 0; }

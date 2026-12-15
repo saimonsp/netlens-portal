@@ -1483,3 +1483,67 @@ section.cartao h3 { font-size: 1rem; margin: 0.6em 0 0.4em; }
   margin: 14px 0; padding: 12px 14px;
 }
 #form-campo legend { font-weight: 700; color: var(--cor-texto); padding: 0 4px; }
+
+
+/* ---- Detalhe do chamado otimizado: grade 2 colunas + seções recolhíveis ---- */
+.detalhe-grade {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 18px;
+  align-items: start;
+}
+.detalhe-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.detalhe-side .campo { margin: 10px 0; }
+.detalhe-side .cartao-analise { margin: 0; }
+@media (max-width: 1023px) {
+  .detalhe-grade { grid-template-columns: 1fr; }
+}
+
+#detalhe dl.detalhes {
+  grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+  gap: 10px 18px;
+}
+#detalhe dl.detalhes dt {
+  font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em;
+}
+#detalhe dl.detalhes dd { font-weight: 600; font-size: 0.92rem; }
+@media (max-width: 640px) {
+  #detalhe dl.detalhes { grid-template-columns: repeat(2, minmax(130px, 1fr)); }
+}
+
+details.cartao-analise > summary { cursor: pointer; list-style: none; }
+details.cartao-analise > summary::-webkit-details-marker { display: none; }
+details.cartao-analise > summary h3 { display: inline; margin: 0; }
+details.cartao-analise > summary::after { content: " \25BE"; color: var(--cor-suave); }
+details.cartao-analise[open] > summary::after { content: " \25B4"; }
+
+.timeline-lista { max-height: 460px; overflow-y: auto; }
+
+
+/* ---- Listas compactas (chamados, usuários, timeline, coletas) ---- */
+ul.lista-chamados li.card-chamado {
+  padding: 8px 12px;
+  margin: 6px 0;
+}
+ul.lista-chamados li.card-chamado:hover { transform: none; }
+.card-protocolo { font-size: 0.98rem; }
+.card-linha1 { flex-wrap: nowrap; }
+.card-linha1 .badge { margin-left: 8px; }
+.card-linha1 .card-tempo { margin-left: auto; white-space: nowrap; }
+.card-linha1 .card-acoes { margin-left: 8px; }
+.card-meta-linha { flex-wrap: nowrap; overflow: hidden; margin-top: 3px; }
+.card-meta-linha > * { white-space: nowrap; }
+@media (max-width: 560px) {
+  .card-linha1 .card-tempo { display: none; }
+}
+
+.coletas-lista li { margin: 5px 0; font-size: 0.92rem; }
+.timeline-item { margin: 5px 0; font-size: 0.9rem; line-height: 1.35; }
+.acomp-timeline li { margin: 3px 0; }
+#lista-pendentes li, #lista-local li { margin: 5px 0; font-size: 0.92rem; }
+
+.usuario-item { padding: 8px 10px; gap: 8px 10px; }
+.usuario-avatar { width: 32px; height: 32px; font-size: 0.8rem; }
+
+.detalhe-info-item { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.agenda-dia { min-height: 96px; }
