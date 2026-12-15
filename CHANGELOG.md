@@ -7,6 +7,16 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.4.0] - 2026-12-15
+
+### Adicionado
+
+- **Foto do equipamento no `/campo` (Fase 2):** captura com a câmera do
+  celular, redução automática no aparelho, guarda offline no IndexedDB e
+  envio na sincronização (R2, chave por tenant/uuid); a fila de aprovação
+  ganha "Ver foto". **Leitor de código de barras/QR** da etiqueta via
+  BarcodeDetector (com fallback para digitação onde não há suporte).
+
 ## [0.3.0] - 2026-12-15
 
 ### Adicionado

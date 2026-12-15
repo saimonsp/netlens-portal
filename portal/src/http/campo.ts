@@ -3,6 +3,8 @@ import {
   contextoDoContrato,
   decidirRegistroDeCampo,
   listarPendentesDeCampo,
+  obterFotoCampo,
+  receberFotoCampo,
   registrarCampo as registrarCampoApp,
 } from "../application/campo";
 import type { Env } from "../env";
@@ -64,4 +66,42 @@ export async function listarContratosCampo(request: Request, env: Env): Promise<
   const r = await buscarContratosCampo(env.DB, identidade, url.searchParams.get("busca") ?? "");
   if (!r.ok) return erro(r.status, r.erro);
   return json({ contratos: r.contratos });
+}
+
+/** POST /api/campo/fotos — foto do equipamento de um registro já sincronizado. */
+export async function receberFoto(request: Request, env: Env): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  let form: FormData;
+  try {
+    form = await request.formData();
+  } catch {
+    return erro(400, "Envie a foto como formulário (clientUuid + arquivo).");
+  }
+  const clientUuid = String(form.get("clientUuid") ?? "");
+  const arquivo = form.get("foto") as unknown as File | null;
+  if (!arquivo || typeof arquivo.arrayBuffer !== "function") {
+    return erro(400, "Arquivo de foto ausente.");
+  }
+  const bytes = await arquivo.arrayBuffer().catch(() => new ArrayBuffer(0));
+  const r = await receberFotoCampo(env.DB, env.PHOTOS, identidade, { clientUuid, bytes });
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ ok: true, chave: r.chave }, 201);
+}
+
+/** GET /atendimento/api/campo/:id/foto — imagem para conferência na aprovação. */
+export async function fotoDoRegistro(
+  request: Request,
+  env: Env,
+  registroId: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await obterFotoCampo(env.DB, env.PHOTOS, identidade, registroId);
+  if (!r.ok) return erro(r.status, r.erro);
+  return new Response(r.bytes, {
+    headers: {
+      "content-type": "image/jpeg",
+      "cache-control": "private, max-age=60",
+      "x-content-type-options": "nosniff",
+    },
+  });
 }

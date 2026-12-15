@@ -103,6 +103,14 @@
               <input type="text" id="campo-serial-retirado" maxlength="80" autocomplete="off">
             </label>
           </div>
+          <p>
+            <button type="button" id="btn-ler-codigo" class="secundario">Ler etiqueta (código de barras/QR)</button>
+          </p>
+          <div id="leitor-codigo" hidden>
+            <video id="leitor-video" playsinline muted style="width:100%;max-width:420px;border-radius:12px"></video>
+            <p><button type="button" id="btn-fechar-leitor" class="secundario">Fechar câmera</button></p>
+          </div>
+
           <label class="campo">Serviço executado
             <select id="campo-servico">
               <option value="">Nenhum / apenas inspeção</option>
@@ -115,6 +123,13 @@
               <option>Outro</option>
             </select>
           </label>
+          <label class="campo">Foto do equipamento (etiqueta/placa)
+            <input type="file" id="campo-foto" accept="image/*" capture="environment">
+          </label>
+          <p id="foto-status" role="status"></p>
+          <img id="campo-foto-preview" alt="Foto do equipamento" hidden style="max-width:260px;border-radius:12px">
+          <p><button type="button" id="btn-remover-foto" class="secundario" hidden>Remover foto</button></p>
+
           <div class="coleta-form">
             <label class="campo">Download local (Mbps)
               <input type="number" id="campo-download" min="0" max="100000" placeholder="Opcional">
