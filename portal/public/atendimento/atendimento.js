@@ -919,10 +919,10 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
       }
       caixaAnexo.appendChild(ul);
     } else {
-      const pVazio = document.createElement("p");
+      const pVazia = document.createElement("p");
       pVazia.className = "chamado-meta";
       pVazia.textContent = "Nenhum anexo além das fotos da triagem.";
-      caixaAnexo.appendChild(pVazio);
+      caixaAnexo.appendChild(pVazia);
     }
     div.appendChild(caixaAnexo);
   }
@@ -1336,11 +1336,11 @@ function preencherSubcategorias(selectCategoria, selectSub) {
   selectSub.value = atual;
 }
 
-function popularSelectCategorias(selectEl, primeiraOpcao) {
+function popularSelectCategorias(selectEl, primeiraOpcao, valorPrimeira = "") {
   const atual = selectEl.value;
   selectEl.innerHTML = "";
   const opt0 = document.createElement("option");
-  opt0.value = "";
+  opt0.value = valorPrimeira;
   opt0.textContent = primeiraOpcao;
   selectEl.appendChild(opt0);
   for (const cat of [...new Set(categoriasCarregadas.map((c) => c.categoria))]) {
@@ -1349,7 +1349,8 @@ function popularSelectCategorias(selectEl, primeiraOpcao) {
     opt.textContent = cat;
     selectEl.appendChild(opt);
   }
-  selectEl.value = atual;
+  // Valor inexistente (ex.: "todos" quando a 1ª opção era "") cai para a 1ª opção.
+  selectEl.value = [...selectEl.options].some((o) => o.value === atual) ? atual : valorPrimeira;
 }
 
 async function carregarCategorias() {
@@ -1359,7 +1360,7 @@ async function carregarCategorias() {
   } catch {
     // segue com as categorias padrão
   }
-  popularSelectCategorias($("filtro-categoria"), "Todas as categorias");
+  popularSelectCategorias($("filtro-categoria"), "Todas as categorias", "todos");
   popularSelectCategorias($("atrib-categoria"), "Sem categoria");
   popularSelectCategorias($("novo-categoria"), "Sem categoria");
   $("filtro-categoria").value = "todos";
@@ -1680,7 +1681,8 @@ function renderizarLista() {
     const casaStatus = filtroStatus === "todos" || statusEfetivo(c) === filtroStatus;
     const casaTec = filtroTec === "todas" || c.tecnologia === filtroTec;
     const casaTipo = filtroTipo === "todos" || (c.tipo || "incidente") === filtroTipo;
-    const casaCategoria = filtroCategoria === "todos" || c.categoria === filtroCategoria;
+    const casaCategoria =
+      !filtroCategoria || filtroCategoria === "todos" || c.categoria === filtroCategoria;
     return casaBusca && casaStatus && casaTec && casaVisao && casaTipo && casaCategoria;
   });
 
