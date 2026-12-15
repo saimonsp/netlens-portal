@@ -231,6 +231,18 @@ export async function listarChamados(
   };
 }
 
+export async function buscarChamadoPorProtocolo(
+  db: D1Database,
+  protocolo: string,
+  tenantId: number,
+): Promise<ChamadoResumo | null> {
+  const row = await db
+    .prepare(`SELECT ${COLUNAS} FROM chamados WHERE protocolo = ? AND tenant_id = ?`)
+    .bind(protocolo, tenantId)
+    .first<ChamadoRow>();
+  return row ? paraResumo(row) : null;
+}
+
 export async function buscarChamadoPorId(
   db: D1Database,
   id: number,

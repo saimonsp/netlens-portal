@@ -100,7 +100,14 @@ import {
   coletorTelemetria,
   revogarToken,
 } from "./http/servicedesk";
-import { criarChamadoPortal, listarKbPortal, obterPortal } from "./http/portal";
+import {
+  confirmarPortal,
+  criarChamadoPortal,
+  detalhePortal,
+  listarKbPortal,
+  obterPortal,
+  responderPortal,
+} from "./http/portal";
 import { webhookAssinatura } from "./http/assinatura";
 import {
   contextoContrato,
@@ -474,6 +481,27 @@ export default {
     const paginaPortal = pathname.match(/^\/portal\/([^/]+)$/);
     if (paginaPortal) {
       return servirAsset(env, new URL("/portal.html", url.origin));
+    }
+    const portalDetalhe = pathname.match(/^\/api\/portal\/([^/]+)\/chamados\/([^/]+)$/);
+    if (portalDetalhe && request.method === "GET") {
+      return detalhePortal(
+        request,
+        env,
+        decodeURIComponent(portalDetalhe[1]),
+        decodeURIComponent(portalDetalhe[2]),
+      );
+    }
+    const portalMensagem = pathname.match(
+      /^\/api\/portal\/([^/]+)\/chamados\/([^/]+)\/(mensagens|confirmar)$/,
+    );
+    if (portalMensagem && request.method === "POST") {
+      const args = [
+        request,
+        env,
+        decodeURIComponent(portalMensagem[1]),
+        decodeURIComponent(portalMensagem[2]),
+      ] as const;
+      return portalMensagem[3] === "confirmar" ? confirmarPortal(...args) : responderPortal(...args);
     }
     const portalKb = pathname.match(/^\/api\/portal\/([^/]+)\/kb$/);
     if (portalKb && request.method === "GET") {

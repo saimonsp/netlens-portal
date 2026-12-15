@@ -1,6 +1,18 @@
 import { CONSENTIMENTO_VERSAO } from "../config";
 import { criarChamado as criarChamadoApp } from "./criar-chamado";
+import {
+  buscarChamadoPorProtocolo,
+  buscarSubmissaoDoChamado,
+} from "../infra/chamado-repository";
+import { listarEventos } from "../infra/chamado-write-repository";
 import { listarArtigos } from "../infra/kb-repository";
+import { listarVisitasDoChamado } from "../infra/visita-repository";
+import { confirmarResolucao } from "./confirmacao";
+import {
+  adicionarMensagemCliente,
+  filtrarEventosDoCliente,
+  resumoEvento,
+} from "./timeline";
 import { enviarSubmissao as enviarSubmissaoApp, type ChamadoDoLink, type PortasEnvio } from "./enviar-submissao";
 import {
   buscarApiTokenPorHash,
@@ -318,4 +330,92 @@ export async function listarArtigosDoPortal(
     }
     return { id: a.id, titulo: a.titulo, conteudo: a.conteudo, tags };
   });
+}
+
+// ---- Portal do cliente por chamado: detalhe, responder e confirmar ----
+
+const PROTOCOLO_REGEX = /^[A-Za-z0-9][A-Za-z0-9-]{2,31}$/;
+
+async function resolverChamadoDoPortal(
+  db: D1Database,
+  portal: PortalResolvido,
+  protocoloBruto: string,
+) {
+  const protocolo = protocoloBruto.trim().toUpperCase();
+  if (!PROTOCOLO_REGEX.test(protocolo)) return null;
+  const chamado = await buscarChamadoPorProtocolo(db, protocolo, portal.tenantId);
+  if (!chamado || chamado.codigoContrato !== portal.codigoContrato) return null;
+  return chamado;
+}
+
+export async function obterDetalheDoPortal(
+  db: D1Database,
+  portal: PortalResolvido,
+  protocolo: string,
+) {
+  const chamado = await resolverChamadoDoPortal(db, portal, protocolo);
+  if (!chamado) return falha(404, "Chamado não encontrado neste contrato.");
+  const [eventos, submissao, visitas] = await Promise.all([
+    listarEventos(db, chamado.id, portal.tenantId),
+    buscarSubmissaoDoChamado(db, chamado.id, portal.tenantId).catch(() => null),
+    listarVisitasDoChamado(db, chamado.id, portal.tenantId).catch(() => []),
+  ]);
+  const agora = Date.now();
+  let diagnosticoCodigo: string | null = null;
+  if (submissao?.diagnostico_json) {
+    try {
+      const parsed = JSON.parse(submissao.diagnostico_json) as { codigo?: unknown };
+      if (typeof parsed.codigo === "string") diagnosticoCodigo = parsed.codigo;
+    } catch {
+      diagnosticoCodigo = null;
+    }
+  }
+  return {
+    ok: true as const,
+    detalhe: {
+      protocolo: chamado.protocolo,
+      status: chamado.status,
+      sintoma: submissao?.sintoma ?? null,
+      diagnosticoCodigo,
+      tecnologia: chamado.tecnologia,
+      criadoEm: chamado.criadoEm,
+      atualizadoEm: chamado.atualizadoEm,
+      prazoAtendimentoEm: chamado.prazoAtendimentoEm,
+      confirmacao: {
+        solicitada: chamado.confirmacaoSolicitadaEm !== null,
+        expiraEm: chamado.confirmacaoExpiraEm,
+        resolvido: chamado.confirmacaoResolvido,
+      },
+      visitas: visitas
+        .filter((v) => v.status === "agendada" && new Date(v.janela_fim).getTime() >= agora)
+        .map((v) => ({
+          tecnico: v.tecnico,
+          janelaInicio: v.janela_inicio,
+          janelaFim: v.janela_fim,
+        })),
+      timeline: filtrarEventosDoCliente(eventos.map(resumoEvento)),
+    },
+  };
+}
+
+export async function responderNoPortal(
+  db: D1Database,
+  portal: PortalResolvido,
+  protocolo: string,
+  entrada: { corpoValido: boolean; corpo?: Record<string, unknown> },
+) {
+  const chamado = await resolverChamadoDoPortal(db, portal, protocolo);
+  if (!chamado) return falha(404, "Chamado não encontrado neste contrato.");
+  return adicionarMensagemCliente(db, chamado, entrada);
+}
+
+export async function confirmarNoPortal(
+  db: D1Database,
+  portal: PortalResolvido,
+  protocolo: string,
+  entrada: { corpoValido: boolean; corpo?: Record<string, unknown> },
+) {
+  const chamado = await resolverChamadoDoPortal(db, portal, protocolo);
+  if (!chamado) return falha(404, "Chamado não encontrado neste contrato.");
+  return confirmarResolucao(db, chamado, entrada);
 }

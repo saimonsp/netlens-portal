@@ -20,6 +20,44 @@
       <p id="portal-lista-vazia" class="chamado-meta">Nenhum chamado ainda para este contrato.</p>
     </section>
 
+    <section class="cartao" id="portal-detalhe" hidden>
+      <button type="button" id="portal-voltar" class="secundario">← Voltar aos chamados</button>
+      <h2 id="det-protocolo">Chamado</h2>
+      <p id="det-resumo" class="chamado-meta"></p>
+      <div id="det-visitas"></div>
+
+      <form id="form-portal-confirmar" hidden>
+        <h3>O problema foi resolvido?</h3>
+        <label class="campo"><input type="radio" name="det-resolvido" value="sim" checked> Sim, foi resolvido</label>
+        <label class="campo"><input type="radio" name="det-resolvido" value="nao"> Ainda não foi resolvido</label>
+        <label class="campo" id="det-nota-campo">Sua satisfação de 1 a 5
+          <select id="det-nota">
+            <option value="5">5 — Excelente</option>
+            <option value="4">4 — Bom</option>
+            <option value="3">3 — Regular</option>
+            <option value="2">2 — Ruim</option>
+            <option value="1">1 — Péssimo</option>
+          </select>
+        </label>
+        <label class="campo">Comentário (opcional)
+          <input type="text" id="det-comentario" maxlength="500" autocomplete="off">
+        </label>
+        <button type="submit" class="botao-gradiente">Enviar resposta</button>
+      </form>
+      <p id="det-confirmacao-info" class="chamado-meta" hidden></p>
+
+      <h3>Conversa</h3>
+      <ul id="det-timeline" class="acomp-timeline"></ul>
+      <form id="form-portal-msg">
+        <label class="campo">Enviar uma mensagem
+          <textarea id="det-msg-texto" rows="3" maxlength="2000" required></textarea>
+        </label>
+        <button type="submit" class="botao-gradiente">Enviar mensagem</button>
+      </form>
+      <p id="det-erro" class="mensagem-erro" role="alert"></p>
+      <p id="det-ok" class="mensagem-ok" role="status"></p>
+    </section>
+
     <section class="cartao">
       <h2>Base de conhecimento</h2>
       <div class="coleta-form">
