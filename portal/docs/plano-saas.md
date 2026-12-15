@@ -308,6 +308,8 @@ descartado: criaria histórico falso e arriscado para ganho nulo.
 
 | 2026-12-14 | Pós-F | ✅ Zoom de foto + animação de fluxo nos testes, análise do operador com comparativo ANATEL (40%/80%) e alertas RGC, **finalização após confirmação do cliente (48h, com encerramento automático por decurso de prazo)** e **coleta técnica remota** (equipamentos do provedor + coletor); deploy workers.dev a cada fatia, 158/158 testes |
 
+| 2026-12-14 | Gap Sprint 1–2 | ✅ Timeline/notas/reabertura/CSAT/duplicidade/visões/alertas SLA (S1) e status derivados com pausa de SLA, taxonomia configurável, agenda de visitas e KB (S2); deploy workers.dev a cada fatia, 167/167 testes |
+
 Comandos de conferência (em `portal/`): `npm test`,
 `npm run typecheck`, `npm run build:client`, `./iniciar.sh` (smoke local),
 `./parar.sh`. Após editar `public/` com servidor antigo no ar: reiniciar.
