@@ -196,6 +196,22 @@ function caixaProblemaClasses(el) {
   el.className = "cartao-analise";
 }
 
+/** Transforma uma caixa de seção secundária em <details> recolhível (fechada). */
+function recolherCaixa(caixa) {
+  if (!caixa || caixa.tagName === "DETAILS") return caixa;
+  const det = document.createElement("details");
+  det.className = caixa.className;
+  const titulo = caixa.querySelector("h3");
+  if (titulo) {
+    const summary = document.createElement("summary");
+    summary.appendChild(titulo);
+    det.appendChild(summary);
+  }
+  while (caixa.firstChild) det.appendChild(caixa.firstChild);
+  caixa.replaceWith(det);
+  return det;
+}
+
 function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamento, analiseOperador, coletas, equipamentosProvedor, timeline, visitas, artigosVinculados, problema, problemasAbertos, anexos, grupoNome, grupos) {
   chamadoAtualId = chamado.id;
   $("fech-erro").textContent = "";
@@ -233,6 +249,9 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
   const secao = $("secao-detalhe");
   const div = $("detalhe");
   div.innerHTML = "";
+  const caixaLateral = $("detalhe-side-boxes");
+  if (caixaLateral) caixaLateral.innerHTML = "";
+  const destinoLateral = caixaLateral || div;
   const dl = document.createElement("dl");
   dl.className = "detalhes";
   const itens = [
@@ -262,11 +281,14 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
     );
   }
   for (const [termo, valor] of itens) {
+    const item = document.createElement("div");
+    item.className = "detalhe-info-item";
     const dt = document.createElement("dt");
     dt.textContent = termo;
     const dd = document.createElement("dd");
     dd.textContent = valor;
-    dl.append(dt, dd);
+    item.append(dt, dd);
+    dl.appendChild(item);
   }
   const efetivo = statusEfetivo(chamado);
   const chips = document.createElement("div");
@@ -487,7 +509,7 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
       p.textContent = "Nenhuma coleta solicitada ainda.";
       caixaColeta.appendChild(p);
     }
-    div.appendChild(caixaColeta);
+    destinoLateral.appendChild(caixaColeta);
   }
 
   // ---- Linha do tempo (mensagens, notas internas e eventos) ----
@@ -643,7 +665,7 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
       pVazia.textContent = "Nenhuma visita agendada para este chamado.";
       caixaVisita.appendChild(pVazia);
     }
-    div.appendChild(caixaVisita);
+    destinoLateral.appendChild(caixaVisita);
   }
 
   // ---- Base de conhecimento ----
@@ -765,7 +787,8 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
       }
     });
     caixaKb.append(inpTituloKb, inpConteudoKb, inpTagsKb, labelVincular, btnCriarKb, erroKb, okKb);
-    div.appendChild(caixaKb);
+    destinoLateral.appendChild(caixaKb);
+    recolherCaixa(caixaKb);
   }
 
   // ---- Problema-mestre relacionado ----
@@ -861,7 +884,8 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
       });
       caixaProb.appendChild(btnResolverProb);
     }
-    div.appendChild(caixaProb);
+    destinoLateral.appendChild(caixaProb);
+    recolherCaixa(caixaProb);
   }
 
   // ---- Anexos do chamado ----
@@ -924,7 +948,8 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
       pVazia.textContent = "Nenhum anexo além das fotos da triagem.";
       caixaAnexo.appendChild(pVazia);
     }
-    div.appendChild(caixaAnexo);
+    destinoLateral.appendChild(caixaAnexo);
+    recolherCaixa(caixaAnexo);
   }
 
   // ---- Link do portal do cliente (por contrato) ----
@@ -981,7 +1006,8 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
       }
     });
     caixaPortal.append(textoPortal, btnPortal, areaPortal, erroPortal);
-    div.appendChild(caixaPortal);
+    destinoLateral.appendChild(caixaPortal);
+    recolherCaixa(caixaPortal);
   }
 
   // ---- Confirmação do cliente antes de finalizar ----
@@ -1064,7 +1090,7 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
       caixaConf.appendChild(btnConf);
     }
     caixaConf.append(areaLinkConf, erroConf);
-    div.appendChild(caixaConf);
+    destinoLateral.appendChild(caixaConf);
   }
 
   if (efetivo === "aguardando" || efetivo === "expirado") {
@@ -1118,7 +1144,8 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
       }
     });
     caixaLink.append(textoLink, btnLink, areaLink);
-    div.appendChild(caixaLink);
+    destinoLateral.appendChild(caixaLink);
+    recolherCaixa(caixaLink);
   }
 
   if (testes && testes.length) {
@@ -1206,6 +1233,7 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
     }
     cartaoEquip.appendChild(dlEquip);
     div.appendChild(cartaoEquip);
+    recolherCaixa(cartaoEquip);
   }
 
   if (submissao && submissao.diagnostico) {
@@ -1253,6 +1281,7 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
     }
     cartaoDiag.append(rotuloEv, ulEv, rotuloPassos, ulPassos);
     div.appendChild(cartaoDiag);
+    recolherCaixa(cartaoDiag);
   }
 
   if (!submissao) {
@@ -1788,11 +1817,9 @@ function renderizarLista() {
     if (seloFoto) acoes.appendChild(seloFoto);
     acoes.appendChild(btn);
 
-    const rodape = document.createElement("div");
-    rodape.className = "card-rodape";
-    rodape.append(tempo, acoes);
+    linha1.append(tempo, acoes);
 
-    li.append(linha1, metaLinha, rodape);
+    li.append(linha1, metaLinha);
     li.tabIndex = 0;
     li.setAttribute("role", "button");
     li.setAttribute("aria-label", `Abrir chamado ${c.protocolo}`);
