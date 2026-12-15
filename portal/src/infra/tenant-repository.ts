@@ -104,7 +104,7 @@ export async function criarTenant(
       `INSERT INTO tenants
          (nome, slug, asn, whatsapp_number, webhook_url, medicao_url,
           access_ativo, google_permitir_cadastro, equipamentos_secret, trial_termina_em, sla_horario_inicio, sla_horario_fim, sla_dias, sla_fuso, ativo, criado_em, atualizado_em)
-       VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+       VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
     )
     .bind(
       dados.nome,
