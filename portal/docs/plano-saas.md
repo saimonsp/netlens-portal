@@ -314,6 +314,8 @@ descartado: criaria histórico falso e arriscado para ganho nulo.
 
 | 2026-12-15 | Gap Sprint 4 | ✅ Automações/escalonamento no Cron (regras por tenant), tokens de API com escopos, portal do cliente por contrato e telemetria externa por segredo; E2E em produção 9/9 (token/portal/telemetria) com limpeza verificada; 183/183 testes |
 
+| 2026-12-15 | Pós-F (Sprint 5) | ✅ Portal `/admin` separado (provedores/config/export LGPD/health só do admin da plataforma), KB no portal do cliente, exportação completa sem segredos; 188/188 testes, deploy workers.dev |
+
 Comandos de conferência (em `portal/`): `npm test`,
 `npm run typecheck`, `npm run build:client`, `./iniciar.sh` (smoke local),
 `./parar.sh`. Após editar `public/` com servidor antigo no ar: reiniciar.

@@ -66,6 +66,10 @@ Baseline pré-refactor (checkpoint sobre a 0.1.0; ainda sem bump de versão).
   chamados e abre problema novo) e telemetria externa por segredo
   (ACS/ERP empurra dados técnicos concluídos).
 
+- **Portal de administração separado (`/admin`):** provedores, configuração
+  do tenant, exportação completa (LGPD, sem segredos) e saúde detalhada —
+  fora do painel operacional do tenant. KB também no portal do cliente.
+
 ### Segurança
 
 - Rate-limit de login (5 falhas/15 min → 429); tokens de recuperação com
