@@ -312,6 +312,8 @@ descartado: criaria histórico falso e arriscado para ganho nulo.
 
 | 2026-12-14 | Gap Sprint 3 | ✅ Grupos/filas + função operacional (técnico/financeiro/visualizador) com guardas, problema-mestre vinculável, SLA em horário comercial por tenant, anexos (JPEG/PNG/PDF), resumo semanal de SLA no Cron; deploy + 175/175 testes |
 
+| 2026-12-15 | Gap Sprint 4 | ✅ Automações/escalonamento no Cron (regras por tenant), tokens de API com escopos, portal do cliente por contrato e telemetria externa por segredo; E2E em produção 9/9 (token/portal/telemetria) com limpeza verificada; 183/183 testes |
+
 Comandos de conferência (em `portal/`): `npm test`,
 `npm run typecheck`, `npm run build:client`, `./iniciar.sh` (smoke local),
 `./parar.sh`. Após editar `public/` com servidor antigo no ar: reiniciar.

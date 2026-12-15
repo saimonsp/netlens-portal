@@ -59,6 +59,13 @@ Baseline pré-refactor (checkpoint sobre a 0.1.0; ainda sem bump de versão).
   raiz, anexos do chamado (JPEG/PNG/PDF até 5 MB), SLA em horário
   comercial configurável por tenant e resumo semanal de SLA agendado.
 
+- **Integrações e automações (Sprint 4):** regras de automação por tenant
+  (SLA vencido escala para grupo e avisa; chamado sem responsável há 24h
+  avisa), tokens de API por tenant com escopos de leitura/criação para
+  ERP/CRM, portal do cliente por contrato (link mágico de 30 dias: lista
+  chamados e abre problema novo) e telemetria externa por segredo
+  (ACS/ERP empurra dados técnicos concluídos).
+
 ### Segurança
 
 - Rate-limit de login (5 falhas/15 min → 429); tokens de recuperação com

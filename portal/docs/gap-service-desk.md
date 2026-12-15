@@ -1,6 +1,6 @@
 # Gap analysis — NetLens vs. service desk padrão
 
-Levantamento em 2026-12-14 (Sprints 1–2 implementadas no mesmo dia — ver Roadmap), comparando o que está implementado (com
+Levantamento em 2026-12-14 (Sprints 1–4 implementadas no mesmo dia — ver Roadmap), comparando o que está implementado (com
 evidência no código) com o núcleo esperado de um service desk
 (incidente/requisição, SLA, comunicação, conhecimento, satisfação,
 relatórios, automação, integrações e governança). Prioridade: **P0**
@@ -53,8 +53,7 @@ impede operação madura, **P1** melhora forte de eficiência/qualidade,
    categorias/tipos/tags configuráveis; agenda de visitas; KB mínima.
 3. **Sprint 3 ✅ implementada 2026-12-14:** filas/grupos e papéis (técnico/financeiro/visualizador); Problema-mestre; anexos múltiplos; SLA em horário comercial por tenant; resumo semanal de SLA agendado;
    relatórios de SLA/aging agendados.
-4. **Sprint 4:** SLA com horário comercial; automações/escalonamento;
-   integrações ERP/TR-069/API pública; portal do cliente.
+4. **Sprint 4 ✅ implementada 2026-12-14:** SLA com horário comercial (antecipada p/ Sprint 3); automações/escalonamento por regras do tenant; tokens de API por tenant com escopos; portal do cliente por contrato (lista + abre problema); telemetria externa via segredo (a porta de entrada p/ ACS/TR-069 — o protocolo CWMP nativo continua evolução futura, pois quem fala TR-069 é o ACS do provedor).
 
 ## Fora do escopo padrão (decisões já tomadas, não reabrir)
 
