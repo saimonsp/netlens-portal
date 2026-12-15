@@ -25,11 +25,11 @@ function abrirDb() {
   });
 }
 
-async function comStore(modo, fn, store = STORE) {
+async function comStore(modo, fn, nomeStore = STORE) {
   const db = await abrirDb();
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(store, modo);
-    const store = tx.objectStore(STORE);
+    const tx = db.transaction(nomeStore, modo);
+    const store = tx.objectStore(nomeStore);
     const req = fn(store);
     tx.oncomplete = () => resolve(req.result);
     tx.onerror = () => reject(tx.error);

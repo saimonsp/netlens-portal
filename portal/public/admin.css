@@ -25,7 +25,6 @@ a.menu-item { text-decoration: none; }
 .admin-item-titulo { font-weight: 700; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .admin-item-meta { color: var(--cor-suave); font-size: 0.85rem; margin-top: 2px; }
 .admin-item-acoes { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.admin-item-acoes .secundario { min-height: 34px; padding: 5px 11px; font-size: 0.85rem; }
 
 .admin-acoes-form { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .admin-form-cabecalho {
