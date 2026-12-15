@@ -2471,6 +2471,7 @@ async function carregarGrupos() {
 
 void carregarCategorias();
 void carregarGrupos();
+void carregarListaGrupos();
 
 async function carregarUsuarioAtual() {
   try {
@@ -2811,6 +2812,43 @@ function definirFormUsuarioAberto(aberto) {
 $("btn-novo-usuario").addEventListener("click", () =>
   definirFormUsuarioAberto($("cartao-form-usuario").hidden),
 );
+async function carregarListaGrupos() {
+  try {
+    const dados = await lerJson(await fetch("/atendimento/api/grupos"));
+    const ul = $("lista-grupos");
+    if (!ul) return;
+    ul.innerHTML = "";
+    for (const g of dados.grupos || []) {
+      const li = document.createElement("li");
+      li.textContent = g.nome;
+      ul.appendChild(li);
+    }
+  } catch {
+    // grupos são complementares à lista de usuários
+  }
+}
+
+$("form-grupo").addEventListener("submit", async (evento) => {
+  evento.preventDefault();
+  $("grupo-erro").textContent = "";
+  $("grupo-ok").textContent = "";
+  try {
+    await lerJson(
+      await fetch("/atendimento/api/grupos", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ nome: $("grupo-nome-novo").value }),
+      }),
+    );
+    $("grupo-ok").textContent = "Grupo cadastrado.";
+    $("form-grupo").reset();
+    await carregarGrupos();
+    await carregarListaGrupos();
+  } catch (e) {
+    $("grupo-erro").textContent = e.message;
+  }
+});
+
 $("btn-cancelar-usuario").addEventListener("click", () => {
   $("form-usuario").reset();
   definirFormUsuarioAberto(false);

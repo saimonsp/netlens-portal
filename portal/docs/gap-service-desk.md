@@ -51,7 +51,7 @@ impede operação madura, **P1** melhora forte de eficiência/qualidade,
    de notificação existentes).
 2. **Sprint 2:** status `resolvido`/`pendente-cliente` + pausa de SLA;
    categorias/tipos/tags configuráveis; agenda de visitas; KB mínima.
-3. **Sprint 3:** filas/grupos e papéis; Problema-mestre; anexos múltiplos;
+3. **Sprint 3 ✅ implementada 2026-12-14:** filas/grupos e papéis (técnico/financeiro/visualizador); Problema-mestre; anexos múltiplos; SLA em horário comercial por tenant; resumo semanal de SLA agendado;
    relatórios de SLA/aging agendados.
 4. **Sprint 4:** SLA com horário comercial; automações/escalonamento;
    integrações ERP/TR-069/API pública; portal do cliente.

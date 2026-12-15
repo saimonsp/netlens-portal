@@ -53,6 +53,12 @@ Baseline pré-refactor (checkpoint sobre a 0.1.0; ainda sem bump de versão).
   detalhe. Zoom nas fotos do painel e animação de fluxo durante os testes
   de velocidade do cliente.
 
+- **Operação de service desk (Sprint 3):** grupos/filas de atendimento,
+  função operacional por usuário (técnico/financeiro/visualizador com
+  guardas de permissão), problema-mestre ligando chamados à mesma causa
+  raiz, anexos do chamado (JPEG/PNG/PDF até 5 MB), SLA em horário
+  comercial configurável por tenant e resumo semanal de SLA agendado.
+
 ### Segurança
 
 - Rate-limit de login (5 falhas/15 min → 429); tokens de recuperação com

@@ -561,6 +561,19 @@
           </form>
         </section>
 
+        <section class="cartao" aria-label="Grupos de atendimento">
+          <h3>Grupos/filas de atendimento</h3>
+          <form id="form-grupo">
+            <label class="campo">Nome do grupo
+              <input type="text" id="grupo-nome-novo" required maxlength="80" autocomplete="off" placeholder="Ex.: Campo, Rede, Suporte N1">
+            </label>
+            <button type="submit" class="secundario">Cadastrar grupo</button>
+            <p class="mensagem-ok" id="grupo-ok" role="status"></p>
+            <p class="mensagem-erro" id="grupo-erro" role="alert"></p>
+          </form>
+          <ul id="lista-grupos" class="coletas-lista"></ul>
+        </section>
+
         <section class="cartao" aria-label="Lista de usuários">
           <label class="campo">Buscar usuário
             <input type="search" id="busca-usuario" placeholder="Nome ou e-mail…" autocomplete="off">

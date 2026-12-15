@@ -310,6 +310,8 @@ descartado: criaria histórico falso e arriscado para ganho nulo.
 
 | 2026-12-14 | Gap Sprint 1–2 | ✅ Timeline/notas/reabertura/CSAT/duplicidade/visões/alertas SLA (S1) e status derivados com pausa de SLA, taxonomia configurável, agenda de visitas e KB (S2); deploy workers.dev a cada fatia, 167/167 testes |
 
+| 2026-12-14 | Gap Sprint 3 | ✅ Grupos/filas + função operacional (técnico/financeiro/visualizador) com guardas, problema-mestre vinculável, SLA em horário comercial por tenant, anexos (JPEG/PNG/PDF), resumo semanal de SLA no Cron; deploy + 175/175 testes |
+
 Comandos de conferência (em `portal/`): `npm test`,
 `npm run typecheck`, `npm run build:client`, `./iniciar.sh` (smoke local),
 `./parar.sh`. Após editar `public/` com servidor antigo no ar: reiniciar.
