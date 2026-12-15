@@ -7,6 +7,17 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.6.0] - 2026-12-15
+
+### Alterado
+
+- **Agenda em calendário semanal:** a lista poluída virou grade de 7 dias
+  (Seg–Dom) com navegação entre semanas, dia atual destacado, cartões de
+  visita por horário/status (agendada, realizada, cancelada, reagendada
+  com ↻) e painel de ações ao clicar; KPIs compactos em uma linha e
+  "precisa reagendar" recolhido em detalhes. Sem mudança de backend
+  (reusa `GET /atendimento/api/agenda?de=&ate=`).
+
 ## [0.5.0] - 2026-12-15
 
 ### Adicionado

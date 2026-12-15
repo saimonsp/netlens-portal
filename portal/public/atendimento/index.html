@@ -638,49 +638,37 @@
       <div class="secao-topo">
         <div>
           <h2 id="titulo-agenda">Agenda de visitas</h2>
-          <p class="chamado-meta">Agendadas, realizadas, atrasadas e quem precisa reagendar.</p>
+          <p class="chamado-meta">Calendário semanal — clique numa visita para concluir, cancelar ou reagendar.</p>
         </div>
       </div>
 
-      <div class="metricas">
-        <div class="metrica">
-          <span class="metrica-numero" id="agenda-kpi-hoje">—</span>
-          <span class="metrica-rotulo">Hoje</span>
-        </div>
-        <div class="metrica">
-          <span class="metrica-numero erro" id="agenda-kpi-atrasadas">—</span>
-          <span class="metrica-rotulo">Atrasadas</span>
-          <span class="metrica-sub">janela vencida sem realização</span>
-        </div>
-        <div class="metrica">
-          <span class="metrica-numero aviso" id="agenda-kpi-precisa">—</span>
-          <span class="metrica-rotulo">Precisa reagendar</span>
-          <span class="metrica-sub">vencidas + não produtivas sem retorno</span>
-        </div>
-        <div class="metrica">
-          <span class="metrica-numero ok" id="agenda-kpi-realizadas">—</span>
-          <span class="metrica-rotulo">Realizadas (30d)</span>
-        </div>
+      <div class="filtros" aria-label="Navegação da semana">
+        <button type="button" class="secundario" id="btn-agenda-ant">← Semana anterior</button>
+        <strong id="agenda-semana-rotulo">Semana atual</strong>
+        <button type="button" class="secundario" id="btn-agenda-hoje">Hoje</button>
+        <button type="button" class="secundario" id="btn-agenda-prox">Próxima semana →</button>
       </div>
+      <p class="chamado-meta">
+        Hoje: <strong id="agenda-kpi-hoje">—</strong> ·
+        Atrasadas: <strong id="agenda-kpi-atrasadas">—</strong> ·
+        Precisa reagendar: <strong id="agenda-kpi-precisa">—</strong> ·
+        Realizadas (30d): <strong id="agenda-kpi-realizadas">—</strong>
+      </p>
 
-      <div class="cartao" id="bloco-precisa-reagendar" hidden>
-        <h3>Precisa reagendar</h3>
+      <details class="cartao" id="bloco-precisa-reagendar">
+        <summary>Precisa reagendar (<span id="agenda-precisa-count">0</span>)</summary>
         <ul id="lista-precisa" class="coletas-lista"></ul>
-      </div>
-
-      <div class="filtros" role="group" aria-label="Filtrar agenda">
-        <button type="button" class="chip-agenda" data-filtro-agenda="hoje">Hoje</button>
-        <button type="button" class="chip-agenda" data-filtro-agenda="atrasadas">Atrasadas</button>
-        <button type="button" class="chip-agenda ativa" data-filtro-agenda="proximas">Próximas 7 dias</button>
-        <button type="button" class="chip-agenda" data-filtro-agenda="realizadas">Realizadas</button>
-        <button type="button" class="chip-agenda" data-filtro-agenda="nao_produtivas">Não produtivas</button>
-        <button type="button" class="chip-agenda" data-filtro-agenda="reagendadas">Reagendadas</button>
-        <button type="button" class="chip-agenda" data-filtro-agenda="todas">Todas (90d)</button>
-      </div>
+        <p id="precisa-vazia" class="chamado-meta">Nenhuma visita precisando reagendar.</p>
+      </details>
 
       <div class="cartao">
-        <ul id="lista-agenda" class="coletas-lista"></ul>
-        <p id="agenda-vazia" class="chamado-meta">Nenhuma visita neste filtro.</p>
+        <div id="agenda-grade" class="agenda-grade"></div>
+        <p id="agenda-vazia" class="chamado-meta" hidden>Nenhuma visita nesta semana.</p>
+      </div>
+
+      <div class="cartao" id="agenda-detalhe" hidden>
+        <h3>Visita selecionada</h3>
+        <ul id="agenda-detalhe-lista" class="coletas-lista"></ul>
       </div>
     </section>
 
