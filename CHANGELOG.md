@@ -7,6 +7,23 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.11.0] - 2026-12-15
+
+### Adicionado
+
+- **Portal do cliente por chamado:** na lista do contrato, "Ver" abre o
+  detalhe do chamado com resumo (status, sintoma, diagnóstico, prazo),
+  próxima visita agendada, conversa completa (sem notas internas),
+  envio de mensagens e confirmação de resolução com CSAT — tudo pelo
+  mesmo link mágico do contrato, sem senha. Novos endpoints
+  `GET /api/portal/:token/chamados/:protocolo` e POST
+  `.../mensagens` / `.../confirmar` (protocolo de outro contrato → 404).
+
+### Alterado
+
+- Inputs de todos os tipos textuais (search, e-mail, senha, datas)
+  entram na regra base única de altura/borda/fundo.
+
 ## [0.10.0] - 2026-12-15
 
 ### Adicionado

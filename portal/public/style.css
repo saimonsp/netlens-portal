@@ -135,7 +135,7 @@ section.cartao h2 { font-size: 1.1rem; margin-top: 0; }
 label.campo { display: block; margin: 12px 0; font-weight: 600; }
 label.campo small { display: block; font-weight: 400; color: var(--cor-suave); margin-top: 2px; }
 
-input:not([type]), input[type="text"], input[type="number"], select, textarea {
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]), select, textarea {
   width: 100%;
   min-height: 42px;
   margin-top: 6px;

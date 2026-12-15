@@ -1,7 +1,10 @@
 import {
+  confirmarNoPortal,
   criarProblemaNoPortal,
   listarArtigosDoPortal,
   listarChamadosDoPortalDb,
+  obterDetalheDoPortal,
+  responderNoPortal,
   resolverPortalToken,
 } from "../application/integracoes";
 import type { Env } from "../env";
@@ -62,4 +65,60 @@ export async function listarKbPortal(
   const url = new URL(request.url);
   const artigos = await listarArtigosDoPortal(env.DB, portal, url.searchParams.get("busca"));
   return json({ artigos });
+}
+
+/** GET /api/portal/<token>/chamados/<protocolo> — detalhe + timeline pública. */
+export async function detalhePortal(
+  request: Request,
+  env: Env,
+  token: string,
+  protocolo: string,
+): Promise<Response> {
+  const portal = await resolverPortalToken(env.DB, token).catch(() => null);
+  if (!portal) return erro(404, "Link do portal inválido ou expirado.");
+  const r = await obterDetalheDoPortal(env.DB, portal, protocolo);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ detalhe: r.detalhe });
+}
+
+/** POST /api/portal/<token>/chamados/<protocolo>/mensagens — cliente responde. */
+export async function responderPortal(
+  request: Request,
+  env: Env,
+  token: string,
+  protocolo: string,
+): Promise<Response> {
+  const portal = await resolverPortalToken(env.DB, token).catch(() => null);
+  if (!portal) return erro(404, "Link do portal inválido ou expirado.");
+  let corpo: Record<string, unknown> | undefined;
+  let corpoValido = true;
+  try {
+    corpo = (await request.json()) as Record<string, unknown>;
+  } catch {
+    corpoValido = false;
+  }
+  const r = await responderNoPortal(env.DB, portal, protocolo, { corpoValido, corpo });
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ evento: r.evento }, 201);
+}
+
+/** POST /api/portal/<token>/chamados/<protocolo>/confirmar — cliente confirma a resolução. */
+export async function confirmarPortal(
+  request: Request,
+  env: Env,
+  token: string,
+  protocolo: string,
+): Promise<Response> {
+  const portal = await resolverPortalToken(env.DB, token).catch(() => null);
+  if (!portal) return erro(404, "Link do portal inválido ou expirado.");
+  let corpo: Record<string, unknown> | undefined;
+  let corpoValido = true;
+  try {
+    corpo = (await request.json()) as Record<string, unknown>;
+  } catch {
+    corpoValido = false;
+  }
+  const r = await confirmarNoPortal(env.DB, portal, protocolo, { corpoValido, corpo });
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ resolvido: r.resolvido });
 }
