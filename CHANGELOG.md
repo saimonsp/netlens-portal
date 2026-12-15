@@ -7,7 +7,15 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
-Baseline pré-refactor (checkpoint sobre a 0.1.0; ainda sem bump de versão).
+## [0.2.0] - 2026-12-15
+
+Primeira release do NetLens como SaaS multi-tenant de service desk para
+provedores (sai da versão-piloto 0.1.0): multi-tenancy com assinaturas,
+triagem com confirmação do cliente e análise ANATEL/RGC, operação de
+campo offline, service desk completo (timeline, SLA comercial, base de
+conhecimento, visitas, grupos, automações, portal do cliente e tokens de
+API) e portal de administração da plataforma em `/admin`. Deploy no
+Cloudflare Workers (D1/R2) em https://netlens-portal.netlens-portal.workers.dev
 
 ### Adicionado
 
