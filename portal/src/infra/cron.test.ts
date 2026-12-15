@@ -98,6 +98,7 @@ describe("executarCron", () => {
     const r = await executarCron(env, new Date("2026-12-15T03:00:00.000Z"));
     expect(r.sessoesOk).toBe(true);
     expect(r.metricasDias).toBe(1);
+    expect(r.visitasPrecisandoReagendar).toBe(0);
     expect(r.limpeza).toEqual({
       chamadosRemovidos: 0,
       fotosRemovidas: 0,

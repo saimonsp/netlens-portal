@@ -7,6 +7,17 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.10.0] - 2026-12-15
+
+### Adicionado
+
+- **Alerta diário de agenda no Cron:** o job diário lista as visitas que
+  precisando reagendar (vencidas sem realização + não produtivas sem
+  retomada) por tenant e avisa pelos canais configurados (webhook do
+  tenant, e-mail Resend e WhatsApp Cloud API, com precedência da config
+  do tenant). Sem canais configurados, nada é enviado (o painel segue
+  como fonte). Resultado do Cron expõe `visitasPrecisandoReagendar`.
+
 ## [0.9.0] - 2026-12-15
 
 ### Adicionado

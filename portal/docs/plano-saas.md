@@ -326,25 +326,24 @@ Comandos de conferência (em `portal/`): `npm test`,
 
 ## 7. Próximo passo exato
 
-**Fase F — produção (no ar em workers.dev; faltam só itens do dono):**
-feito: login, D1 real (`94b8190e…`), R2 ativado+bucket, migrations remotas
-0001–0017, deploy `netlens-portal.netlens-portal.workers.dev` e smoke.
-Falta, nesta ordem:
-1. **Criar o primeiro admin** em https://netlens-portal.netlens-portal.workers.dev/login
-   (nome/e-mail/senha escolhidos pelo dono; o banco remoto está vazio).
-2. **Segredos** (`wrangler secret put` no `portal/`, nunca no chat):
-   `ASSINATURA_WEBHOOK_SECRET`, `GOOGLE_CLIENT_ID/SECRET`,
-   `RESEND_API_KEY`, `WHATSAPP_API_TOKEN` (os que forem usar).
-3. **Config do provedor** na linha do tenant 1 (nome/ASN/WhatsApp/webhook/
-   medição): via SQL remoto ou novo endpoint admin — hoje são os defaults.
-4. **Domínio**: anexar ao Worker (dashboard ou `routes` no wrangler.jsonc),
-   depois `workers_dev: false` e redeploy.
-5. **Gateway de pagamento**: escolher e ligar ao webhook de assinaturas.
-6. Smoke completo em produção (roteiro manual, Android/iPhone) + piloto
-   com ~10 chamados reais. Rollback: `wrangler rollback` / redeploy da tag.
-Uso em desenvolvimento segue folgado no free tier (poucas requisições/dia).
+**Sistema no ar e completo (release 0.10.0, workers.dev). Falta só a operação do dono:**
 
-Se a conversa for restaurada: **“executar plano”** retoma exatamente aqui.
+1. **Piloto com chamados reais** — roteiro `portal/docs/roteiro-teste-manual.md`
+   (Android/iPhone, ≤5 min/chamado) e calibração de limites/SLA a partir do uso.
+2. **ASN real do tenant 1** em Admin → Provedores → Configurar (hoje `0` = não medido).
+3. **Segredos opcionais** (`wrangler secret put`, nunca no chat): Resend,
+   WhatsApp Cloud API e `ASSINATURA_WEBHOOK_SECRET` — sem eles, alertas só
+   por webhook/e-mail do tenant quando configurados; recurso segue desligado.
+4. **Domínio próprio** quando disponível: anexar ao Worker, `workers_dev: false`
+   e redeploy (hoje só o `workers.dev`).
+5. **Gateway de pagamento**: escolher (Asaas/Stripe/...) e ligar ao webhook
+   de assinaturas (contrato fail-closed pronto).
+6. **Coletor na rede do provedor** (`portal/coletor/coletor.py --coletas`) para
+   as coletas remotas concluírem de verdade.
+
+Dados de amostra em produção (contratos 1001–1008 e 3001–3024, usuários
+`@netguara.ex` com senha `amostra123`) servem para navegação/teste e devem
+ser removidos antes da operação real (chamados expiram pela retenção de 30d).
 
 ## Backlog anotado
 

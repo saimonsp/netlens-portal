@@ -263,3 +263,76 @@ export async function avisarEventoAutomacao(
   }
   await Promise.allSettled(promessas);
 }
+
+/** Resumo diário ao provedor: visitas vencidas / não produtivas sem retomada. */
+export async function avisarVisitasPrecisando(
+  env: Env,
+  aviso: {
+    tenantId: number;
+    itens: {
+      protocolo: string | null;
+      codigoContrato: string | null;
+      tecnico: string;
+      janelaFim: string;
+      motivoPrecisa: string;
+    }[];
+  },
+): Promise<void> {
+  if (!aviso.itens.length) return;
+  const tenant = await buscarTenantPorId(env.DB, aviso.tenantId).catch(() => null);
+  const vencidas = aviso.itens.filter((i) => i.motivoPrecisa === "vencida").length;
+  const naoProdutivas = aviso.itens.length - vencidas;
+  const linhas = aviso.itens.slice(0, 10).map((i) => {
+    const rotulo = i.motivoPrecisa === "vencida" ? "vencida sem realização" : "não produtiva";
+    return `- ${i.protocolo || "?"} (${i.codigoContrato || "?"}) · ${i.tecnico} · janela até ${new Date(i.janelaFim).toLocaleString("pt-BR")} · ${rotulo}`;
+  });
+  const texto =
+    `NetLens: ${aviso.itens.length} visita(s) precisam de (re)agendamento ` +
+    `(${vencidas} vencida(s), ${naoProdutivas} nao produtiva(s) sem retomada):\n` +
+    linhas.join("\n") +
+    (aviso.itens.length > 10 ? `\n… e mais ${aviso.itens.length - 10} na Agenda do painel.` : "");
+  const promessas: Promise<void>[] = [];
+  const webhookUrl = tenant?.webhook_url?.trim() || env.WEBHOOK_URL;
+  if (webhookUrl) {
+    promessas.push(
+      postJson(webhookUrl, {
+        tipo: "visitas_precisando_reagendar",
+        tenantId: aviso.tenantId,
+        total: aviso.itens.length,
+        vencidas,
+        naoProdutivas,
+        itens: aviso.itens.slice(0, 50),
+      }),
+    );
+  }
+  const emailPara = tenant?.alerta_email_to?.trim() || undefined;
+  if (emailConfigurado(env, emailPara)) {
+    promessas.push(
+      enviarEmailTexto(
+        env,
+        `NetLens: ${aviso.itens.length} visita(s) precisando reagendar`,
+        texto,
+        emailPara,
+      ),
+    );
+  }
+  const whatsappPara = tenant?.alerta_whatsapp_to?.trim() || env.ALERTA_WHATSAPP_TO;
+  if (whatsappConfigurado(env, whatsappPara)) {
+    const base = env.WHATSAPP_API_URL?.trim()
+      ? env.WHATSAPP_API_URL
+      : "https://graph.facebook.com/v21.0";
+    promessas.push(
+      postJson(
+        `${base.replace(/\/$/, "")}/${env.WHATSAPP_PHONE_ID}/messages`,
+        {
+          messaging_product: "whatsapp",
+          to: whatsappPara,
+          type: "text",
+          text: { body: texto },
+        },
+        { authorization: `Bearer ${env.WHATSAPP_API_TOKEN}` },
+      ),
+    );
+  }
+  await Promise.allSettled(promessas);
+}
