@@ -103,7 +103,7 @@ function fracaoEnv(valor: string | undefined, padrao: number): number {
   return Number.isFinite(n) && n >= 1 && n <= 99 ? n / 100 : padrao;
 }
 
-function lerLimites(env: Env): LimitesDiagnostico {
+export function lerLimites(env: Env): LimitesDiagnostico {
   return {
     caboMinimoFracaoPlano: fracaoEnv(env.LIMITE_CABO_PCT, LIMITES_PADRAO.caboMinimoFracaoPlano),
     wifiLadoMinimoFracaoCabo: fracaoEnv(env.LIMITE_WIFI_LADO_PCT, LIMITES_PADRAO.wifiLadoMinimoFracaoCabo),

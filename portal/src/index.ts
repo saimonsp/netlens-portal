@@ -77,7 +77,15 @@ import {
   listarVisitasDoChamado,
   resolverProblema,
   vincularProblema,
+  criarRegra,
+  criarToken,
+  gerarPortalLink,
+  listarRegras,
+  listarTokens,
+  coletorTelemetria,
+  revogarToken,
 } from "./http/servicedesk";
+import { criarChamadoPortal, obterPortal } from "./http/portal";
 import { webhookAssinatura } from "./http/assinatura";
 import { decidirCampo, listarPendentes, registrarCampo } from "./http/campo";
 import { bloquearSeAssinaturaVencida, tenantBloqueado } from "./http/bloqueio";
@@ -96,6 +104,18 @@ export default {
       }
       const negadoFuncao = await guardarFuncao(request, env);
       if (negadoFuncao) return negadoFuncao;
+      const identidadeToken = await identidadeAtendente(request, env).catch(() => null);
+      if (identidadeToken?.viaApiToken) {
+        const escopos = identidadeToken.escoposApi ?? [];
+        const ehCriar =
+          request.method === "POST" && pathname === "/atendimento/api/chamados";
+        const permitido = ehCriar
+          ? escopos.includes("chamados:criar")
+          : request.method === "GET" && escopos.includes("chamados:ler");
+        if (!permitido) {
+          return erro(403, "Token de API sem permissão para esta operação.");
+        }
+      }
 
       const acaoChamado = pathname.match(
         /^\/atendimento\/api\/chamados\/(\d+)\/(mensagens|notas|reabrir)$/,
@@ -161,6 +181,30 @@ export default {
         return anexosChamado[2]
           ? baixarAnexo(request, env, Number(anexosChamado[1]), Number(anexosChamado[2]))
           : listarAnexosDoChamado(request, env, Number(anexosChamado[1]));
+      }
+      if (pathname === "/atendimento/api/regras-automacao" && request.method === "GET") {
+        return listarRegras(request, env);
+      }
+      if (pathname === "/atendimento/api/regras-automacao" && request.method === "POST") {
+        return criarRegra(request, env);
+      }
+      if (pathname === "/atendimento/api/api-tokens" && request.method === "GET") {
+        return listarTokens(request, env);
+      }
+      if (pathname === "/atendimento/api/api-tokens" && request.method === "POST") {
+        return criarToken(request, env);
+      }
+      const revogarTokenMatch = pathname.match(
+        /^\/atendimento\/api\/api-tokens\/(\d+)\/revogar$/,
+      );
+      if (revogarTokenMatch && request.method === "POST") {
+        return revogarToken(request, env, Number(revogarTokenMatch[1]));
+      }
+      const portalLinkMatch = pathname.match(
+        /^\/atendimento\/api\/contratos\/([^/]+)\/portal-link$/,
+      );
+      if (portalLinkMatch && request.method === "POST") {
+        return gerarPortalLink(request, env, decodeURIComponent(portalLinkMatch[1]));
       }
       if (pathname === "/atendimento/api/categorias" && request.method === "GET") {
         return listarCategorias(request, env);
@@ -325,6 +369,22 @@ export default {
         return erro(403, "Assinatura bloqueada. Regularize o pagamento para continuar.");
       }
       return registrarCampo(request, env);
+    }
+
+    // ---- Portal do cliente por contrato (link mágico) ----
+    const paginaPortal = pathname.match(/^\/portal\/([^/]+)$/);
+    if (paginaPortal) {
+      return servirAsset(env, new URL("/portal.html", url.origin));
+    }
+    const portalApi = pathname.match(/^\/api\/portal\/([^/]+)(?:\/chamados)?$/);
+    if (portalApi && request.method === "GET") {
+      return obterPortal(request, env, decodeURIComponent(portalApi[1]));
+    }
+    if (portalApi && request.method === "POST") {
+      return criarChamadoPortal(request, env, decodeURIComponent(portalApi[1]), ctx);
+    }
+    if (pathname === "/api/coletor/telemetria" && request.method === "POST") {
+      return coletorTelemetria(request, env);
     }
 
     // ---- Coletor na rede do provedor (segredo do tenant/global) ----

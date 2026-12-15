@@ -19,6 +19,18 @@ import {
   resolverProblemaMestre,
   vincularProblema as vincularProblemaApp,
 } from "../application/operacao";
+import {
+  criarRegraAutomacao,
+  listarRegrasDoTenant,
+} from "../application/automacoes";
+import {
+  criarTokenApi,
+  gerarLinkPortal,
+  listarTokensApi,
+  revogarTokenApi,
+} from "../application/integracoes";
+import { registrarTelemetriaExterna } from "../application/equipamentos";
+import { resolverTenantDoColetor } from "./equipamentos";
 import type { Env } from "../env";
 import { erro, json } from "../util";
 import { identidadeAtendente } from "./auth";
@@ -272,4 +284,73 @@ export async function guardarFuncao(request: Request, env: Env): Promise<Respons
     }
   }
   return null;
+}
+
+/** GET /atendimento/api/regras-automacao */
+export async function listarRegras(request: Request, env: Env): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await listarRegrasDoTenant(env.DB, identidade);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ regras: r.regras });
+}
+
+/** POST /atendimento/api/regras-automacao */
+export async function criarRegra(request: Request, env: Env): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const entrada = await corpoJsonOpcional(request);
+  const r = await criarRegraAutomacao(env.DB, identidade, entrada);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ regra: r.regra }, 201);
+}
+
+/** GET /atendimento/api/api-tokens (admin) */
+export async function listarTokens(request: Request, env: Env): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await listarTokensApi(env.DB, identidade);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ tokens: r.tokens });
+}
+
+/** POST /atendimento/api/api-tokens (admin) — o token cru aparece uma única vez. */
+export async function criarToken(request: Request, env: Env): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const entrada = await corpoJsonOpcional(request);
+  const r = await criarTokenApi(env.DB, identidade, entrada);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ token: r.token, resumo: r.resumo }, 201);
+}
+
+/** POST /atendimento/api/api-tokens/:id/revogar (admin) */
+export async function revogarToken(
+  request: Request,
+  env: Env,
+  tokenId: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await revogarTokenApi(env.DB, identidade, tokenId);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ id: r.id, ativo: false });
+}
+
+/** POST /atendimento/api/contratos/:codigo/portal-link — link do portal do cliente (30 dias). */
+export async function gerarPortalLink(
+  request: Request,
+  env: Env,
+  codigoContrato: string,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await gerarLinkPortal(env.DB, identidade, decodeURIComponent(codigoContrato));
+  if (!r.ok) return erro(r.status, r.erro);
+  const url = new URL(request.url);
+  return json({ link: `${url.origin}/portal/${r.token}`, tokenExpiraEm: r.expiraEm }, 201);
+}
+
+/** POST /api/coletor/telemetria — sistema externo (ACS/ERP) empurra dados técnicos concluídos. */
+export async function coletorTelemetria(request: Request, env: Env): Promise<Response> {
+  const resolvido = await resolverTenantDoColetor(request, env);
+  if ("resposta" in resolvido) return resolvido.resposta;
+  const entrada = await corpoJsonOpcional(request);
+  const r = await registrarTelemetriaExterna(env.DB, resolvido.tenantId, entrada);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ id: r.id, status: r.status }, 201);
 }

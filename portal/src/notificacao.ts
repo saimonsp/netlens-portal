@@ -231,3 +231,35 @@ export async function avisarResumoSLA(
   }
   await Promise.allSettled(promessas);
 }
+
+/** Aviso de automação/escalonamento ao provedor (webhook/e-mail configurados). */
+export async function avisarEventoAutomacao(
+  env: Env,
+  alvo: { tenantId: number; tipo: string; protocolo: string; detalhe: string },
+): Promise<void> {
+  const tenant = await buscarTenantPorId(env.DB, alvo.tenantId).catch(() => null);
+  const promessas: Promise<void>[] = [];
+  const webhookUrl = tenant?.webhook_url?.trim() || env.WEBHOOK_URL;
+  if (webhookUrl) {
+    promessas.push(
+      postJson(webhookUrl, {
+        tipo: alvo.tipo,
+        tenantId: alvo.tenantId,
+        protocolo: alvo.protocolo,
+        detalhe: alvo.detalhe,
+      }),
+    );
+  }
+  const emailPara = tenant?.alerta_email_to?.trim() || undefined;
+  if (emailConfigurado(env, emailPara)) {
+    promessas.push(
+      enviarEmailTexto(
+        env,
+        `NetLens: ${alvo.tipo} — ${alvo.protocolo}`,
+        `${alvo.detalhe}\nChamado ${alvo.protocolo}.`,
+        emailPara,
+      ),
+    );
+  }
+  await Promise.allSettled(promessas);
+}

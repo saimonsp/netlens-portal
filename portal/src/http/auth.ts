@@ -2,6 +2,7 @@ import type { Env } from "../env";
 import { enviarEmailTexto } from "../notificacao";
 import { erro, gerarToken, json } from "../util";
 import { resolverIdentidade, type Identidade } from "../application/identidade";
+import { identidadePorTokenApi } from "./api-token";
 import { resolverTenantPadraoId } from "../infra/tenant-repository";
 import {
   criarSessao as criarSessaoApp,
@@ -83,11 +84,13 @@ export async function identidadeAtendente(
   request: Request,
   env: Env,
 ): Promise<Identidade | null> {
-  return resolverIdentidade(env.DB, {
+  const porSessao = await resolverIdentidade(env.DB, {
     tokenSessao: tokenDoCookie(request),
     devMode: env.DEV_MODE === "1",
     emailAccess: request.headers.get("CF-Access-Authenticated-User-Email"),
   });
+  if (porSessao) return porSessao;
+  return identidadePorTokenApi(request, env);
 }
 
 /** Bloqueia a API do atendente sem identidade (mantém o contrato 401). */

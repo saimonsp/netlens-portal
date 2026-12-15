@@ -6,6 +6,7 @@ import {
 } from "../infra/tenant-repository";
 import { inserirUsuario } from "../infra/usuario-repository";
 import { agoraIso, hashSenha } from "../util";
+import { semearRegrasPadrao } from "./automacoes";
 import type { Identidade } from "./identidade";
 import { lerNome, lerTextoOpcional, normalizarEmail } from "./validacao";
 
@@ -192,6 +193,7 @@ export async function criarTenant(
   } catch {
     return falha(409, "Não foi possível criar o primeiro administrador deste tenant.");
   }
+  await semearRegrasPadrao(db, tenantId);
 
   return {
     ok: true,

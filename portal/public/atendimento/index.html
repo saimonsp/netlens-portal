@@ -574,6 +574,55 @@
           <ul id="lista-grupos" class="coletas-lista"></ul>
         </section>
 
+        <section class="cartao" aria-label="Automações">
+          <h3>Automações (escalonamento)</h3>
+          <form id="form-regra">
+            <label class="campo">Nome da regra
+              <input type="text" id="regra-nome" required maxlength="120" autocomplete="off">
+            </label>
+            <label class="campo">Evento
+              <select id="regra-evento">
+                <option value="sla_vencido">SLA vencido</option>
+                <option value="sem_responsavel_24h">Sem responsável há 24h</option>
+              </select>
+            </label>
+            <label class="campo">Ação
+              <select id="regra-acao">
+                <option value="notificar">Apenas avisar (webhook/e-mail)</option>
+                <option value="atribuir_grupo">Escalar para o grupo e avisar</option>
+              </select>
+            </label>
+            <label class="campo">Grupo destino (se escalar)
+              <select id="regra-grupo"><option value="">Sem grupo</option></select>
+            </label>
+            <button type="submit" class="secundario">Salvar regra</button>
+            <p class="mensagem-ok" id="regra-ok" role="status"></p>
+            <p class="mensagem-erro" id="regra-erro" role="alert"></p>
+          </form>
+          <ul id="lista-regras" class="coletas-lista"></ul>
+        </section>
+
+        <section class="cartao" aria-label="Tokens de API">
+          <h3>Tokens de API (integrações)</h3>
+          <p class="chamado-meta">Para o ERP/CRM abrir e consultar chamados via API (header <code>Authorization: Bearer &lt;token&gt;</code>). O valor aparece uma única vez.</p>
+          <form id="form-token">
+            <label class="campo">Nome do token
+              <input type="text" id="token-nome" required maxlength="80" autocomplete="off" placeholder="Ex.: ERP principal">
+            </label>
+            <label class="campo"><input type="checkbox" id="token-ler" checked> chamados:ler (consultar)</label>
+            <label class="campo"><input type="checkbox" id="token-criar" checked> chamados:criar (abrir chamados)</label>
+            <button type="submit" class="secundario">Gerar token</button>
+            <p class="mensagem-erro" id="token-erro" role="alert"></p>
+          </form>
+          <div id="token-gerado-box" hidden>
+            <label class="campo">Token gerado (copie agora — não será exibido de novo)
+              <input type="text" id="token-gerado-valor" readonly>
+            </label>
+            <button type="button" id="btn-copiar-token" class="secundario">Copiar token</button>
+          </div>
+          <ul id="lista-tokens" class="coletas-lista"></ul>
+        </section>
+
         <section class="cartao" aria-label="Lista de usuários">
           <label class="campo">Buscar usuário
             <input type="search" id="busca-usuario" placeholder="Nome ou e-mail…" autocomplete="off">

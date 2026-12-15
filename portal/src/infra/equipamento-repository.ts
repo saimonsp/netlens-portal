@@ -96,7 +96,7 @@ export async function inserirColetaTecnica(
   db: D1Database,
   dados: {
     tenantId: number;
-    chamadoId: number;
+    chamadoId: number | null;
     identificacaoCliente: string;
     equipamentoProvedorId: number | null;
     equipamentoProvedorIdentificacao: string | null;

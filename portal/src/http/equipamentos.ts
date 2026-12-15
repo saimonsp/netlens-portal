@@ -72,7 +72,7 @@ export async function listarColetasDoChamado(
  * Tenant do coletor pelo segredo (mesma regra do snapshot): segredo
  * próprio do tenant resolve o tenant; segredo global vale para o padrão.
  */
-async function resolverTenantDoColetor(
+export async function resolverTenantDoColetor(
   request: Request,
   env: Env,
 ): Promise<{ tenantId: number } | { resposta: Response }> {

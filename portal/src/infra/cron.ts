@@ -4,6 +4,7 @@ import {
   registrarMetricasDiarias,
 } from "../limpeza";
 import { aplicarBloqueios } from "../application/assinatura";
+import { executarAutomacoes } from "../application/automacoes";
 import {
   finalizarConfirmacoesExpiradas,
   listarConfirmacoesParaLembrete,
@@ -17,6 +18,7 @@ import {
 import {
   avisarConfirmacaoPendente,
   avisarResumoSLA,
+  avisarEventoAutomacao,
   avisarSLAVencendo,
   enviarEmailTexto,
   montarTextoRelatorio,
@@ -122,6 +124,17 @@ export async function executarCron(env: Env, agora: Date): Promise<ResultadoCron
     } catch (e) {
       console.error("cron sla resumo: erro", e);
     }
+  }
+
+  try {
+    const doAutomacoes = await executarAutomacoes(env.DB, agora, (alvo) =>
+      avisarEventoAutomacao(env, alvo),
+    );
+    if (doAutomacoes > 0) {
+      console.log(`cron automacoes: ${doAutomacoes} acao(oes) executada(s)`);
+    }
+  } catch (e) {
+    console.error("cron automacoes: erro", e);
   }
 
   try {

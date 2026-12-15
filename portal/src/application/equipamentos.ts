@@ -288,3 +288,59 @@ export async function concluirColeta(
   });
   return { ok: true, id: coletaId, status };
 }
+
+/**
+ * Telemetria externa (Sprint 4): sistema do provedor/ACS empurra dados
+ * técnicos de um equipamento do cliente (coleta concluída na hora,
+ * associada opcionalmente a um chamado/equipamento do provedor).
+ */
+export async function registrarTelemetriaExterna(
+  db: D1Database,
+  tenantId: number,
+  entrada: { corpoValido: boolean; corpo?: Record<string, unknown> },
+): Promise<{ ok: true; id: number; status: "coletado" } | Falha> {
+  if (!entrada.corpoValido) return falha(400, "Corpo inválido: esperado JSON.");
+  const corpo = entrada.corpo as Record<string, unknown>;
+  const identificacaoCliente = lerTextoOpcional(corpo.identificacaoCliente, 120);
+  if (!identificacaoCliente) {
+    return falha(400, "Informe a identificação do equipamento do cliente.");
+  }
+  if (corpo.resultado === null || typeof corpo.resultado !== "object" || Array.isArray(corpo.resultado)) {
+    return falha(400, "Informe o resultado da telemetria (objeto).");
+  }
+  let provedorId: number | null = null;
+  let provedorIdent: string | null = null;
+  if (corpo.equipamentoProvedorId !== undefined && corpo.equipamentoProvedorId !== null && corpo.equipamentoProvedorId !== "") {
+    const gid = Number(corpo.equipamentoProvedorId);
+    if (!Number.isInteger(gid) || gid < 1) return falha(400, "Equipamento do provedor inválido.");
+    const prov = await buscarEquipamentoProvedor(db, gid, tenantId);
+    if (!prov) return falha(404, "Equipamento do provedor não encontrado.");
+    provedorId = gid;
+    provedorIdent = prov.identificacao;
+  }
+  let chamadoId: number | null = null;
+  if (corpo.chamadoId !== undefined && corpo.chamadoId !== null && corpo.chamadoId !== "") {
+    const cid = Number(corpo.chamadoId);
+    if (!Number.isInteger(cid) || cid < 1) return falha(400, "Chamado inválido.");
+    const chamado = await buscarChamadoPorId(db, cid, tenantId);
+    if (!chamado) return falha(404, "Chamado não encontrado.");
+    chamadoId = cid;
+  }
+  const agora = agoraIso();
+  const id = await inserirColetaTecnica(db, {
+    tenantId,
+    chamadoId,
+    identificacaoCliente,
+    equipamentoProvedorId: provedorId,
+    equipamentoProvedorIdentificacao: provedorIdent,
+    solicitadoPor: "telemetria-externa",
+    agora,
+  });
+  await concluirColetaTecnica(db, id, tenantId, {
+    status: "coletado",
+    resultadoJson: JSON.stringify(corpo.resultado),
+    erro: null,
+    agora,
+  });
+  return { ok: true, id, status: "coletado" };
+}

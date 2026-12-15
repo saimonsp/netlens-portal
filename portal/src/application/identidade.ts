@@ -21,6 +21,8 @@ export interface Identidade {
   tenantId: number;
   funcao: string;
   grupoId: number | null;
+  viaApiToken?: boolean;
+  escoposApi?: string[];
 }
 
 export interface EntradaIdentidade {

@@ -921,6 +921,63 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
     div.appendChild(caixaAnexo);
   }
 
+  // ---- Link do portal do cliente (por contrato) ----
+  {
+    const caixaPortal = document.createElement("div");
+    caixaPortal.className = "cartao-analise";
+    const tituloPortal = document.createElement("h3");
+    tituloPortal.textContent = "Portal do cliente";
+    caixaPortal.appendChild(tituloPortal);
+    const textoPortal = document.createElement("p");
+    textoPortal.className = "chamado-meta";
+    textoPortal.textContent =
+      "Link mágico do contrato (30 dias): o cliente acompanha os chamados e abre problema novo sem usuário/senha.";
+    const btnPortal = document.createElement("button");
+    btnPortal.type = "button";
+    btnPortal.className = "secundario";
+    btnPortal.textContent = "Gerar link do portal";
+    const areaPortal = document.createElement("div");
+    areaPortal.className = "link-gerado";
+    areaPortal.hidden = true;
+    const inputPortal = document.createElement("input");
+    inputPortal.type = "text";
+    inputPortal.readOnly = true;
+    inputPortal.setAttribute("aria-label", "Link do portal do cliente");
+    const btnCopiarPortal = document.createElement("button");
+    btnCopiarPortal.type = "button";
+    btnCopiarPortal.className = "secundario";
+    btnCopiarPortal.textContent = "Copiar link";
+    btnCopiarPortal.addEventListener("click", async () => {
+      inputPortal.select();
+      try {
+        await navigator.clipboard.writeText(inputPortal.value);
+      } catch {
+        document.execCommand("copy");
+      }
+    });
+    areaPortal.append(inputPortal, btnCopiarPortal);
+    const erroPortal = document.createElement("p");
+    erroPortal.className = "mensagem-erro";
+    erroPortal.setAttribute("role", "alert");
+    btnPortal.addEventListener("click", async () => {
+      erroPortal.textContent = "";
+      try {
+        const corpo = await lerJson(
+          await fetch(
+            `/atendimento/api/contratos/${encodeURIComponent(chamado.codigoContrato)}/portal-link`,
+            { method: "POST" },
+          ),
+        );
+        inputPortal.value = corpo.link;
+        areaPortal.hidden = false;
+      } catch (e) {
+        erroPortal.textContent = e.message;
+      }
+    });
+    caixaPortal.append(textoPortal, btnPortal, areaPortal, erroPortal);
+    div.appendChild(caixaPortal);
+  }
+
   // ---- Confirmação do cliente antes de finalizar ----
   if (chamado.status === "enviado" || chamado.status === "fechado") {
     const caixaConf = document.createElement("div");
@@ -2016,6 +2073,115 @@ $("form-equipamento").addEventListener("submit", async (evento) => {
   }
 });
 
+async function carregarRegras() {
+  const ul = $("lista-regras");
+  if (!ul) return;
+  try {
+    const dados = await lerJson(await fetch("/atendimento/api/regras-automacao"));
+    ul.innerHTML = "";
+    for (const r of dados.regras || []) {
+      const li = document.createElement("li");
+      li.textContent = `${r.nome} · ${r.evento} → ${r.acao}${r.grupoId ? ` (grupo ${r.grupoId})` : ""}${r.ativo ? "" : " (inativa)"}`;
+      ul.appendChild(li);
+    }
+  } catch {
+    // automações são complementares
+  }
+}
+
+$("form-regra").addEventListener("submit", async (evento) => {
+  evento.preventDefault();
+  $("regra-erro").textContent = "";
+  $("regra-ok").textContent = "";
+  try {
+    await lerJson(
+      await fetch("/atendimento/api/regras-automacao", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          nome: $("regra-nome").value,
+          evento: $("regra-evento").value,
+          acao: $("regra-acao").value,
+          grupoId: $("regra-grupo").value ? Number($("regra-grupo").value) : null,
+        }),
+      }),
+    );
+    $("regra-ok").textContent = "Regra salva.";
+    $("form-regra").reset();
+    await carregarRegras();
+  } catch (e) {
+    $("regra-erro").textContent = e.message;
+  }
+});
+
+async function carregarTokens() {
+  const ul = $("lista-tokens");
+  if (!ul) return;
+  try {
+    const dados = await lerJson(await fetch("/atendimento/api/api-tokens"));
+    ul.innerHTML = "";
+    for (const tk of dados.tokens || []) {
+      const li = document.createElement("li");
+      const rot = document.createElement("span");
+      rot.textContent = `${tk.nome} · ${tk.escopos.join(", ")} · ${tk.ativo ? "ativo" : "revogado"}${tk.ultimoUsoEm ? ` · último uso ${formatarData(tk.ultimoUsoEm)}` : ""} `;
+      li.appendChild(rot);
+      if (tk.ativo) {
+        const btnRev = document.createElement("button");
+        btnRev.type = "button";
+        btnRev.className = "secundario";
+        btnRev.textContent = "Revogar";
+        btnRev.addEventListener("click", async () => {
+          try {
+            await lerJson(await fetch(`/atendimento/api/api-tokens/${tk.id}/revogar`, { method: "POST" }));
+            await carregarTokens();
+          } catch (e) {
+            $("token-erro").textContent = e.message;
+          }
+        });
+        li.appendChild(btnRev);
+      }
+      ul.appendChild(li);
+    }
+  } catch {
+    // tokens são complementares
+  }
+}
+
+$("form-token").addEventListener("submit", async (evento) => {
+  evento.preventDefault();
+  $("token-erro").textContent = "";
+  const escopos = [];
+  if ($("token-ler").checked) escopos.push("chamados:ler");
+  if ($("token-criar").checked) escopos.push("chamados:criar");
+  try {
+    const corpo = await lerJson(
+      await fetch("/atendimento/api/api-tokens", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ nome: $("token-nome").value, escopos }),
+      }),
+    );
+    $("token-gerado-valor").value = corpo.token;
+    $("token-gerado-box").hidden = false;
+    $("form-token").reset();
+    $("token-ler").checked = true;
+    $("token-criar").checked = true;
+    await carregarTokens();
+  } catch (e) {
+    $("token-erro").textContent = e.message;
+  }
+});
+
+$("btn-copiar-token").addEventListener("click", async () => {
+  const campo = $("token-gerado-valor");
+  campo.select();
+  try {
+    await navigator.clipboard.writeText(campo.value);
+  } catch {
+    document.execCommand("copy");
+  }
+});
+
 $("btn-reabrir").addEventListener("click", async () => {
   $("reabrir-erro").textContent = "";
   if (chamadoAtualId === null) return;
@@ -2450,14 +2616,14 @@ async function carregarGrupos() {
   } catch {
     gruposCache = [];
   }
-  for (const idSelect of ["atrib-grupo", "usuario-grupo-novo"]) {
+  for (const idSelect of ["atrib-grupo", "usuario-grupo-novo", "regra-grupo"]) {
     const sel = $(idSelect);
     if (!sel) continue;
     const atual = sel.value;
     sel.innerHTML = "";
     const opt0 = document.createElement("option");
     opt0.value = "";
-    opt0.textContent = "Sem grupo";
+    opt0.textContent = idSelect === "regra-grupo" ? "Sem grupo destino" : "Sem grupo";
     sel.appendChild(opt0);
     for (const g of gruposCache) {
       const opt = document.createElement("option");
@@ -2472,6 +2638,8 @@ async function carregarGrupos() {
 void carregarCategorias();
 void carregarGrupos();
 void carregarListaGrupos();
+void carregarRegras();
+void carregarTokens();
 
 async function carregarUsuarioAtual() {
   try {
