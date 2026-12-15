@@ -247,6 +247,29 @@ describe("visitas", () => {
     expect(upd?.binds.slice(2)).toEqual([88, 1]);
   });
 
+  it("agendar nova a partir de cancelada: valida vínculo e liga a cadeia", async () => {
+    const anterior = { id: 77, chamado_id: 31, status: "cancelada", tecnico: "ana@provedor.ex" };
+    expect(
+      await agendarVisita(dbFalso({ chamado: CHAMADO, visitaAtual: { ...anterior, chamado_id: 999 } }).db, IDENT, 31, {
+        corpoValido: true,
+        corpo: { ...corpoOk, reagendadaDeId: 77 },
+      }),
+    ).toMatchObject({ ok: false, status: 400, erro: expect.stringContaining("anterior") });
+
+    const fake = dbFalso({ chamado: CHAMADO, visitaAtual: anterior });
+    const r = await agendarVisita(fake.db, IDENT, 31, {
+      corpoValido: true,
+      corpo: { ...corpoOk, reagendadaDeId: 77 },
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.visita.reagendadaDeId).toBe(77);
+    const upd = fake.stmts.find((s) => s.sql.includes("SET reagendada_para_id"));
+    expect(upd?.binds.slice(2)).toEqual([77, 1]);
+    const ins = fake.stmts.find((s) => s.sql.includes("INSERT INTO visitas_tecnicas"));
+    expect(ins?.binds).toContain(77);
+  });
+
   it("agenda: filtro inválido 400; filtro válido devolve resumo e precisa-reagendar", async () => {
     expect(
       await listarAgendaDoProvedor(dbFalso().db, IDENT, { filtro: "inventado" }),

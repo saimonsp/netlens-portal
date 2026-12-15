@@ -655,6 +655,13 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
               li.appendChild(criarFormReagendar(v, () => abrirDetalhe(chamado.id)));
             }),
           );
+        } else if (v.status === "cancelada" && !v.reagendadaParaId) {
+          li.append(
+            document.createTextNode(" "),
+            botaoAcaoVisita("Agendar nova visita", () => {
+              li.appendChild(criarFormAgendarNova(v, () => abrirDetalhe(chamado.id)));
+            }),
+          );
         }
         ul.appendChild(li);
       }
@@ -1466,6 +1473,58 @@ function criarFormReagendar(visita, aoConcluir) {
   return wrap;
 }
 
+function criarFormAgendarNova(visitaAnterior, aoConcluir) {
+  const wrap = document.createElement("div");
+  const inpInicio = document.createElement("input");
+  inpInicio.type = "datetime-local";
+  inpInicio.setAttribute("aria-label", "Nova visita: início");
+  const inpFim = document.createElement("input");
+  inpFim.type = "datetime-local";
+  inpFim.setAttribute("aria-label", "Nova visita: fim");
+  const inpTecnico = document.createElement("input");
+  inpTecnico.type = "text";
+  inpTecnico.value = visitaAnterior.tecnico || "";
+  inpTecnico.placeholder = "Técnico (e-mail)";
+  inpTecnico.setAttribute("aria-label", "Técnico da nova visita");
+  const erro = document.createElement("p");
+  erro.className = "mensagem-erro";
+  erro.setAttribute("role", "alert");
+  const btnConfirmar = document.createElement("button");
+  btnConfirmar.type = "button";
+  btnConfirmar.className = "botao-gradiente";
+  btnConfirmar.textContent = "Agendar nova visita";
+  btnConfirmar.addEventListener("click", async () => {
+    erro.textContent = "";
+    try {
+      await lerJson(
+        await fetch(`/atendimento/api/chamados/${visitaAnterior.chamadoId}/visitas`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            janelaInicio: new Date(inpInicio.value).toISOString(),
+            janelaFim: new Date(inpFim.value).toISOString(),
+            tecnico: inpTecnico.value.trim() || null,
+            reagendadaDeId: visitaAnterior.id,
+          }),
+        }),
+      );
+      await aoConcluir();
+    } catch (e) {
+      erro.textContent = e.message;
+    }
+  });
+  const btnCancelar = document.createElement("button");
+  btnCancelar.type = "button";
+  btnCancelar.className = "secundario";
+  btnCancelar.textContent = "Voltar";
+  btnCancelar.addEventListener("click", () => wrap.remove());
+  wrap.append(
+    document.createTextNode("Nova janela: "),
+    inpInicio, " ", inpFim, " ", inpTecnico, " ", btnConfirmar, " ", btnCancelar, erro,
+  );
+  return wrap;
+}
+
 function botaoAcaoVisita(rotulo, aoClicar) {
   const b = document.createElement("button");
   b.type = "button";
@@ -1513,6 +1572,13 @@ function montarItemVisita(v, aoAtualizar) {
       document.createTextNode(" "),
       botaoAcaoVisita("Reagendar", () => {
         li.appendChild(criarFormReagendar(v, aoAtualizar));
+      }),
+    );
+  } else if ((v.motivoPrecisa || v.status === "cancelada") && !v.reagendadaParaId) {
+    li.append(
+      document.createTextNode(" "),
+      botaoAcaoVisita("Agendar nova visita", () => {
+        li.appendChild(criarFormAgendarNova(v, aoAtualizar));
       }),
     );
   }
