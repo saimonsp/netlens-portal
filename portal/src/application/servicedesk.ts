@@ -14,6 +14,7 @@ import {
   listarVisitasDoChamado,
   listarVisitasPorFiltro,
   marcarVisitaReagendada,
+  vincularReagendadaPara,
   type FiltroAgenda,
   type JanelasAgenda,
   type ResumoAgenda,
@@ -139,6 +140,19 @@ export async function agendarVisita(
   const obsLida = lerTextoOpcional(corpo.observacao, 500);
   if (obsLida === undefined) return falha(400, "Observação inválida (até 500 caracteres).");
 
+  // Nova visita retomando uma cancelada (ex.: não produtiva): valida o
+  // vínculo com a anterior para a cadeia reagendada_* ficar íntegra.
+  let reagendadaDeId: number | null = null;
+  if (corpo.reagendadaDeId !== undefined && corpo.reagendadaDeId !== null && corpo.reagendadaDeId !== "") {
+    const nid = Number(corpo.reagendadaDeId);
+    if (!Number.isInteger(nid) || nid < 1) return falha(400, "Visita anterior inválida.");
+    const anterior = await buscarVisita(db, nid, identidade.tenantId);
+    if (!anterior || anterior.chamado_id !== chamadoId) {
+      return falha(400, "Visita anterior não pertence a este chamado.");
+    }
+    reagendadaDeId = nid;
+  }
+
   const agora = agoraIso();
   const id = await inserirVisita(db, {
     tenantId: identidade.tenantId,
@@ -149,7 +163,11 @@ export async function agendarVisita(
     observacao: obsLida,
     criadoPor: identidade.email,
     agora,
+    reagendadaDeId,
   });
+  if (reagendadaDeId !== null) {
+    await vincularReagendadaPara(db, reagendadaDeId, identidade.tenantId, id, agora);
+  }
   return {
     ok: true,
     visita: {
@@ -164,7 +182,7 @@ export async function agendarVisita(
       status: "agendada",
       statusExibido: "agendada",
       reagendadaParaId: null,
-      reagendadaDeId: null,
+      reagendadaDeId,
       motivoReagendamento: null,
     },
   };

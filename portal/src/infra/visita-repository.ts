@@ -308,3 +308,25 @@ export async function listarPrecisaReagendar(
     .all<VisitaPrecisaReagendar>();
   return results;
 }
+
+/**
+ * Liga a visita antiga (já cancelada, ex.: não produtiva) à nova visita
+ * criada para retomar o atendimento — a cadeia reagendada_* fica completa
+ * sem mudar o status dela.
+ */
+export async function vincularReagendadaPara(
+  db: D1Database,
+  visitaIdAntiga: number,
+  tenantId: number,
+  novaVisitaId: number,
+  agora: string,
+): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE visitas_tecnicas
+          SET reagendada_para_id = ?, atualizado_em = ?
+        WHERE id = ? AND tenant_id = ?`,
+    )
+    .bind(novaVisitaId, agora, visitaIdAntiga, tenantId)
+    .run();
+}
