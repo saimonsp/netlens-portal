@@ -7,6 +7,18 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.4.1] - 2026-12-15
+
+### Corrigido
+
+- **Retenção incompleta no Cron:** a limpeza de 30 dias só conhecia as
+  tabelas originais — `eventos_chamado`, `auditoria`, `visitas_tecnicas`,
+  `anexos_chamado` (arquivos no R2), `coletas_tecnicas` e
+  `registros_campo` de chamados excluídos ficavam órfãos para sempre, e
+  registros de campo avulsos nunca venciam. A limpeza agora cobre todas
+  as filhas (artigos de KB são desvinculados, não apagados) e expira
+  registros de campo antigos com suas fotos.
+
 ## [0.4.0] - 2026-12-15
 
 ### Adicionado

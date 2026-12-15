@@ -7,9 +7,12 @@ export function dataDeCorte(dias: number, agora: Date = new Date()): string {
 }
 
 /**
- * Exclui chamados criados há mais de DIAS_RETENCAO dias: primeiro as fotos
- * no R2, depois as linhas filhas e o chamado no D1. Chamados com link ainda
- * vigente também saem se já passaram do prazo (o prazo é da criação).
+ * Exclui chamados criados há mais de DIAS_RETENCAO dias: primeiro os
+ * arquivos no R2 (fotos e anexos), depois TODAS as linhas filhas
+ * (timeline, auditoria, visitas, coletas, registros de campo) e o
+ * chamado no D1. Artigos da KB só perdem o vínculo (chamado_id = NULL).
+ * Chamados com link ainda vigente também saem se já passaram do prazo
+ * (o prazo é da criação).
  */
 export async function limparChamadosAntigos(
   env: Env,
@@ -27,25 +30,66 @@ export async function limparChamadosAntigos(
   if (ids.length === 0) return { chamadosRemovidos: 0, fotosRemovidas: 0 };
 
   const placeholders = ids.map(() => "?").join(", ");
-  const { results: fotos } = await env.DB.prepare(
-    `SELECT r2_key FROM fotos WHERE chamado_id IN (${placeholders})`,
-  )
-    .bind(...ids)
-    .all<{ r2_key: string }>();
-  const chaves = fotos.map((f) => f.r2_key);
+  const [{ results: fotos }, { results: anexos }] = await Promise.all([
+    env.DB.prepare(`SELECT r2_key FROM fotos WHERE chamado_id IN (${placeholders})`)
+      .bind(...ids)
+      .all<{ r2_key: string }>(),
+    env.DB.prepare(`SELECT r2_key FROM anexos_chamado WHERE chamado_id IN (${placeholders})`)
+      .bind(...ids)
+      .all<{ r2_key: string }>(),
+  ]);
+  const chaves = [...fotos.map((f) => f.r2_key), ...anexos.map((a) => a.r2_key)].filter(Boolean);
   if (chaves.length > 0) {
     await env.PHOTOS.delete(chaves);
   }
 
   await env.DB.batch([
     env.DB.prepare(`DELETE FROM fotos WHERE chamado_id IN (${placeholders})`).bind(...ids),
+    env.DB.prepare(`DELETE FROM anexos_chamado WHERE chamado_id IN (${placeholders})`).bind(...ids),
     env.DB.prepare(`DELETE FROM resultados_testes WHERE chamado_id IN (${placeholders})`).bind(...ids),
     env.DB.prepare(`DELETE FROM submissoes WHERE chamado_id IN (${placeholders})`).bind(...ids),
     env.DB.prepare(`DELETE FROM fechamentos WHERE chamado_id IN (${placeholders})`).bind(...ids),
+    env.DB.prepare(`DELETE FROM eventos_chamado WHERE chamado_id IN (${placeholders})`).bind(...ids),
+    env.DB.prepare(`DELETE FROM auditoria WHERE chamado_id IN (${placeholders})`).bind(...ids),
+    env.DB.prepare(`DELETE FROM visitas_tecnicas WHERE chamado_id IN (${placeholders})`).bind(...ids),
+    env.DB.prepare(`DELETE FROM coletas_tecnicas WHERE chamado_id IN (${placeholders})`).bind(...ids),
+    env.DB.prepare(`DELETE FROM registros_campo WHERE chamado_id IN (${placeholders})`).bind(...ids),
+    env.DB.prepare(`UPDATE artigos_kb SET chamado_id = NULL WHERE chamado_id IN (${placeholders})`).bind(...ids),
     env.DB.prepare(`DELETE FROM chamados WHERE id IN (${placeholders})`).bind(...ids),
   ]);
 
   return { chamadosRemovidos: ids.length, fotosRemovidas: chaves.length };
+}
+
+/**
+ * Exclui registros de campo criados há mais de DIAS_RETENCAO dias
+ * (decididos ou ainda pendentes): primeiro a foto no R2, depois a linha.
+ * Registros ligados a chamados já saem pela limpeza de chamados acima;
+ * aqui pegam os avulsos e os que envelheceram no caminho.
+ */
+export async function limparRegistrosCampoAntigos(
+  env: Env,
+  agora: Date = new Date(),
+  diasRetencao: number = DIAS_RETENCAO,
+  tenantId = 1,
+): Promise<{ registrosRemovidos: number; fotosRemovidas: number }> {
+  const corte = dataDeCorte(diasRetencao, agora);
+  const { results } = await env.DB.prepare(
+    "SELECT id, foto_r2_key FROM registros_campo WHERE criado_em < ? AND tenant_id = ? ORDER BY criado_em ASC LIMIT 200",
+  )
+    .bind(corte, tenantId)
+    .all<{ id: number; foto_r2_key: string | null }>();
+  if (results.length === 0) return { registrosRemovidos: 0, fotosRemovidas: 0 };
+
+  const chaves = results.map((r) => r.foto_r2_key).filter((c): c is string => !!c);
+  if (chaves.length > 0) {
+    await env.PHOTOS.delete(chaves);
+  }
+  const placeholders = results.map(() => "?").join(", ");
+  await env.DB.prepare(`DELETE FROM registros_campo WHERE id IN (${placeholders})`)
+    .bind(...results.map((r) => r.id))
+    .run();
+  return { registrosRemovidos: results.length, fotosRemovidas: chaves.length };
 }
 
 /**

@@ -1,6 +1,7 @@
 import type { Env } from "../env";
 import {
   limparChamadosAntigos,
+  limparRegistrosCampoAntigos,
   registrarMetricasDiarias,
 } from "../limpeza";
 import { aplicarBloqueios } from "../application/assinatura";
@@ -37,7 +38,12 @@ import { limparSessoesETokensVencidos } from "./usuario-repository";
 export interface ResultadoCron {
   sessoesOk: boolean;
   metricasDias: number | null;
-  limpeza: { chamadosRemovidos: number; fotosRemovidas: number } | null;
+  limpeza: {
+    chamadosRemovidos: number;
+    fotosRemovidas: number;
+    registrosCampoRemovidos: number;
+    fotosCampoRemovidas: number;
+  } | null;
   relatorioEnviado: boolean;
 }
 
@@ -152,14 +158,22 @@ export async function executarCron(env: Env, agora: Date): Promise<ResultadoCron
     const diasBruto = Number.parseInt(env.RETENCAO_DIAS ?? "", 10);
     const diasRetencao =
       Number.isInteger(diasBruto) && diasBruto >= 1 ? diasBruto : undefined;
-    const limpezaTotal = { chamadosRemovidos: 0, fotosRemovidas: 0 };
+    const limpezaTotal = {
+      chamadosRemovidos: 0,
+      fotosRemovidas: 0,
+      registrosCampoRemovidos: 0,
+      fotosCampoRemovidas: 0,
+    };
     for (const tenant of tenants) {
       const parcial = await limparChamadosAntigos(env, agora, diasRetencao, tenant.id);
       limpezaTotal.chamadosRemovidos += parcial.chamadosRemovidos;
       limpezaTotal.fotosRemovidas += parcial.fotosRemovidas;
+      const campo = await limparRegistrosCampoAntigos(env, agora, diasRetencao, tenant.id);
+      limpezaTotal.registrosCampoRemovidos += campo.registrosRemovidos;
+      limpezaTotal.fotosCampoRemovidas += campo.fotosRemovidas;
     }
     console.log(
-      `cron limpeza: ${limpezaTotal.chamadosRemovidos} chamado(s), ${limpezaTotal.fotosRemovidas} foto(s) removidos`,
+      `cron limpeza: ${limpezaTotal.chamadosRemovidos} chamado(s), ${limpezaTotal.fotosRemovidas} foto(s)/anexo(s), ${limpezaTotal.registrosCampoRemovidos} registro(s) de campo (${limpezaTotal.fotosCampoRemovidas} foto(s)) removidos`,
     );
     resultado.limpeza = limpezaTotal;
   } catch (e) {
