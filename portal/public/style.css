@@ -90,9 +90,9 @@ body {
   line-height: 1.45;
 }
 
-.container { max-width: 640px; margin: 0 auto; padding: 16px; }
+.container { max-width: 760px; margin: 0 auto; padding: 16px; }
 header.topo { padding: 14px 0 4px; }
-header.topo h1 { font-size: 1.25rem; margin: 0 0 4px; }
+header.topo h1 { font-size: 1.35rem; margin: 0 0 4px; }
 .subtitulo { color: var(--cor-suave); margin: 0; }
 
 .progresso {
@@ -135,11 +135,11 @@ section.cartao h2 { font-size: 1.1rem; margin-top: 0; }
 label.campo { display: block; margin: 12px 0; font-weight: 600; }
 label.campo small { display: block; font-weight: 400; color: var(--cor-suave); margin-top: 2px; }
 
-input[type="text"], input[type="number"], select, textarea {
+input:not([type]), input[type="text"], input[type="number"], select, textarea {
   width: 100%;
-  min-height: 48px;
+  min-height: 42px;
   margin-top: 6px;
-  padding: 10px 12px;
+  padding: 9px 12px;
   font-size: 1rem;
   border: 1px solid var(--cor-borda);
   border-radius: 8px;
@@ -147,7 +147,7 @@ input[type="text"], input[type="number"], select, textarea {
   color: var(--cor-texto);
 }
 
-button, a.botao {
+button, a.botao, a.secundario {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -165,7 +165,7 @@ button, a.botao {
   transition: transform 0.12s ease, background-color 0.15s ease, opacity 0.15s ease;
 }
 button:active, a.botao:active { transform: scale(0.97); }
-button.secundario, a.botao.secundario { background: var(--cor-cartao); color: var(--cor-destaque); }
+button.secundario, a.botao.secundario, a.secundario { background: var(--cor-cartao); color: var(--cor-destaque); }
 button:disabled { opacity: 0.5; cursor: wait; }
 
 .mensagem-erro { color: var(--cor-erro); min-height: 1.4em; }
@@ -1421,3 +1421,65 @@ body.sem-rolagem { overflow: hidden; }
     transition-duration: 0.01ms !important;
   }
 }
+
+
+/* ---- Padronização visual (sistema único de tamanhos) ----
+   Dois níveis de botão em todas as telas:
+   - padrão (42px, alinhado aos inputs): ações de formulário/página;
+   - compacto (34px): ações inline em listas, cartões, topbar e paginação.
+   Títulos e ícones seguem a mesma escala em painel, campo, cliente e admin. */
+:root {
+  --btn-altura: 42px;
+  --btn-altura-peq: 34px;
+}
+
+button.botao-pequeno, a.botao-pequeno {
+  min-height: var(--btn-altura-peq);
+  padding: 5px 12px;
+  font-size: 0.85rem;
+}
+
+.topbar-acoes .secundario,
+.usuario-item .acoes button,
+.usuario-painel button,
+.usuario-papel-select,
+.paginacao button,
+ul.lista-chamados li.card-chamado .card-acoes button,
+.admin-item-acoes .secundario,
+.coletas-lista button.secundario,
+.agenda-detalhe-acoes button {
+  min-height: var(--btn-altura-peq);
+  padding: 5px 12px;
+  font-size: 0.85rem;
+}
+
+textarea { min-height: 84px; }
+
+.chip-visao, .chip-agenda {
+  display: inline-flex; align-items: center;
+  min-height: var(--btn-altura-peq);
+  padding: 5px 12px; font-size: 0.85rem;
+}
+
+.secao-topo h2 { font-size: 1.35rem; }
+section.cartao h3 { font-size: 1rem; margin: 0.6em 0 0.4em; }
+
+.menu-item svg { width: 20px; height: 20px; }
+.metrica-icone svg { width: 20px; height: 20px; }
+.toggle-item svg { width: 20px; height: 20px; }
+
+/* [hidden] precisa vencer display:flex de botões/navs (ex.: bloco-admin, remover foto). */
+[hidden] { display: none !important; }
+
+#lista-pendentes button, #lista-local button {
+  min-height: var(--btn-altura-peq);
+  padding: 5px 12px;
+  font-size: 0.85rem;
+}
+
+#form-campo label[for] { display: block; margin: 12px 0 0; font-weight: 600; }
+#form-campo fieldset {
+  border: 1px solid var(--cor-borda); border-radius: 12px;
+  margin: 14px 0; padding: 12px 14px;
+}
+#form-campo legend { font-weight: 700; color: var(--cor-texto); padding: 0 4px; }

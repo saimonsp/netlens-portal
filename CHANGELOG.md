@@ -7,6 +7,28 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.7.0] - 2026-12-15
+
+### Alterado
+
+- **Padronização visual em todas as telas:** sistema único de botões
+  (padrão 42px alinhado aos inputs; compacto 34px para ações inline em
+  listas/cartões/topbar/paginação), inputs/selects com altura única,
+  chips, títulos (h1/h2) e ícones (20px) na mesma escala no painel, no
+  `/campo`, no portal do cliente e no `/admin`; links com classe
+  `secundario` agora renderizam como botão de verdade.
+
+### Corrigido
+
+- **`/campo` não salvava nada desde a 0.4.0:** o parâmetro `store` de
+  `comStore` era sombreado pelo `const store` interno (TDZ) — toda a
+  fila offline e a foto falhavam no navegador. Corrigido e verificado
+  com Chromium headless (busca de contrato → salvar → sincronizar →
+  pendente de aprovação, zero erros JS).
+- Inputs sem atributo `type` no `/campo` não recebiam o estilo base e
+  `[hidden]` perdia para `display:flex` (ex.: botão "Remover foto"
+  visível sem foto; bloco de admin visível para não-admins).
+
 ## [0.6.1] - 2026-12-15
 
 ### Corrigido
