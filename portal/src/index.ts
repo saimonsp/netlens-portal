@@ -101,7 +101,13 @@ import {
 } from "./http/servicedesk";
 import { criarChamadoPortal, listarKbPortal, obterPortal } from "./http/portal";
 import { webhookAssinatura } from "./http/assinatura";
-import { decidirCampo, listarPendentes, registrarCampo } from "./http/campo";
+import {
+  contextoContrato,
+  decidirCampo,
+  listarContratosCampo,
+  listarPendentes,
+  registrarCampo,
+} from "./http/campo";
 import { bloquearSeAssinaturaVencida, tenantBloqueado } from "./http/bloqueio";
 
 export default {
@@ -266,6 +272,12 @@ export default {
       }
       if (pathname === "/atendimento/api/analytics" && request.method === "GET") {
         return exportarAnalytics(request, env);
+      }
+      if (pathname === "/atendimento/api/campo/contexto" && request.method === "GET") {
+        return contextoContrato(request, env);
+      }
+      if (pathname === "/atendimento/api/campo/contratos" && request.method === "GET") {
+        return listarContratosCampo(request, env);
       }
       if (pathname === "/atendimento/api/campo/pendentes" && request.method === "GET") {
         return listarPendentes(request, env);

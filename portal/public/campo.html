@@ -10,15 +10,34 @@
   <main class="container">
     <header class="topo">
       <h1>Registro de campo</h1>
-      <p class="subtitulo">Funciona sem internet: salva no aparelho e sincroniza quando a rede voltar.</p>
+      <p class="subtitulo">Funciona sem internet: salva no aparelho, usa os contratos recentes já consultados e sincroniza quando a rede voltar.</p>
       <p><a href="/">← Voltar ao painel</a></p>
     </header>
 
     <section class="cartao">
-      <h2>Novo registro</h2>
+      <h2>Atendimento</h2>
       <form id="form-campo">
         <label for="campo-contrato">Contrato</label>
-        <input id="campo-contrato" name="contrato" required maxlength="64" autocomplete="off">
+        <input id="campo-contrato" name="contrato" required maxlength="64" autocomplete="off" placeholder="Digite ou busque um contrato conhecido">
+        <div id="contrato-sugestoes"></div>
+        <p>
+          <button type="button" id="btn-buscar-contrato" class="secundario">Buscar contrato</button>
+          <span id="contrato-status" role="status"></span>
+        </p>
+
+        <div id="contexto-contrato" hidden>
+          <p id="contexto-resumo" class="chamado-meta"></p>
+          <fieldset>
+            <legend>Chamado desta visita (troque aqui se for outro)</legend>
+            <div id="lista-chamados"></div>
+          </fieldset>
+          <fieldset>
+            <legend>Visita agendada</legend>
+            <div id="lista-visitas"></div>
+          </fieldset>
+          <p id="contexto-ultima-coleta" class="chamado-meta"></p>
+        </div>
+
         <label for="campo-tipo">Tipo</label>
         <select id="campo-tipo" name="tipo">
           <option value="visita">Visita</option>
@@ -26,12 +45,100 @@
           <option value="medicao">Medição</option>
           <option value="outra">Outro</option>
         </select>
-        <label for="campo-leitura">Leitura (sinal, nível, medição…)</label>
+
+        <fieldset>
+          <legend>Resultado</legend>
+          <label><input type="radio" name="resultado" value="realizada" checked> Realizada</label><br>
+          <label><input type="radio" name="resultado" value="parcial"> Parcial (serviço iniciado, falta concluir)</label><br>
+          <label><input type="radio" name="resultado" value="nao_produtiva"> Não produtiva (visita sem serviço)</label>
+        </fieldset>
+
+        <div id="bloco-motivo" hidden>
+          <label for="campo-motivo">Motivo da visita não produtiva *</label>
+          <select id="campo-motivo" name="motivo">
+            <option value="">Selecione o motivo…</option>
+            <option value="cliente_ausente">Cliente ausente</option>
+            <option value="acesso_impossivel">Acesso negado ou impossível (portão, condomínio, cachorro…)</option>
+            <option value="endereco_nao_localizado">Endereço não localizado</option>
+            <option value="falta_material">Falta de material/equipamento</option>
+            <option value="aguardando_rede">Aguardando rede/NOC (problema na operadora)</option>
+            <option value="recusa_cliente">Recusa do cliente</option>
+            <option value="condicoes_inseguras">Condições inseguras</option>
+            <option value="outro">Outro (detalhe na observação)</option>
+          </select>
+        </div>
+
+        <fieldset id="bloco-equipamento">
+          <legend>Equipamento e medições</legend>
+          <div class="coleta-form">
+            <label class="campo">Sinal antes (dBm)
+              <input type="number" id="campo-sinal-antes" step="0.1" min="-60" max="20" placeholder="Ex.: -25.5">
+            </label>
+            <label class="campo">Sinal depois (dBm)
+              <input type="number" id="campo-sinal-depois" step="0.1" min="-60" max="20" placeholder="Ex.: -18.0">
+            </label>
+            <label class="campo">LED LOS aceso?
+              <select id="campo-los">
+                <option value="">Não observado</option>
+                <option value="sim">Sim, aceso</option>
+                <option value="nao">Não</option>
+              </select>
+            </label>
+            <label class="campo">Cliente presente?
+              <select id="campo-cliente-presente">
+                <option value="">Não informado</option>
+                <option value="sim">Presente e acompanhou</option>
+                <option value="nao">Ausente</option>
+              </select>
+            </label>
+          </div>
+          <label class="campo">Modelo do equipamento (ONU/roteador)
+            <input type="text" id="campo-modelo" maxlength="80" autocomplete="off">
+          </label>
+          <div class="coleta-form">
+            <label class="campo">Serial instalado
+              <input type="text" id="campo-serial" maxlength="80" autocomplete="off">
+            </label>
+            <label class="campo">Serial retirado (se trocou)
+              <input type="text" id="campo-serial-retirado" maxlength="80" autocomplete="off">
+            </label>
+          </div>
+          <label class="campo">Serviço executado
+            <select id="campo-servico">
+              <option value="">Nenhum / apenas inspeção</option>
+              <option>Troca de equipamento (ONU/roteador)</option>
+              <option>Reconexão/conectorização de fibra</option>
+              <option>Troca de cabo/drop</option>
+              <option>Reposicionamento do roteador</option>
+              <option>Teste e medição de sinal/velocidade</option>
+              <option>Orientação ao cliente</option>
+              <option>Outro</option>
+            </select>
+          </label>
+          <div class="coleta-form">
+            <label class="campo">Download local (Mbps)
+              <input type="number" id="campo-download" min="0" max="100000" placeholder="Opcional">
+            </label>
+            <label class="campo">Upload local (Mbps)
+              <input type="number" id="campo-upload" min="0" max="100000" placeholder="Opcional">
+            </label>
+          </div>
+        </fieldset>
+
+        <label for="campo-leitura">Leitura complementar (texto livre)</label>
         <input id="campo-leitura" name="leitura" maxlength="120" autocomplete="off">
         <label for="campo-observacao">Observação</label>
         <textarea id="campo-observacao" name="observacao" maxlength="500" rows="3"></textarea>
+        <label for="campo-proxima">Próxima ação</label>
+        <select id="campo-proxima" name="proxima">
+          <option value="">Nenhuma</option>
+          <option>Retornar em nova visita (agendar no painel)</option>
+          <option>Escalar para NOC/rede</option>
+          <option>Encerrar o chamado após aprovação</option>
+          <option>Pedido de material/equipamento</option>
+        </select>
         <p><button type="submit" class="botao-gradiente">Salvar neste aparelho</button>
-        <button type="button" id="btn-sincronizar">Sincronizar agora</button></p>
+        <button type="button" id="btn-sincronizar" class="secundario">Sincronizar agora</button></p>
         <p id="campo-status" role="status" aria-live="polite"></p>
       </form>
     </section>

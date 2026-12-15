@@ -1,4 +1,6 @@
 import {
+  buscarContratosCampo,
+  contextoDoContrato,
   decidirRegistroDeCampo,
   listarPendentesDeCampo,
   registrarCampo as registrarCampoApp,
@@ -44,4 +46,22 @@ export async function decidirCampo(
   const r = await decidirRegistroDeCampo(env.DB, identidade, id, decisao);
   if (!r.ok) return erro(r.status, r.erro);
   return json({ id: r.id, status: r.status });
+}
+
+/** GET /atendimento/api/campo/contexto?contrato= — chamados, visitas e última coleta do contrato. */
+export async function contextoContrato(request: Request, env: Env): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const url = new URL(request.url);
+  const r = await contextoDoContrato(env.DB, identidade, url.searchParams.get("contrato") ?? "");
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ contexto: r.contexto });
+}
+
+/** GET /atendimento/api/campo/contratos?busca= — autocomplete de contratos conhecidos. */
+export async function listarContratosCampo(request: Request, env: Env): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const url = new URL(request.url);
+  const r = await buscarContratosCampo(env.DB, identidade, url.searchParams.get("busca") ?? "");
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ contratos: r.contratos });
 }
