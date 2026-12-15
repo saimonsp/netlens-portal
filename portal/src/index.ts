@@ -49,7 +49,7 @@ import {
 } from "./http/submissao";
 import { erro, json } from "./util";
 import { paginaLinkInvalido, servirAsset } from "./http/assets";
-import { criarTenant, listarTenants } from "./http/admin";
+import { atualizarConfigTenant, criarTenant, listarTenants } from "./http/admin";
 import {
   cadastrarEquipamento,
   coletorConcluir,
@@ -361,6 +361,10 @@ export default {
     }
     if (pathname === "/api/admin/tenants" && request.method === "POST") {
       return criarTenant(request, env);
+    }
+    const configTenant = pathname.match(/^\/api\/admin\/tenants\/(\d+)\/config$/);
+    if (configTenant && request.method === "POST") {
+      return atualizarConfigTenant(request, env, Number(configTenant[1]));
     }
 
     // ---- Campo offline-first: sincronização (sessão do técnico) ----

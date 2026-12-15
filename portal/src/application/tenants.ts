@@ -1,4 +1,6 @@
 import {
+  atualizarConfigTenant as atualizarConfigTenantRepo,
+  buscarTenantPorId,
   criarTenant as criarTenantRepo,
   listarTenantsAtivos,
   resolverTenantPadraoId,
@@ -32,6 +34,12 @@ export interface TenantPublico {
   assinaturaStatus: string;
   trialTerminaEm: string | null;
   assinaturaExpiraEm: string | null;
+  alertaEmailPara: string | null;
+  alertaWhatsappPara: string | null;
+  slaHorarioInicio: string | null;
+  slaHorarioFim: string | null;
+  slaDias: string | null;
+  slaFuso: string | null;
 }
 
 export interface PrimeiroAdminResumo {
@@ -62,6 +70,12 @@ function resumoTenant(t: TenantRow): TenantPublico {
     assinaturaStatus: t.assinatura_status,
     trialTerminaEm: t.trial_termina_em,
     assinaturaExpiraEm: t.assinatura_expira_em,
+    alertaEmailPara: t.alerta_email_to,
+    alertaWhatsappPara: t.alerta_whatsapp_to,
+    slaHorarioInicio: t.sla_horario_inicio,
+    slaHorarioFim: t.sla_horario_fim,
+    slaDias: t.sla_dias,
+    slaFuso: t.sla_fuso,
   };
 }
 
@@ -212,7 +226,178 @@ export async function criarTenant(
       assinaturaStatus: "trial",
       trialTerminaEm,
       assinaturaExpiraEm: null,
+      alertaEmailPara: null,
+      alertaWhatsappPara: null,
+      slaHorarioInicio,
+      slaHorarioFim,
+      slaDias,
+      slaFuso,
     },
     primeiroAdmin: { id: adminId, nome: adminNome, email: adminEmail, papel: "admin" },
+  };
+}
+
+const HORA_MINUTO_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/**
+ * Atualização parcial da configuração do tenant (campos presentes no
+ * corpo). Segredo do coletor: campo ausente/vazio mantém o atual.
+ */
+export async function atualizarConfigTenant(
+  db: D1Database,
+  identidade: Identidade | null,
+  tenantId: number,
+  entrada: { corpoValido: boolean; corpo?: Record<string, unknown> },
+): Promise<{ ok: true; tenant: TenantPublico } | Falha> {
+  const negado = await negarSeNaoAdminDaPlataforma(db, identidade);
+  if (negado) return negado;
+  if (!entrada.corpoValido) return falha(400, "Corpo inválido: esperado JSON.");
+  const atual = await buscarTenantPorId(db, tenantId);
+  if (!atual) return falha(404, "Tenant não encontrado.");
+  const corpo = entrada.corpo as Record<string, unknown>;
+
+  let nome = atual.nome;
+  if ("nome" in corpo) {
+    const lido = lerTextoOpcional(corpo.nome, 80);
+    if (!lido) return falha(400, "Informe o nome do provedor (até 80 caracteres).");
+    nome = lido;
+  }
+  let asn = atual.asn;
+  if ("asn" in corpo) {
+    const lido = asnValido(corpo.asn);
+    if (lido === undefined) return falha(400, "ASN inválido.");
+    asn = lido;
+  }
+  let whatsappNumber = atual.whatsapp_number;
+  if ("whatsappNumber" in corpo) {
+    if (corpo.whatsappNumber === null || corpo.whatsappNumber === "") {
+      whatsappNumber = null;
+    } else {
+      const digitos = String(corpo.whatsappNumber).replace(/\D/g, "");
+      if (digitos.length < 10 || digitos.length > 15) {
+        return falha(400, "WhatsApp inválido (DDI + DDD + número).");
+      }
+      whatsappNumber = digitos;
+    }
+  }
+  let webhookUrl = atual.webhook_url;
+  if ("webhookUrl" in corpo) {
+    const lido = urlOpcionalHttp(corpo.webhookUrl);
+    if (lido === undefined) return falha(400, "webhookUrl inválida.");
+    webhookUrl = lido;
+  }
+  let medicaoUrl = atual.medicao_url;
+  if ("medicaoUrl" in corpo) {
+    const lido = urlOpcionalHttp(corpo.medicaoUrl);
+    if (lido === undefined) return falha(400, "medicaoUrl inválida.");
+    medicaoUrl = lido;
+  }
+  let accessAtivo = atual.access_ativo === 1;
+  if ("accessAtivo" in corpo) {
+    if (typeof corpo.accessAtivo !== "boolean") return falha(400, "accessAtivo deve ser true ou false.");
+    accessAtivo = corpo.accessAtivo;
+  }
+  let googlePermitirCadastro = atual.google_permitir_cadastro === 1;
+  if ("googlePermitirCadastro" in corpo) {
+    if (typeof corpo.googlePermitirCadastro !== "boolean") {
+      return falha(400, "googlePermitirCadastro deve ser true ou false.");
+    }
+    googlePermitirCadastro = corpo.googlePermitirCadastro;
+  }
+  let alertaEmailTo = atual.alerta_email_to;
+  if ("alertaEmailTo" in corpo) {
+    if (corpo.alertaEmailTo === null || corpo.alertaEmailTo === "") alertaEmailTo = null;
+    else {
+      const lido = normalizarEmail(corpo.alertaEmailTo);
+      if (!lido) return falha(400, "E-mail de alerta inválido.");
+      alertaEmailTo = lido;
+    }
+  }
+  let alertaWhatsappTo = atual.alerta_whatsapp_to;
+  if ("alertaWhatsappTo" in corpo) {
+    if (corpo.alertaWhatsappTo === null || corpo.alertaWhatsappTo === "") alertaWhatsappTo = null;
+    else {
+      const digitos = String(corpo.alertaWhatsappTo).replace(/\D/g, "");
+      if (digitos.length < 10 || digitos.length > 15) {
+        return falha(400, "WhatsApp de alerta inválido (DDI + DDD + número).");
+      }
+      alertaWhatsappTo = digitos;
+    }
+  }
+  const lerHora = (campo: string, atualValor: string | null): string | null | undefined => {
+    if (!(campo in corpo)) return atualValor;
+    const v = corpo[campo];
+    if (v === null || v === "") return null;
+    if (typeof v !== "string" || !HORA_MINUTO_REGEX.test(v.trim())) return undefined;
+    return v.trim();
+  };
+  const slaHorarioInicio = lerHora("slaHorarioInicio", atual.sla_horario_inicio);
+  const slaHorarioFim = lerHora("slaHorarioFim", atual.sla_horario_fim);
+  if (slaHorarioInicio === undefined || slaHorarioFim === undefined) {
+    return falha(400, "Horário de SLA inválido (use HH:MM).");
+  }
+  let slaDias = atual.sla_dias;
+  if ("slaDias" in corpo) {
+    const v = corpo.slaDias;
+    if (v === null || v === "") slaDias = null;
+    else if (typeof v !== "string" || !/^[0-6](,[0-6])*$/.test(v.replace(/\s/g, ""))) {
+      return falha(400, "Dias de SLA inválidos (0=dom..6=sáb, separados por vírgula).");
+    } else slaDias = v.replace(/\s/g, "");
+  }
+  let slaFuso = atual.sla_fuso;
+  if ("slaFuso" in corpo) {
+    const v = corpo.slaFuso;
+    if (v === null || v === "") slaFuso = null;
+    else if (typeof v !== "string" || !/^(America\/Sao_Paulo|UTC([+-]\d{1,2}(:[0-5]\d)?)?)$/.test(v.trim())) {
+      return falha(400, "Fuso inválido (America/Sao_Paulo, UTC ou UTC±HH:MM).");
+    } else slaFuso = v.trim();
+  }
+  let equipamentosSecret: string | null = null;
+  if ("equipamentosSecret" in corpo && corpo.equipamentosSecret) {
+    const v = String(corpo.equipamentosSecret).trim();
+    if (v.length < 8 || v.length > 200) {
+      return falha(400, "Segredo do coletor inválido (8 a 200 caracteres).");
+    }
+    equipamentosSecret = v;
+  }
+
+  const agora = agoraIso();
+  await atualizarConfigTenantRepo(db, tenantId, {
+    nome,
+    asn,
+    whatsappNumber,
+    webhookUrl,
+    medicaoUrl,
+    accessAtivo,
+    googlePermitirCadastro,
+    alertaEmailTo,
+    alertaWhatsappTo,
+    slaHorarioInicio,
+    slaHorarioFim,
+    slaDias,
+    slaFuso,
+    equipamentosSecret,
+    agora,
+  });
+
+  return {
+    ok: true,
+    tenant: resumoTenant({
+      ...atual,
+      nome,
+      asn,
+      whatsapp_number: whatsappNumber,
+      webhook_url: webhookUrl,
+      medicao_url: medicaoUrl,
+      access_ativo: accessAtivo ? 1 : 0,
+      google_permitir_cadastro: googlePermitirCadastro ? 1 : 0,
+      alerta_email_to: alertaEmailTo,
+      alerta_whatsapp_to: alertaWhatsappTo,
+      sla_horario_inicio: slaHorarioInicio,
+      sla_horario_fim: slaHorarioFim,
+      sla_dias: slaDias,
+      sla_fuso: slaFuso,
+      atualizado_em: agora,
+    }),
   };
 }

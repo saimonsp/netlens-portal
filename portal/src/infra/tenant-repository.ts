@@ -166,3 +166,58 @@ export async function atualizarAssinaturaCompleta(
     )
     .run();
 }
+
+export interface ConfigTenantDados {
+  nome: string;
+  asn: string;
+  whatsappNumber: string | null;
+  webhookUrl: string | null;
+  medicaoUrl: string | null;
+  accessAtivo: boolean;
+  googlePermitirCadastro: boolean;
+  alertaEmailTo: string | null;
+  alertaWhatsappTo: string | null;
+  slaHorarioInicio: string | null;
+  slaHorarioFim: string | null;
+  slaDias: string | null;
+  slaFuso: string | null;
+  equipamentosSecret: string | null;
+  agora: string;
+}
+
+export async function atualizarConfigTenant(
+  db: D1Database,
+  id: number,
+  dados: ConfigTenantDados,
+): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE tenants SET
+         nome = ?, asn = ?, whatsapp_number = ?, webhook_url = ?, medicao_url = ?,
+         access_ativo = ?, google_permitir_cadastro = ?,
+         alerta_email_to = ?, alerta_whatsapp_to = ?,
+         sla_horario_inicio = ?, sla_horario_fim = ?, sla_dias = ?, sla_fuso = ?,
+         equipamentos_secret = COALESCE(?, equipamentos_secret),
+         atualizado_em = ?
+       WHERE id = ?`,
+    )
+    .bind(
+      dados.nome,
+      dados.asn,
+      dados.whatsappNumber,
+      dados.webhookUrl,
+      dados.medicaoUrl,
+      dados.accessAtivo ? 1 : 0,
+      dados.googlePermitirCadastro ? 1 : 0,
+      dados.alertaEmailTo,
+      dados.alertaWhatsappTo,
+      dados.slaHorarioInicio,
+      dados.slaHorarioFim,
+      dados.slaDias,
+      dados.slaFuso,
+      dados.equipamentosSecret,
+      dados.agora,
+      id,
+    )
+    .run();
+}
