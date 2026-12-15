@@ -21,9 +21,11 @@ import {
   avisarResumoSLA,
   avisarEventoAutomacao,
   avisarSLAVencendo,
+  avisarVisitasPrecisando,
   enviarEmailTexto,
   montarTextoRelatorio,
 } from "../notificacao";
+import { visitasPrecisandoReagendar } from "../application/servicedesk";
 import { listarTenantsAtivos } from "./tenant-repository";
 import { limparSessoesETokensVencidos } from "./usuario-repository";
 
@@ -44,6 +46,7 @@ export interface ResultadoCron {
     registrosCampoRemovidos: number;
     fotosCampoRemovidas: number;
   } | null;
+  visitasPrecisandoReagendar: number | null;
   relatorioEnviado: boolean;
 }
 
@@ -52,6 +55,7 @@ export async function executarCron(env: Env, agora: Date): Promise<ResultadoCron
     sessoesOk: false,
     metricasDias: null,
     limpeza: null,
+    visitasPrecisandoReagendar: null,
     relatorioEnviado: false,
   };
 
@@ -141,6 +145,26 @@ export async function executarCron(env: Env, agora: Date): Promise<ResultadoCron
     }
   } catch (e) {
     console.error("cron automacoes: erro", e);
+  }
+
+  try {
+    let totalPrecisando = 0;
+    let avisos = 0;
+    for (const tenant of tenants) {
+      const itens = await visitasPrecisandoReagendar(env.DB, tenant.id, agora);
+      if (!itens.length) continue;
+      totalPrecisando += itens.length;
+      await avisarVisitasPrecisando(env, { tenantId: tenant.id, itens });
+      avisos++;
+    }
+    resultado.visitasPrecisandoReagendar = totalPrecisando;
+    if (totalPrecisando > 0) {
+      console.log(
+        `cron agenda: ${totalPrecisando} visita(s) precisando reagendar (${avisos} aviso(s))`,
+      );
+    }
+  } catch (e) {
+    console.error("cron agenda: erro", e);
   }
 
   try {

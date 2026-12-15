@@ -274,6 +274,30 @@ export async function listarAgendaDoProvedor(
  * (reagendada_de_id + motivo) e marca a antiga como reagendada
  * (status cancelada + reagendada_para_id). A cadeia fica consultável.
  */
+export interface VisitaPrecisandoItem {
+  protocolo: string | null;
+  codigoContrato: string | null;
+  tecnico: string;
+  janelaFim: string;
+  motivoPrecisa: string;
+}
+
+/** Visitas que precisam de (re)agendamento — uso do Cron (alerta diário). */
+export async function visitasPrecisandoReagendar(
+  db: D1Database,
+  tenantId: number,
+  agora: Date = new Date(),
+): Promise<VisitaPrecisandoItem[]> {
+  const lista = await listarPrecisaReagendar(db, tenantId, janelasAgenda(agora));
+  return lista.map((v) => ({
+    protocolo: v.protocolo,
+    codigoContrato: v.codigo_contrato,
+    tecnico: v.tecnico,
+    janelaFim: v.janela_fim,
+    motivoPrecisa: v.motivo_precisa,
+  }));
+}
+
 export async function reagendarVisita(
   db: D1Database,
   identidade: Identidade | null,
