@@ -7,6 +7,29 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.6.1] - 2026-12-15
+
+### Corrigido
+
+- **Detalhe do chamado quebrava sem anexos** (`pVazia is not defined`):
+  variável declarada `pVazio` e usada como `pVazia` na seção de anexos.
+- **Lista de chamados vazia ("0 de N"):** o select de categoria era
+  repopulado com a 1ª opção de valor `""` e o código forçava `"todos"`
+  (inexistente), filtrando tudo. A 1ª opção do filtro agora vale
+  `"todos"`, restauração de valor é protegida e o filtro trata `""` como
+  todas. Verificado em Chromium headless (lista + detalhe + agenda).
+
+## [0.6.0] - 2026-12-15
+
+### Alterado
+
+- **Agenda em calendário semanal:** a lista poluída virou grade de 7 dias
+  (Seg–Dom) com navegação entre semanas, dia atual destacado, cartões de
+  visita por horário/status (agendada, realizada, cancelada, reagendada
+  com ↻) e painel de ações ao clicar; KPIs compactos em uma linha e
+  "precisa reagendar" recolhido em detalhes. Sem mudança de backend
+  (reusa `GET /atendimento/api/agenda?de=&ate=`).
+
 ## [0.5.0] - 2026-12-15
 
 ### Adicionado

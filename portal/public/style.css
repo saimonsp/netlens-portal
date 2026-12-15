@@ -1318,6 +1318,32 @@ body.sem-rolagem { overflow: hidden; }
   border-radius: 999px; padding: 5px 12px; font: inherit; font-size: 0.85rem; cursor: pointer;
 }
 .chip-agenda.ativa { background: var(--gradiente); color: #fff; border-color: transparent; }
+
+/* ---- Agenda: calendário semanal ---- */
+.agenda-grade {
+  display: grid; grid-template-columns: repeat(7, minmax(150px, 1fr));
+  gap: 8px; overflow-x: auto; padding-bottom: 6px;
+}
+.agenda-dia {
+  border: 1px solid var(--cor-borda); border-radius: 12px;
+  background: var(--cor-cartao); padding: 8px; min-height: 120px; min-width: 148px;
+}
+.agenda-dia.hoje { border-color: var(--cor-destaque); box-shadow: 0 0 0 1px var(--cor-destaque); }
+.agenda-dia-titulo { font-weight: 700; font-size: 0.82rem; margin: 0 0 8px; }
+.agenda-dia-titulo .chamado-meta { font-weight: 400; }
+.agenda-visita {
+  display: block; width: 100%; text-align: left; box-sizing: border-box;
+  border: 1px solid var(--cor-borda); border-left: 4px solid var(--cor-destaque);
+  border-radius: 8px; background: var(--cor-fundo); color: inherit;
+  padding: 6px 8px; margin: 0 0 6px; cursor: pointer; font: inherit;
+}
+.agenda-visita.concluida { border-left-color: var(--cor-ok); }
+.agenda-visita.cancelada { border-left-color: var(--cor-erro); }
+.agenda-visita.reagendada { border-left-color: var(--cor-aviso-borda); }
+.agenda-visita.selecionada { outline: 2px solid var(--cor-destaque); }
+.agenda-visita-hora { display: block; font-weight: 700; font-size: 0.8rem; }
+.agenda-visita-meta { display: block; color: var(--cor-suave); font-size: 0.75rem; }
+.agenda-dia-vazia { color: var(--cor-suave); font-size: 0.8rem; margin: 0; }
 .timeline-lista { list-style: none; padding: 0; margin: 8px 0; }
 .timeline-item { margin: 8px 0; padding-left: 10px; border-left: 3px solid var(--cor-borda); }
 .timeline-item.tipo-nota_interna { border-left-color: #d97706; }

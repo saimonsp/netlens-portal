@@ -919,10 +919,10 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
       }
       caixaAnexo.appendChild(ul);
     } else {
-      const pVazio = document.createElement("p");
+      const pVazia = document.createElement("p");
       pVazia.className = "chamado-meta";
       pVazia.textContent = "Nenhum anexo além das fotos da triagem.";
-      caixaAnexo.appendChild(pVazio);
+      caixaAnexo.appendChild(pVazia);
     }
     div.appendChild(caixaAnexo);
   }
@@ -1336,11 +1336,11 @@ function preencherSubcategorias(selectCategoria, selectSub) {
   selectSub.value = atual;
 }
 
-function popularSelectCategorias(selectEl, primeiraOpcao) {
+function popularSelectCategorias(selectEl, primeiraOpcao, valorPrimeira = "") {
   const atual = selectEl.value;
   selectEl.innerHTML = "";
   const opt0 = document.createElement("option");
-  opt0.value = "";
+  opt0.value = valorPrimeira;
   opt0.textContent = primeiraOpcao;
   selectEl.appendChild(opt0);
   for (const cat of [...new Set(categoriasCarregadas.map((c) => c.categoria))]) {
@@ -1349,7 +1349,8 @@ function popularSelectCategorias(selectEl, primeiraOpcao) {
     opt.textContent = cat;
     selectEl.appendChild(opt);
   }
-  selectEl.value = atual;
+  // Valor inexistente (ex.: "todos" quando a 1ª opção era "") cai para a 1ª opção.
+  selectEl.value = [...selectEl.options].some((o) => o.value === atual) ? atual : valorPrimeira;
 }
 
 async function carregarCategorias() {
@@ -1359,7 +1360,7 @@ async function carregarCategorias() {
   } catch {
     // segue com as categorias padrão
   }
-  popularSelectCategorias($("filtro-categoria"), "Todas as categorias");
+  popularSelectCategorias($("filtro-categoria"), "Todas as categorias", "todos");
   popularSelectCategorias($("atrib-categoria"), "Sem categoria");
   popularSelectCategorias($("novo-categoria"), "Sem categoria");
   $("filtro-categoria").value = "todos";
@@ -1368,7 +1369,8 @@ async function carregarCategorias() {
   renderizarLista();
 }
 
-let agendaFiltro = "proximas";
+let agendaSemanaOffset = 0;
+let agendaVisitaSelecionada = null;
 
 const STATUS_VISITA_ROTULO = {
   agendada: "Agendada",
@@ -1488,12 +1490,47 @@ function montarItemVisita(v, aoAtualizar) {
   return li;
 }
 
+function segundaFeira(data) {
+  const d = new Date(data);
+  const desloc = (d.getDay() + 6) % 7;
+  d.setDate(d.getDate() - desloc);
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
+function chaveDia(data) {
+  const mes = String(data.getMonth() + 1).padStart(2, "0");
+  const dia = String(data.getDate()).padStart(2, "0");
+  return `${data.getFullYear()}-${mes}-${dia}`;
+}
+
+function rotuloDia(data) {
+  return data.toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "short" });
+}
+
+function horaCurta(iso) {
+  return new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+}
+
 async function carregarAgenda() {
-  const ul = $("lista-agenda");
-  if (!ul) return;
+  const grade = $("agenda-grade");
+  if (!grade) return;
+  const inicioSemana = segundaFeira(new Date());
+  inicioSemana.setDate(inicioSemana.getDate() + agendaSemanaOffset * 7);
+  const fimSemana = new Date(inicioSemana);
+  fimSemana.setDate(fimSemana.getDate() + 7);
+  const rotulo = $("agenda-semana-rotulo");
+  if (rotulo) {
+    const ultimo = new Date(fimSemana);
+    ultimo.setDate(ultimo.getDate() - 1);
+    const fmt = (d) => d.toLocaleDateString("pt-BR", { day: "2-digit", month: "short" });
+    rotulo.textContent = `Semana de ${fmt(inicioSemana)} a ${fmt(ultimo)}`;
+  }
   try {
     const dados = await lerJson(
-      await fetch(`/atendimento/api/agenda?filtro=${encodeURIComponent(agendaFiltro)}`),
+      await fetch(
+        `/atendimento/api/agenda?de=${encodeURIComponent(inicioSemana.toISOString())}&ate=${encodeURIComponent(fimSemana.toISOString())}`,
+      ),
     );
     const resumo = dados.resumo || {};
     $("agenda-kpi-hoje").textContent = resumo.hoje ?? "—";
@@ -1507,7 +1544,8 @@ async function carregarAgenda() {
     }
 
     const precisa = dados.precisaReagendar || [];
-    $("bloco-precisa-reagendar").hidden = precisa.length === 0;
+    $("agenda-precisa-count").textContent = String(precisa.length);
+    $("precisa-vazia").hidden = precisa.length > 0;
     const ulPrecisa = $("lista-precisa");
     ulPrecisa.innerHTML = "";
     for (const v of precisa) {
@@ -1519,25 +1557,96 @@ async function carregarAgenda() {
       ulPrecisa.appendChild(li);
     }
 
-    ul.innerHTML = "";
-    $("agenda-vazia").hidden = (dados.visitas || []).length > 0;
+    const porDia = new Map();
     for (const v of dados.visitas || []) {
-      ul.appendChild(montarItemVisita(v, carregarAgenda));
+      const chave = chaveDia(new Date(v.janelaInicio));
+      if (!porDia.has(chave)) porDia.set(chave, []);
+      porDia.get(chave).push(v);
+    }
+    grade.innerHTML = "";
+    const hojeChave = chaveDia(new Date());
+    let totalNaSemana = 0;
+    for (let i = 0; i < 7; i++) {
+      const dia = new Date(inicioSemana);
+      dia.setDate(dia.getDate() + i);
+      const chave = chaveDia(dia);
+      const coluna = document.createElement("div");
+      coluna.className = `agenda-dia${chave === hojeChave ? " hoje" : ""}`;
+      const titulo = document.createElement("p");
+      titulo.className = "agenda-dia-titulo";
+      titulo.textContent = rotuloDia(dia);
+      if (chave === hojeChave) {
+        const hojeSpan = document.createElement("span");
+        hojeSpan.className = "chamado-meta";
+        hojeSpan.textContent = " · hoje";
+        titulo.appendChild(hojeSpan);
+      }
+      coluna.appendChild(titulo);
+      const visitasDoDia = porDia.get(chave) || [];
+      totalNaSemana += visitasDoDia.length;
+      if (!visitasDoDia.length) {
+        const vazia = document.createElement("p");
+        vazia.className = "agenda-dia-vazia";
+        vazia.textContent = "—";
+        coluna.appendChild(vazia);
+      }
+      for (const v of visitasDoDia) {
+        const exibido = v.statusExibido || v.status;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `agenda-visita ${exibido}${agendaVisitaSelecionada === v.id ? " selecionada" : ""}`;
+        const hora = document.createElement("span");
+        hora.className = "agenda-visita-hora";
+        hora.textContent = `${horaCurta(v.janelaInicio)}–${horaCurta(v.janelaFim)}${v.reagendadaDeId ? " ↻" : ""}`;
+        const meta = document.createElement("span");
+        meta.className = "agenda-visita-meta";
+        meta.textContent = `${v.tecnico.split("@")[0]} · ${v.protocolo || ""} (${v.codigoContrato || ""}) · ${STATUS_VISITA_ROTULO[exibido] || exibido}`;
+        btn.append(hora, meta);
+        btn.addEventListener("click", () => selecionarVisitaAgenda(v));
+        coluna.appendChild(btn);
+      }
+      grade.appendChild(coluna);
+    }
+    $("agenda-vazia").hidden = totalNaSemana > 0;
+    if (agendaVisitaSelecionada !== null) {
+      const achada = (dados.visitas || []).find((v) => v.id === agendaVisitaSelecionada);
+      if (achada) renderizarDetalheVisita(achada);
+      else { agendaVisitaSelecionada = null; $("agenda-detalhe").hidden = true; }
     }
   } catch {
     // agenda é complementar: a lista de chamados segue funcionando
   }
 }
 
-document.querySelectorAll(".chip-agenda").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    agendaFiltro = btn.dataset.filtroAgenda || "proximas";
-    document.querySelectorAll(".chip-agenda").forEach((b) =>
-      b.classList.toggle("ativa", b === btn),
-    );
-    void carregarAgenda();
+function selecionarVisitaAgenda(visita) {
+  agendaVisitaSelecionada = visita.id;
+  renderizarDetalheVisita(visita);
+  void carregarAgenda();
+}
+
+function renderizarDetalheVisita(visita) {
+  const caixa = $("agenda-detalhe");
+  const ul = $("agenda-detalhe-lista");
+  if (!caixa || !ul) return;
+  ul.innerHTML = "";
+  const li = montarItemVisita(visita, async () => {
+    agendaVisitaSelecionada = null;
+    caixa.hidden = true;
+    await carregarAgenda();
   });
-});
+  if (visita.chamadoId) {
+    li.append(
+      document.createTextNode(" "),
+      botaoAcaoVisita("Abrir chamado", () => abrirDetalhe(visita.chamadoId)),
+    );
+  }
+  ul.appendChild(li);
+  caixa.hidden = false;
+}
+
+$("btn-agenda-ant")?.addEventListener("click", () => { agendaSemanaOffset -= 1; void carregarAgenda(); });
+$("btn-agenda-prox")?.addEventListener("click", () => { agendaSemanaOffset += 1; void carregarAgenda(); });
+$("btn-agenda-hoje")?.addEventListener("click", () => { agendaSemanaOffset = 0; void carregarAgenda(); });
 
 document.querySelectorAll(".chip-visao").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -1572,7 +1681,8 @@ function renderizarLista() {
     const casaStatus = filtroStatus === "todos" || statusEfetivo(c) === filtroStatus;
     const casaTec = filtroTec === "todas" || c.tecnologia === filtroTec;
     const casaTipo = filtroTipo === "todos" || (c.tipo || "incidente") === filtroTipo;
-    const casaCategoria = filtroCategoria === "todos" || c.categoria === filtroCategoria;
+    const casaCategoria =
+      !filtroCategoria || filtroCategoria === "todos" || c.categoria === filtroCategoria;
     return casaBusca && casaStatus && casaTec && casaVisao && casaTipo && casaCategoria;
   });
 
