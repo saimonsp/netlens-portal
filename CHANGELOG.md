@@ -7,6 +7,17 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.9.0] - 2026-12-15
+
+### Adicionado
+
+- **Agendar nova visita a partir de uma cancelada:** itens de "precisa
+  reagendar" (não produtiva aprovada) e visitas canceladas no detalhe
+  ganham "Agendar nova visita" — a nova nasce ligada à anterior
+  (`reagendada_de_id`, migration já existente) e a cadeia fica completa.
+  Validação: visita anterior precisa ser do mesmo chamado (400 caso
+  contrário).
+
 ## [0.8.1] - 2026-12-15
 
 ### Corrigido
