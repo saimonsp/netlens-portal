@@ -41,7 +41,7 @@
         </button>
         <button type="button" class="menu-item" data-rota="/agenda">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
-          <span>Agenda</span>
+          <span>Agenda</span><span class="aba-badge" id="aba-badge-agenda" hidden>0</span>
         </button>
         <a class="menu-item" href="/campo" style="text-decoration:none">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-5.6-7-11a7 7 0 0 1 14 0c0 5.4-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/></svg>
@@ -635,11 +635,52 @@
 
     <!-- ============ CONTA ============ -->
     <section id="aba-agenda" role="tabpanel" aria-labelledby="titulo-agenda" hidden>
+      <div class="secao-topo">
+        <div>
+          <h2 id="titulo-agenda">Agenda de visitas</h2>
+          <p class="chamado-meta">Agendadas, realizadas, atrasadas e quem precisa reagendar.</p>
+        </div>
+      </div>
+
+      <div class="metricas">
+        <div class="metrica">
+          <span class="metrica-numero" id="agenda-kpi-hoje">—</span>
+          <span class="metrica-rotulo">Hoje</span>
+        </div>
+        <div class="metrica">
+          <span class="metrica-numero erro" id="agenda-kpi-atrasadas">—</span>
+          <span class="metrica-rotulo">Atrasadas</span>
+          <span class="metrica-sub">janela vencida sem realização</span>
+        </div>
+        <div class="metrica">
+          <span class="metrica-numero aviso" id="agenda-kpi-precisa">—</span>
+          <span class="metrica-rotulo">Precisa reagendar</span>
+          <span class="metrica-sub">vencidas + não produtivas sem retorno</span>
+        </div>
+        <div class="metrica">
+          <span class="metrica-numero ok" id="agenda-kpi-realizadas">—</span>
+          <span class="metrica-rotulo">Realizadas (30d)</span>
+        </div>
+      </div>
+
+      <div class="cartao" id="bloco-precisa-reagendar" hidden>
+        <h3>Precisa reagendar</h3>
+        <ul id="lista-precisa" class="coletas-lista"></ul>
+      </div>
+
+      <div class="filtros" role="group" aria-label="Filtrar agenda">
+        <button type="button" class="chip-agenda" data-filtro-agenda="hoje">Hoje</button>
+        <button type="button" class="chip-agenda" data-filtro-agenda="atrasadas">Atrasadas</button>
+        <button type="button" class="chip-agenda ativa" data-filtro-agenda="proximas">Próximas 7 dias</button>
+        <button type="button" class="chip-agenda" data-filtro-agenda="realizadas">Realizadas</button>
+        <button type="button" class="chip-agenda" data-filtro-agenda="nao_produtivas">Não produtivas</button>
+        <button type="button" class="chip-agenda" data-filtro-agenda="reagendadas">Reagendadas</button>
+        <button type="button" class="chip-agenda" data-filtro-agenda="todas">Todas (90d)</button>
+      </div>
+
       <div class="cartao">
-        <h2 id="titulo-agenda">Agenda de visitas</h2>
-        <p class="chamado-meta">Visitas técnicas agendadas nos próximos 7 dias.</p>
         <ul id="lista-agenda" class="coletas-lista"></ul>
-        <p id="agenda-vazia" class="chamado-meta">Nenhuma visita nos próximos 7 dias.</p>
+        <p id="agenda-vazia" class="chamado-meta">Nenhuma visita neste filtro.</p>
       </div>
     </section>
 

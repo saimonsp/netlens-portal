@@ -7,6 +7,18 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.5.0] - 2026-12-15
+
+### Adicionado
+
+- **Agenda operacional com reagendamento rastreado:** reagendar cria a
+  nova visita ligada à antiga (cadeia completa + motivo, migration 0026);
+  tela de Agenda com KPIs (hoje, atrasadas, precisa reagendar, realizadas
+  30d), filtros (hoje, atrasadas, próximas, realizadas, não produtivas,
+  reagendadas, todas), lista calculada de **precisa reagendar** (vencidas
+  sem realização + não produtivas sem retorno) e ações inline
+  (concluir/cancelar/reagendar); badge de atrasadas no menu lateral.
+
 ## [0.4.1] - 2026-12-15
 
 ### Corrigido

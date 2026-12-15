@@ -7,9 +7,16 @@ import {
 import {
   atualizarStatusVisita as atualizarStatusVisitaRepo,
   buscarVisita,
+  contarResumoAgenda,
   inserirVisita,
   listarAgenda as listarAgendaRepo,
+  listarPrecisaReagendar,
   listarVisitasDoChamado,
+  listarVisitasPorFiltro,
+  marcarVisitaReagendada,
+  type FiltroAgenda,
+  type JanelasAgenda,
+  type ResumoAgenda,
   type VisitaComChamado,
 } from "../infra/visita-repository";
 import { agoraIso } from "../util";
@@ -78,6 +85,10 @@ export interface VisitaResumo {
   janelaFim: string;
   observacao: string | null;
   status: string;
+  statusExibido: string;
+  reagendadaParaId: number | null;
+  reagendadaDeId: number | null;
+  motivoReagendamento: string | null;
 }
 
 export function resumoVisita(v: VisitaComChamado): VisitaResumo {
@@ -91,6 +102,13 @@ export function resumoVisita(v: VisitaComChamado): VisitaResumo {
     janelaFim: v.janela_fim,
     observacao: v.observacao,
     status: v.status,
+    statusExibido:
+      v.reagendada_para_id !== null && v.reagendada_para_id !== undefined
+        ? "reagendada"
+        : v.status,
+    reagendadaParaId: v.reagendada_para_id ?? null,
+    reagendadaDeId: v.reagendada_de_id ?? null,
+    motivoReagendamento: v.motivo_reagendamento ?? null,
   };
 }
 
@@ -144,6 +162,10 @@ export async function agendarVisita(
       janelaFim: fim,
       observacao: obsLida,
       status: "agendada",
+      statusExibido: "agendada",
+      reagendadaParaId: null,
+      reagendadaDeId: null,
+      motivoReagendamento: null,
     },
   };
 }
@@ -160,22 +182,144 @@ export async function listarVisitas(
   return { ok: true, visitas: lista.map(resumoVisita) };
 }
 
+export const FILTROS_AGENDA: readonly FiltroAgenda[] = [
+  "hoje",
+  "atrasadas",
+  "proximas",
+  "realizadas",
+  "nao_produtivas",
+  "reagendadas",
+  "todas",
+];
+
+function janelasAgenda(agora: Date): JanelasAgenda {
+  const inicioHoje = new Date(agora);
+  inicioHoje.setUTCHours(0, 0, 0, 0);
+  return {
+    agora: agora.toISOString(),
+    inicioHoje: inicioHoje.toISOString(),
+    fimHoje: new Date(inicioHoje.getTime() + 86_400_000).toISOString(),
+    ate7d: new Date(agora.getTime() + 7 * 86_400_000).toISOString(),
+    de30d: new Date(agora.getTime() - 30 * 86_400_000).toISOString(),
+    de90d: new Date(agora.getTime() - 90 * 86_400_000).toISOString(),
+  };
+}
+
+export type VisitaPrecisaReagendar = VisitaResumo & { motivoPrecisa: string };
+
 export async function listarAgendaDoProvedor(
   db: D1Database,
   identidade: Identidade | null,
-  params: { de?: string | null; ate?: string | null },
-): Promise<{ ok: true; visitas: VisitaResumo[] } | Falha> {
+  params: { de?: string | null; ate?: string | null; filtro?: string | null },
+): Promise<
+  | { ok: true; visitas: VisitaResumo[]; resumo: ResumoAgenda; precisaReagendar: VisitaPrecisaReagendar[] }
+  | Falha
+> {
   if (!identidade) return falha(401, "Não autenticado.");
   const agora = new Date();
-  const de = params.de ? dataValida(params.de) : agora.toISOString();
-  const ate = params.ate
-    ? dataValida(params.ate)
-    : new Date(agora.getTime() + 7 * 86_400_000).toISOString();
-  if (!de || !ate || new Date(ate).getTime() < new Date(de).getTime()) {
-    return falha(400, "Período da agenda inválido.");
+  const janelas = janelasAgenda(agora);
+  const tenantId = identidade.tenantId;
+
+  let lista: VisitaComChamado[];
+  if (params.filtro) {
+    if (!(FILTROS_AGENDA as readonly string[]).includes(params.filtro)) {
+      return falha(400, "Filtro de agenda inválido.");
+    }
+    lista = await listarVisitasPorFiltro(db, tenantId, params.filtro as FiltroAgenda, janelas);
+  } else {
+    // Compatibilidade: período explícito ?de=&ate= (padrão: próximos 7 dias).
+    const de = params.de ? dataValida(params.de) : agora.toISOString();
+    const ate = params.ate ? dataValida(params.ate) : janelas.ate7d;
+    if (!de || !ate || new Date(ate).getTime() < new Date(de).getTime()) {
+      return falha(400, "Período da agenda inválido.");
+    }
+    lista = await listarAgendaRepo(db, tenantId, de, ate);
   }
-  const lista = await listarAgendaRepo(db, identidade.tenantId, de, ate);
-  return { ok: true, visitas: lista.map(resumoVisita) };
+
+  const [resumo, precisa] = await Promise.all([
+    contarResumoAgenda(db, tenantId, janelas),
+    listarPrecisaReagendar(db, tenantId, janelas),
+  ]);
+  return {
+    ok: true,
+    visitas: lista.map(resumoVisita),
+    resumo,
+    precisaReagendar: precisa.map((v) => ({
+      ...resumoVisita(v),
+      motivoPrecisa: v.motivo_precisa,
+    })),
+  };
+}
+
+/**
+ * Reagenda uma visita agendada: cria a nova visita ligada à antiga
+ * (reagendada_de_id + motivo) e marca a antiga como reagendada
+ * (status cancelada + reagendada_para_id). A cadeia fica consultável.
+ */
+export async function reagendarVisita(
+  db: D1Database,
+  identidade: Identidade | null,
+  visitaId: number,
+  entrada: { corpoValido: boolean; corpo?: Record<string, unknown> },
+): Promise<{ ok: true; visita: VisitaResumo; visitaAnteriorId: number } | Falha> {
+  if (!identidade) return falha(401, "Não autenticado.");
+  const atual = await buscarVisita(db, visitaId, identidade.tenantId);
+  if (!atual) return falha(404, "Visita não encontrada.");
+  if (atual.status !== "agendada") {
+    return falha(409, "Só dá para reagendar uma visita ainda agendada.");
+  }
+  if (!entrada.corpoValido) return falha(400, "Corpo inválido: esperado JSON.");
+  const corpo = entrada.corpo as Record<string, unknown>;
+  const inicio = dataValida(corpo.janelaInicio);
+  const fim = dataValida(corpo.janelaFim);
+  if (!inicio || !fim || new Date(fim).getTime() <= new Date(inicio).getTime()) {
+    return falha(400, "Janela da nova visita inválida (início/fim e fim após o início).");
+  }
+  const tecnicoLido = lerTextoOpcional(corpo.tecnico, 120);
+  if (tecnicoLido === undefined) return falha(400, "Técnico inválido (até 120 caracteres).");
+  const obsLida = lerTextoOpcional(corpo.observacao, 500);
+  if (obsLida === undefined) return falha(400, "Observação inválida (até 500 caracteres).");
+  const motivoLido = lerTextoOpcional(corpo.motivoReagendamento, 500);
+  if (motivoLido === undefined) {
+    return falha(400, "Motivo do reagendamento inválido (até 500 caracteres).");
+  }
+
+  const agora = agoraIso();
+  const tecnico = tecnicoLido ?? atual.tecnico;
+  const novoId = await inserirVisita(db, {
+    tenantId: identidade.tenantId,
+    chamadoId: atual.chamado_id,
+    tecnico,
+    janelaInicio: inicio,
+    janelaFim: fim,
+    observacao: obsLida ?? atual.observacao,
+    criadoPor: identidade.email,
+    agora,
+    reagendadaDeId: visitaId,
+    motivoReagendamento: motivoLido,
+  });
+  await marcarVisitaReagendada(db, visitaId, identidade.tenantId, novoId, agora);
+
+  const chamado = await buscarChamadoPorId(db, atual.chamado_id, identidade.tenantId);
+  return {
+    ok: true,
+    visitaAnteriorId: visitaId,
+    visita: {
+      id: novoId,
+      chamadoId: atual.chamado_id,
+      protocolo: chamado?.protocolo ?? null,
+      codigoContrato: chamado?.codigoContrato ?? null,
+      tecnico,
+      janelaInicio: inicio,
+      janelaFim: fim,
+      observacao: obsLida ?? atual.observacao,
+      status: "agendada",
+      statusExibido: "agendada",
+      reagendadaParaId: null,
+      reagendadaDeId: visitaId,
+      motivoReagendamento: motivoLido,
+    },
+  };
 }
 
 export async function atualizarStatusVisita(

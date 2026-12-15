@@ -609,7 +609,7 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
       for (const v of visitas) {
         const li = document.createElement("li");
         const rot = document.createElement("span");
-        rot.textContent = `${v.status} · ${v.tecnico} · ${formatarData(v.janelaInicio)} → ${formatarData(v.janelaFim)}`;
+        rot.textContent = `${v.statusExibido || v.status} · ${v.tecnico} · ${formatarData(v.janelaInicio)} → ${formatarData(v.janelaFim)}`;
         li.appendChild(rot);
         if (v.status === "agendada") {
           for (const [rotuloBtn, acao] of [["Concluir visita", "concluir"], ["Cancelar", "cancelar"]]) {
@@ -627,6 +627,12 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
             });
             li.append(document.createTextNode(" "), b);
           }
+          li.append(
+            document.createTextNode(" "),
+            botaoAcaoVisita("Reagendar", () => {
+              li.appendChild(criarFormReagendar(v, () => abrirDetalhe(chamado.id)));
+            }),
+          );
         }
         ul.appendChild(li);
       }
@@ -1362,22 +1368,176 @@ async function carregarCategorias() {
   renderizarLista();
 }
 
+let agendaFiltro = "proximas";
+
+const STATUS_VISITA_ROTULO = {
+  agendada: "Agendada",
+  concluida: "Realizada",
+  cancelada: "Cancelada",
+  reagendada: "Reagendada",
+};
+const STATUS_VISITA_CLASSE = {
+  agendada: "badge-aguardando",
+  concluida: "badge-fechado",
+  cancelada: "badge-expirado",
+  reagendada: "badge-enviado",
+};
+
+function criarFormReagendar(visita, aoConcluir) {
+  const wrap = document.createElement("div");
+  const inpInicio = document.createElement("input");
+  inpInicio.type = "datetime-local";
+  inpInicio.value = (visita.janelaInicio || "").slice(0, 16);
+  inpInicio.setAttribute("aria-label", "Nova janela: início");
+  const inpFim = document.createElement("input");
+  inpFim.type = "datetime-local";
+  inpFim.value = (visita.janelaFim || "").slice(0, 16);
+  inpFim.setAttribute("aria-label", "Nova janela: fim");
+  const inpMotivo = document.createElement("input");
+  inpMotivo.type = "text";
+  inpMotivo.placeholder = "Motivo do reagendamento (opcional)";
+  inpMotivo.maxLength = 500;
+  const erro = document.createElement("p");
+  erro.className = "mensagem-erro";
+  erro.setAttribute("role", "alert");
+  const btnConfirmar = document.createElement("button");
+  btnConfirmar.type = "button";
+  btnConfirmar.className = "botao-gradiente";
+  btnConfirmar.textContent = "Confirmar reagendamento";
+  btnConfirmar.addEventListener("click", async () => {
+    erro.textContent = "";
+    try {
+      await lerJson(
+        await fetch(`/atendimento/api/visitas/${visita.id}/reagendar`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            janelaInicio: new Date(inpInicio.value).toISOString(),
+            janelaFim: new Date(inpFim.value).toISOString(),
+            motivoReagendamento: inpMotivo.value.trim() || null,
+          }),
+        }),
+      );
+      await aoConcluir();
+    } catch (e) {
+      erro.textContent = e.message;
+    }
+  });
+  const btnCancelar = document.createElement("button");
+  btnCancelar.type = "button";
+  btnCancelar.className = "secundario";
+  btnCancelar.textContent = "Voltar";
+  btnCancelar.addEventListener("click", () => wrap.remove());
+  wrap.append(
+    document.createTextNode("Nova janela: "),
+    inpInicio, " ", inpFim, " ", inpMotivo, " ", btnConfirmar, " ", btnCancelar, erro,
+  );
+  return wrap;
+}
+
+function botaoAcaoVisita(rotulo, aoClicar) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "secundario";
+  b.textContent = rotulo;
+  b.addEventListener("click", aoClicar);
+  return b;
+}
+
+function montarItemVisita(v, aoAtualizar) {
+  const li = document.createElement("li");
+  const exibido = v.statusExibido || v.status;
+  const rot = document.createElement("span");
+  rot.textContent =
+    `${formatarData(v.janelaInicio)} → ${formatarData(v.janelaFim)} · ${v.tecnico} · ${v.protocolo || ""} (${v.codigoContrato || ""})`;
+  const badge = document.createElement("span");
+  badge.className = `badge ${STATUS_VISITA_CLASSE[exibido] || ""}`;
+  badge.textContent = STATUS_VISITA_ROTULO[exibido] || exibido;
+  li.append(rot, " ", badge);
+  if (v.reagendadaParaId) {
+    const s = document.createElement("span");
+    s.className = "chamado-meta";
+    s.textContent = ` · reagendada para a visita #${v.reagendadaParaId}`;
+    li.appendChild(s);
+  }
+  if (v.reagendadaDeId) {
+    const s = document.createElement("span");
+    s.className = "chamado-meta";
+    s.textContent = ` · veio da visita #${v.reagendadaDeId}${v.motivoReagendamento ? ` (${v.motivoReagendamento})` : ""}`;
+    li.appendChild(s);
+  }
+  if (v.statusExibido === "agendada" || v.status === "agendada") {
+    for (const [rotuloBtn, acao] of [["Concluir visita", "concluir"], ["Cancelar", "cancelar"]]) {
+      li.append(
+        document.createTextNode(" "),
+        botaoAcaoVisita(rotuloBtn, async () => {
+          try {
+            await lerJson(await fetch(`/atendimento/api/visitas/${v.id}/${acao}`, { method: "POST" }));
+            await aoAtualizar();
+          } catch { /* erro silencioso: a lista recarrega no próximo abrir */ }
+        }),
+      );
+    }
+    li.append(
+      document.createTextNode(" "),
+      botaoAcaoVisita("Reagendar", () => {
+        li.appendChild(criarFormReagendar(v, aoAtualizar));
+      }),
+    );
+  }
+  return li;
+}
+
 async function carregarAgenda() {
   const ul = $("lista-agenda");
   if (!ul) return;
   try {
-    const dados = await lerJson(await fetch("/atendimento/api/agenda"));
+    const dados = await lerJson(
+      await fetch(`/atendimento/api/agenda?filtro=${encodeURIComponent(agendaFiltro)}`),
+    );
+    const resumo = dados.resumo || {};
+    $("agenda-kpi-hoje").textContent = resumo.hoje ?? "—";
+    $("agenda-kpi-atrasadas").textContent = resumo.atrasadas ?? "—";
+    $("agenda-kpi-precisa").textContent = resumo.precisaReagendar ?? "—";
+    $("agenda-kpi-realizadas").textContent = resumo.realizadas30d ?? "—";
+    const badgeAgenda = $("aba-badge-agenda");
+    if (badgeAgenda) {
+      badgeAgenda.textContent = String(resumo.atrasadas ?? 0);
+      badgeAgenda.hidden = !resumo.atrasadas;
+    }
+
+    const precisa = dados.precisaReagendar || [];
+    $("bloco-precisa-reagendar").hidden = precisa.length === 0;
+    const ulPrecisa = $("lista-precisa");
+    ulPrecisa.innerHTML = "";
+    for (const v of precisa) {
+      const li = montarItemVisita(v, carregarAgenda);
+      const motivo = document.createElement("span");
+      motivo.className = "badge badge-enviado";
+      motivo.textContent = v.motivoPrecisa === "vencida" ? "Vencida sem realização" : "Não produtiva — precisa reagendar";
+      li.prepend(motivo, " ");
+      ulPrecisa.appendChild(li);
+    }
+
     ul.innerHTML = "";
     $("agenda-vazia").hidden = (dados.visitas || []).length > 0;
     for (const v of dados.visitas || []) {
-      const li = document.createElement("li");
-      li.textContent = `${formatarData(v.janelaInicio)} → ${formatarData(v.janelaFim)} · ${v.tecnico} · ${v.protocolo || ""} (${v.codigoContrato || ""}) · ${v.status}`;
-      ul.appendChild(li);
+      ul.appendChild(montarItemVisita(v, carregarAgenda));
     }
   } catch {
     // agenda é complementar: a lista de chamados segue funcionando
   }
 }
+
+document.querySelectorAll(".chip-agenda").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    agendaFiltro = btn.dataset.filtroAgenda || "proximas";
+    document.querySelectorAll(".chip-agenda").forEach((b) =>
+      b.classList.toggle("ativa", b === btn),
+    );
+    void carregarAgenda();
+  });
+});
 
 document.querySelectorAll(".chip-visao").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -2636,6 +2796,7 @@ async function carregarGrupos() {
 }
 
 void carregarCategorias();
+void carregarAgenda();
 void carregarGrupos();
 void carregarListaGrupos();
 void carregarRegras();
