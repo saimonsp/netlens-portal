@@ -4,7 +4,9 @@ import {
   contextoDoContrato,
   decidirRegistroDeCampo,
   listarPendentesDeCampo,
+  receberFotoCampo,
   registrarCampo,
+  type FotosPort,
 } from "./campo";
 
 const IDENT: Identidade = {
@@ -253,5 +255,65 @@ describe("atendimento guiado (Fase 1)", () => {
       expect(r.contexto.visitas).toEqual([]);
       expect(r.contexto.ultimaColeta).toBeNull();
     }
+  });
+});
+
+describe("foto do equipamento (Fase 2)", () => {
+  const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0xff, 0xd9]).buffer;
+  const registroExistente = { id: 31, client_uuid: "abc-1234-def", tenant_id: 1 };
+
+  function photosFalso() {
+    const puts: { chave: string; bytes: ArrayBuffer }[] = [];
+    const photos: FotosPort = {
+      put: async (chave, valor) => {
+        puts.push({ chave, bytes: valor as ArrayBuffer });
+        return {};
+      },
+      get: async () => null,
+    };
+    return { photos, puts };
+  }
+
+  it("401/400 uuid, 400 não-JPEG, 400 grande, 404 registro não sincronizado", async () => {
+    const { photos } = photosFalso();
+    const { db } = dbFalso({ existente: registroExistente });
+    expect(await receberFotoCampo(db, photos, null, { clientUuid: "abc-1234-def", bytes: JPEG })).toMatchObject({
+      ok: false,
+      status: 401,
+    });
+    expect(await receberFotoCampo(db, photos, IDENT, { clientUuid: "curto", bytes: JPEG })).toMatchObject({
+      ok: false,
+      status: 400,
+    });
+    expect(
+      await receberFotoCampo(db, photos, IDENT, {
+        clientUuid: "abc-1234-def",
+        bytes: new TextEncoder().encode("não é jpeg").buffer as ArrayBuffer,
+      }),
+    ).toMatchObject({ ok: false, status: 400, erro: expect.stringContaining("JPEG") });
+    const grande = new ArrayBuffer(1_048_577);
+    expect(
+      await receberFotoCampo(db, photos, IDENT, { clientUuid: "abc-1234-def", bytes: grande }),
+    ).toMatchObject({ ok: false, status: 400, erro: expect.stringContaining("muito grande") });
+    expect(
+      await receberFotoCampo(dbFalso({ existente: null }).db, photos, IDENT, {
+        clientUuid: "abc-1234-def",
+        bytes: JPEG,
+      }),
+    ).toMatchObject({ ok: false, status: 404 });
+  });
+
+  it("ok: guarda no R2 com chave por tenant/uuid e liga ao registro", async () => {
+    const { photos, puts } = photosFalso();
+    const fake = dbFalso({ existente: registroExistente });
+    const r = await receberFotoCampo(fake.db, photos, IDENT, {
+      clientUuid: "abc-1234-def",
+      bytes: JPEG,
+    });
+    expect(r.ok).toBe(true);
+    expect(puts).toHaveLength(1);
+    expect(puts[0].chave).toBe("campo/1/abc-1234-def.jpg");
+    const upd = fake.stmts.find((s) => s.sql.includes("UPDATE registros_campo SET foto_r2_key"));
+    expect(upd?.binds).toEqual(["campo/1/abc-1234-def.jpg", 1, "abc-1234-def"]);
   });
 });

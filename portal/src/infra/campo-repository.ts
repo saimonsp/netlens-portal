@@ -32,6 +32,7 @@ export interface RegistroCampoRow {
   proxima_acao: string | null;
   iniciado_em: string | null;
   concluido_em: string | null;
+  foto_r2_key: string | null;
   protocolo: string | null;
 }
 
@@ -266,4 +267,19 @@ export async function buscarContratos(
     .bind(tenantId, `%${busca}%`)
     .all<{ codigo: string; totalChamados: number; ultimoEm: string }>();
   return results;
+}
+
+/** Liga a foto (R2) ao registro sincronizado pelo client_uuid. */
+export async function anexarFotoRegistro(
+  db: D1Database,
+  tenantId: number,
+  clientUuid: string,
+  chave: string,
+): Promise<void> {
+  await db
+    .prepare(
+      "UPDATE registros_campo SET foto_r2_key = ? WHERE tenant_id = ? AND client_uuid = ?",
+    )
+    .bind(chave, tenantId, clientUuid)
+    .run();
 }

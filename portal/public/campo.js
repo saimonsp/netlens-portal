@@ -6,23 +6,29 @@
 
 const DB_NOME = "netlens-campo";
 const STORE = "fila";
+const STORE_FOTO = "fotos";
 const CHAVE_CACHE_CONTRATOS = "netlens-campo-contratos-v1";
 
 function abrirDb() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NOME, 1);
+    const req = indexedDB.open(DB_NOME, 2);
     req.onupgradeneeded = () => {
-      req.result.createObjectStore(STORE, { keyPath: "clientUuid" });
+      if (!req.result.objectStoreNames.contains(STORE)) {
+        req.result.createObjectStore(STORE, { keyPath: "clientUuid" });
+      }
+      if (!req.result.objectStoreNames.contains(STORE_FOTO)) {
+        req.result.createObjectStore(STORE_FOTO, { keyPath: "clientUuid" });
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
 }
 
-async function comStore(modo, fn) {
+async function comStore(modo, fn, store = STORE) {
   const db = await abrirDb();
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, modo);
+    const tx = db.transaction(store, modo);
     const store = tx.objectStore(STORE);
     const req = fn(store);
     tx.oncomplete = () => resolve(req.result);
@@ -33,6 +39,9 @@ async function comStore(modo, fn) {
 const salvarLocal = (registro) => comStore("readwrite", (s) => s.put(registro));
 const listarLocais = () => comStore("readonly", (s) => s.getAll());
 const removerLocal = (uuid) => comStore("readwrite", (s) => s.delete(uuid));
+const salvarFotoLocal = (foto) => comStore("readwrite", (s) => s.put(foto), STORE_FOTO);
+const lerFotoLocal = (uuid) => comStore("readonly", (s) => s.get(uuid), STORE_FOTO);
+const removerFotoLocal = (uuid) => comStore("readwrite", (s) => s.delete(uuid), STORE_FOTO);
 
 const $ = (id) => document.getElementById(id);
 const statusEl = $("campo-status");
@@ -249,6 +258,14 @@ async function carregarAprovacoes() {
       rotulo.textContent =
         `${r.protocolo ? `${r.protocolo} · ` : ""}${r.codigoContrato} · ${r.tipo}${resultado}${motivo} ${r.leitura || ""} ${r.observacao || ""}`.trim();
       li.append(rotulo, " ");
+      if (r.foto) {
+        const linkFoto = document.createElement("a");
+        linkFoto.href = `/atendimento/api/campo/${r.id}/foto`;
+        linkFoto.target = "_blank";
+        linkFoto.rel = "noopener";
+        linkFoto.textContent = "Ver foto";
+        li.append(linkFoto, " ");
+      }
       for (const [texto, decisao] of [["Aprovar", "aprovar"], ["Rejeitar", "rejeitar"]]) {
         const btn = document.createElement("button");
         btn.type = "button";
@@ -294,6 +311,29 @@ async function sincronizar() {
         avisar(`Sincronização interrompida (${resp.status})${corpo.erro ? `: ${corpo.erro}` : ""}. O registro continua neste aparelho.`);
         break;
       }
+      const fotoLocal = await lerFotoLocal(r.clientUuid).catch(() => null);
+      if (fotoLocal && fotoLocal.dados) {
+        const formFoto = new FormData();
+        formFoto.append("clientUuid", r.clientUuid);
+        const blob = await (await fetch(fotoLocal.dados)).blob();
+        formFoto.append("foto", blob, "foto.jpg");
+        const respFoto = await fetch("/api/campo/fotos", {
+          method: "POST",
+          credentials: "same-origin",
+          body: formFoto,
+        });
+        if (respFoto.status === 401) {
+          location.href = "/login";
+          return;
+        }
+        if (!respFoto.ok) {
+          const corpoFoto = await respFoto.json().catch(() => ({}));
+          avisar(`Registro sincronizado, mas a foto falhou (${respFoto.status})${corpoFoto.erro ? `: ${corpoFoto.erro}` : ""}. Sincronize de novo.`);
+          await renderizarLocais();
+          return;
+        }
+        await removerFotoLocal(r.clientUuid);
+      }
       await removerLocal(r.clientUuid);
       enviados++;
     } catch {
@@ -314,6 +354,107 @@ function numeroOuNull(id) {
   const n = Number(v);
   return Number.isFinite(n) ? n : null;
 }
+
+// ---- Foto do equipamento: reduz no aparelho (canvas) e guarda offline ----
+let fotoPendente = null; // dataURL JPEG reduzida
+
+async function reduzirFoto(arquivo) {
+  const url = URL.createObjectURL(arquivo);
+  try {
+    const img = new Image();
+    await new Promise((resolve, reject) => {
+      img.onload = resolve;
+      img.onerror = reject;
+      img.src = url;
+    });
+    const escala = Math.min(1, 1280 / Math.max(img.naturalWidth || 1280, 1));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round((img.naturalWidth || 1280) * escala));
+    canvas.height = Math.max(1, Math.round((img.naturalHeight || 720) * escala));
+    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.82));
+    if (!blob) throw new Error("toBlob");
+    return await new Promise((resolve, reject) => {
+      const leitor = new FileReader();
+      leitor.onload = () => resolve(leitor.result);
+      leitor.onerror = reject;
+      leitor.readAsDataURL(blob);
+    });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+$("campo-foto").addEventListener("change", async () => {
+  const arquivo = $("campo-foto").files && $("campo-foto").files[0];
+  if (!arquivo) return;
+  $("foto-status").textContent = "Preparando a foto…";
+  try {
+    fotoPendente = await reduzirFoto(arquivo);
+    const preview = $("campo-foto-preview");
+    preview.src = fotoPendente;
+    preview.hidden = false;
+    $("btn-remover-foto").hidden = false;
+    $("foto-status").textContent = "Foto pronta — ela sobe junto na sincronização.";
+  } catch {
+    fotoPendente = null;
+    $("foto-status").textContent = "Não consegui usar essa imagem. Tire outra foto.";
+  }
+});
+
+$("btn-remover-foto").addEventListener("click", () => {
+  fotoPendente = null;
+  $("campo-foto").value = "";
+  $("campo-foto-preview").hidden = true;
+  $("btn-remover-foto").hidden = true;
+  $("foto-status").textContent = "";
+});
+
+// ---- Leitor de código de barras/QR da etiqueta (BarcodeDetector) ----
+let streamLeitor = null;
+let timerLeitor = null;
+
+function pararLeitor() {
+  if (timerLeitor) clearInterval(timerLeitor);
+  timerLeitor = null;
+  if (streamLeitor) {
+    for (const trilha of streamLeitor.getTracks()) trilha.stop();
+    streamLeitor = null;
+  }
+  $("leitor-codigo").hidden = true;
+}
+
+$("btn-ler-codigo").addEventListener("click", async () => {
+  if (!("BarcodeDetector" in window) || !navigator.mediaDevices?.getUserMedia) {
+    avisar("Este aparelho/navegador não lê códigos automaticamente — digite o serial da etiqueta.");
+    return;
+  }
+  try {
+    streamLeitor = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "environment" },
+      audio: false,
+    });
+    const video = $("leitor-video");
+    video.srcObject = streamLeitor;
+    await video.play().catch(() => undefined);
+    $("leitor-codigo").hidden = false;
+    const detector = new BarcodeDetector();
+    timerLeitor = setInterval(async () => {
+      try {
+        const codigos = await detector.detect(video);
+        const valor = codigos && codigos[0] && codigos[0].rawValue ? String(codigos[0].rawValue).trim() : "";
+        if (valor) {
+          $("campo-serial").value = valor.slice(0, 80);
+          pararLeitor();
+          avisar(`Serial lido da etiqueta: ${valor}`);
+        }
+      } catch { /* quadro ainda sem leitura */ }
+    }, 350);
+  } catch {
+    avisar("Não consegui abrir a câmera. Digite o serial da etiqueta.");
+  }
+});
+$("btn-fechar-leitor").addEventListener("click", pararLeitor);
 
 $("form-campo").addEventListener("submit", async (evento) => {
   evento.preventDefault();
@@ -352,6 +493,18 @@ $("form-campo").addEventListener("submit", async (evento) => {
     concluidoEm: new Date().toISOString(),
   };
   await salvarLocal(registro);
+  if (fotoPendente && resultado !== "nao_produtiva") {
+    await salvarFotoLocal({
+      clientUuid: registro.clientUuid,
+      dados: fotoPendente,
+      nome: "foto.jpg",
+    }).catch(() => undefined);
+  }
+  fotoPendente = null;
+  $("campo-foto").value = "";
+  $("campo-foto-preview").hidden = true;
+  $("btn-remover-foto").hidden = true;
+  $("foto-status").textContent = "";
   salvarCacheContrato(registro.codigoContrato);
   const contratoAtual = registro.codigoContrato;
   evento.target.reset();

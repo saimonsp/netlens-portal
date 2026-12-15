@@ -104,8 +104,10 @@ import { webhookAssinatura } from "./http/assinatura";
 import {
   contextoContrato,
   decidirCampo,
+  fotoDoRegistro,
   listarContratosCampo,
   listarPendentes,
+  receberFoto,
   registrarCampo,
 } from "./http/campo";
 import { bloquearSeAssinaturaVencida, tenantBloqueado } from "./http/bloqueio";
@@ -279,6 +281,10 @@ export default {
       if (pathname === "/atendimento/api/campo/contratos" && request.method === "GET") {
         return listarContratosCampo(request, env);
       }
+      const fotoCampoMatch = pathname.match(/^\/atendimento\/api\/campo\/(\d+)\/foto$/);
+      if (fotoCampoMatch && request.method === "GET") {
+        return fotoDoRegistro(request, env, Number(fotoCampoMatch[1]));
+      }
       if (pathname === "/atendimento/api/campo/pendentes" && request.method === "GET") {
         return listarPendentes(request, env);
       }
@@ -447,6 +453,9 @@ export default {
     }
 
     // ---- Campo offline-first: sincronização (sessão do técnico) ----
+    if (pathname === "/api/campo/fotos" && request.method === "POST") {
+      return receberFoto(request, env);
+    }
     if (pathname === "/api/campo/registros" && request.method === "POST") {
       if (await tenantBloqueado(request, env)) {
         return erro(403, "Assinatura bloqueada. Regularize o pagamento para continuar.");
