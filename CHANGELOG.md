@@ -7,6 +7,15 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.2.1] - 2026-12-15
+
+### Corrigido
+
+- **Criar provedor falhava com erro 500 no D1** (`16 values for 17
+  columns`): o INSERT de `tenants` tinha um placeholder a menos após a
+  entrada das colunas de SLA. Corrigido e coberto por teste de regressão
+  (colunas × valores × placeholders × binds) + bateria E2E local completa.
+
 ## [0.2.0] - 2026-12-15
 
 Primeira release do NetLens como SaaS multi-tenant de service desk para

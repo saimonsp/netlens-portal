@@ -65,6 +65,14 @@ describe("tenant-repository", () => {
       agora: "2026-12-14T10:00:00.000Z",
     });
     expect(id).toBe(9);
+    // Regressão (E2E 2026-12-15): colunas × valores × placeholders × binds
+    // precisam fechar — um `?` a menos derrubava o INSERT no D1 real.
+    const m = stmts[0].sql.match(/INSERT INTO tenants\s*\(([\s\S]*?)\)\s*VALUES \(([\s\S]*?)\)/);
+    expect(m).not.toBeNull();
+    const colunas = m![1].split(",").filter((s) => s.trim());
+    const valores = m![2].split(",").filter((s) => s.trim());
+    expect(valores).toHaveLength(colunas.length);
+    expect(stmts[0].sql.match(/\?/g)).toHaveLength(stmts[0].binds.length);
     expect(stmts[0].binds).toEqual([
       "Provedor B",
       "999",
