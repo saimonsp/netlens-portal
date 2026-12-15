@@ -34,3 +34,27 @@ export function lerTextoOpcional(
   }
   return limpo;
 }
+
+export const TIPOS_CHAMADO = ["incidente", "requisicao", "informacao"] as const;
+
+/** Normaliza tags (array ou texto separado por vírgulas): máx. 10, 30 chars cada, sem repetir. */
+export function normalizarTags(valor: unknown): string[] | undefined {
+  if (valor === undefined || valor === null || valor === "") return [];
+  let brutas: string[];
+  if (typeof valor === "string") brutas = valor.split(",");
+  else if (Array.isArray(valor)) brutas = valor.map((v) => String(v));
+  else return undefined;
+  const limpas: string[] = [];
+  const vistos = new Set<string>();
+  for (const bruta of brutas) {
+    const tag = bruta.trim();
+    if (!tag) continue;
+    if (tag.length > 30) return undefined;
+    const chave = tag.toLowerCase();
+    if (vistos.has(chave)) continue;
+    vistos.add(chave);
+    limpas.push(tag);
+    if (limpas.length > 10) return undefined;
+  }
+  return limpas;
+}

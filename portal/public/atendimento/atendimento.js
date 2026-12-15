@@ -40,6 +40,10 @@ function formatarData(iso) {
 
 /** Status exibido: link aguardando vencido conta como "expirado". */
 function statusEfetivo(c) {
+  if (c.status === "enviado" && c.confirmacaoResolvido === true) return "resolvido";
+  if (c.status === "enviado" && c.confirmacaoSolicitadaEm && c.confirmacaoResolvido === null) {
+    return "pendente_cliente";
+  }
   if (c.status === "aguardando" && new Date(c.tokenExpiraEm).getTime() <= Date.now()) {
     return "expirado";
   }
@@ -51,6 +55,8 @@ const ROTULOS_STATUS = {
   enviado: "Enviado",
   fechado: "Fechado",
   expirado: "Link expirado",
+  resolvido: "Resolvido — aguardando finalização",
+  pendente_cliente: "Aguardando confirmação do cliente",
 };
 
 function rotuloStatus(status) {
@@ -186,13 +192,18 @@ function abrirZoomFoto(src, alt, legendaTexto) {
   document.body.classList.add("sem-rolagem");
 }
 
-function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamento, analiseOperador, coletas, equipamentosProvedor, timeline) {
+function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamento, analiseOperador, coletas, equipamentosProvedor, timeline, visitas, artigosVinculados) {
   chamadoAtualId = chamado.id;
   $("fech-erro").textContent = "";
   $("atrib-erro").textContent = "";
   $("atrib-ok").textContent = "";
   $("atrib-responsavel").value = chamado.responsavel || "";
   $("atrib-prioridade").value = chamado.prioridade || "normal";
+  $("atrib-tipo").value = chamado.tipo || "incidente";
+  $("atrib-categoria").value = chamado.categoria || "";
+  preencherSubcategorias($("atrib-categoria"), $("atrib-subcategoria"));
+  $("atrib-subcategoria").value = chamado.subcategoria || "";
+  $("atrib-tags").value = (chamado.tags || []).join(", ");
   if (fechamento) {
     $("fech-causa").value = fechamento.causaReal;
     $("fech-msgs").value = fechamento.numeroMensagens;
@@ -537,6 +548,213 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
     div.appendChild(caixaTl);
   }
 
+  // ---- Visita técnica agendada ----
+  {
+    const caixaVisita = document.createElement("div");
+    caixaVisita.className = "cartao-analise";
+    const tituloVisita = document.createElement("h3");
+    tituloVisita.textContent = "Visita técnica";
+    caixaVisita.appendChild(tituloVisita);
+    const formVisita = document.createElement("div");
+    formVisita.className = "coleta-form";
+    const inpInicio = document.createElement("input");
+    inpInicio.type = "datetime-local";
+    inpInicio.setAttribute("aria-label", "Início da visita");
+    const inpFim = document.createElement("input");
+    inpFim.type = "datetime-local";
+    inpFim.setAttribute("aria-label", "Fim da visita");
+    const inpTecnico = document.createElement("input");
+    inpTecnico.type = "text";
+    inpTecnico.value = chamado.responsavel || emailAtual || "";
+    inpTecnico.placeholder = "Técnico responsável";
+    inpTecnico.setAttribute("aria-label", "Técnico responsável");
+    const btnVisita = document.createElement("button");
+    btnVisita.type = "button";
+    btnVisita.className = "secundario";
+    btnVisita.textContent = "Agendar visita";
+    const erroVisita = document.createElement("p");
+    erroVisita.className = "mensagem-erro";
+    erroVisita.setAttribute("role", "alert");
+    btnVisita.addEventListener("click", async () => {
+      erroVisita.textContent = "";
+      try {
+        await lerJson(
+          await fetch(`/atendimento/api/chamados/${chamado.id}/visitas`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              janelaInicio: inpInicio.value,
+              janelaFim: inpFim.value,
+              tecnico: inpTecnico.value.trim() || null,
+            }),
+          }),
+        );
+        await abrirDetalhe(chamado.id);
+      } catch (e) {
+        erroVisita.textContent = e.message;
+      }
+    });
+    formVisita.append(inpInicio, inpFim, inpTecnico, btnVisita);
+    caixaVisita.append(formVisita, erroVisita);
+    if (visitas && visitas.length) {
+      const ul = document.createElement("ul");
+      ul.className = "coletas-lista";
+      for (const v of visitas) {
+        const li = document.createElement("li");
+        const rot = document.createElement("span");
+        rot.textContent = `${v.status} · ${v.tecnico} · ${formatarData(v.janelaInicio)} → ${formatarData(v.janelaFim)}`;
+        li.appendChild(rot);
+        if (v.status === "agendada") {
+          for (const [rotuloBtn, acao] of [["Concluir visita", "concluir"], ["Cancelar", "cancelar"]]) {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "secundario";
+            b.textContent = rotuloBtn;
+            b.addEventListener("click", async () => {
+              try {
+                await lerJson(await fetch(`/atendimento/api/visitas/${v.id}/${acao}`, { method: "POST" }));
+                await abrirDetalhe(chamado.id);
+              } catch (e) {
+                erroVisita.textContent = e.message;
+              }
+            });
+            li.append(document.createTextNode(" "), b);
+          }
+        }
+        ul.appendChild(li);
+      }
+      caixaVisita.appendChild(ul);
+    } else {
+      const pVazia = document.createElement("p");
+      pVazia.className = "chamado-meta";
+      pVazia.textContent = "Nenhuma visita agendada para este chamado.";
+      caixaVisita.appendChild(pVazia);
+    }
+    div.appendChild(caixaVisita);
+  }
+
+  // ---- Base de conhecimento ----
+  {
+    const caixaKb = document.createElement("div");
+    caixaKb.className = "cartao-analise";
+    const tituloKb = document.createElement("h3");
+    tituloKb.textContent = "Base de conhecimento";
+    caixaKb.appendChild(tituloKb);
+    if (artigosVinculados && artigosVinculados.length) {
+      const pVin = document.createElement("p");
+      pVin.className = "chamado-meta";
+      pVin.textContent = "Artigos vinculados a este chamado:";
+      caixaKb.appendChild(pVin);
+      const ulVin = document.createElement("ul");
+      for (const art of artigosVinculados) {
+        const li = document.createElement("li");
+        const det = document.createElement("details");
+        const sum = document.createElement("summary");
+        sum.textContent = art.titulo;
+        const corpoArt = document.createElement("p");
+        corpoArt.textContent = art.conteudo;
+        det.append(sum, corpoArt);
+        li.appendChild(det);
+        ulVin.appendChild(li);
+      }
+      caixaKb.appendChild(ulVin);
+    }
+    const formBuscaKb = document.createElement("div");
+    formBuscaKb.className = "coleta-form";
+    const inpBuscaKb = document.createElement("input");
+    inpBuscaKb.type = "search";
+    inpBuscaKb.placeholder = "Buscar artigo (LOS, Wi-Fi, cabo…)";
+    inpBuscaKb.setAttribute("aria-label", "Buscar artigo na base de conhecimento");
+    const btnBuscarKb = document.createElement("button");
+    btnBuscarKb.type = "button";
+    btnBuscarKb.className = "secundario";
+    btnBuscarKb.textContent = "Buscar";
+    const listaKb = document.createElement("div");
+    btnBuscarKb.addEventListener("click", async () => {
+      listaKb.innerHTML = "";
+      try {
+        const dados = await lerJson(
+          await fetch(`/atendimento/api/kb?busca=${encodeURIComponent(inpBuscaKb.value.trim())}`),
+        );
+        if (!dados.artigos || !dados.artigos.length) {
+          const pNada = document.createElement("p");
+          pNada.className = "chamado-meta";
+          pNada.textContent = "Nenhum artigo para essa busca.";
+          listaKb.appendChild(pNada);
+        }
+        for (const art of dados.artigos || []) {
+          const det = document.createElement("details");
+          const sum = document.createElement("summary");
+          sum.textContent = art.titulo;
+          const corpoArt = document.createElement("p");
+          corpoArt.textContent = art.conteudo;
+          det.append(sum, corpoArt);
+          listaKb.appendChild(det);
+        }
+      } catch (e) {
+        listaKb.textContent = e.message;
+      }
+    });
+    formBuscaKb.append(inpBuscaKb, btnBuscarKb);
+    caixaKb.append(formBuscaKb, listaKb);
+
+    const inpTituloKb = document.createElement("input");
+    inpTituloKb.type = "text";
+    inpTituloKb.placeholder = "Título do novo artigo";
+    inpTituloKb.maxLength = 160;
+    inpTituloKb.setAttribute("aria-label", "Título do artigo");
+    const inpConteudoKb = document.createElement("textarea");
+    inpConteudoKb.rows = 3;
+    inpConteudoKb.placeholder = "Conteúdo do artigo (passo a passo)…";
+    inpConteudoKb.setAttribute("aria-label", "Conteúdo do artigo");
+    const inpTagsKb = document.createElement("input");
+    inpTagsKb.type = "text";
+    inpTagsKb.placeholder = "Tags (vírgula)";
+    inpTagsKb.setAttribute("aria-label", "Tags do artigo");
+    const labelVincular = document.createElement("label");
+    const chkVincular = document.createElement("input");
+    chkVincular.type = "checkbox";
+    chkVincular.checked = true;
+    labelVincular.append(chkVincular, document.createTextNode(" Vincular a este chamado"));
+    const btnCriarKb = document.createElement("button");
+    btnCriarKb.type = "button";
+    btnCriarKb.className = "secundario";
+    btnCriarKb.textContent = "Salvar artigo";
+    const erroKb = document.createElement("p");
+    erroKb.className = "mensagem-erro";
+    erroKb.setAttribute("role", "alert");
+    const okKb = document.createElement("p");
+    okKb.className = "mensagem-ok";
+    okKb.setAttribute("role", "status");
+    btnCriarKb.addEventListener("click", async () => {
+      erroKb.textContent = "";
+      okKb.textContent = "";
+      try {
+        await lerJson(
+          await fetch("/atendimento/api/kb", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              titulo: inpTituloKb.value,
+              conteudo: inpConteudoKb.value,
+              tags: inpTagsKb.value,
+              chamadoId: chkVincular.checked ? chamado.id : null,
+            }),
+          }),
+        );
+        okKb.textContent = "Artigo salvo na base de conhecimento.";
+        inpTituloKb.value = "";
+        inpConteudoKb.value = "";
+        inpTagsKb.value = "";
+        await abrirDetalhe(chamado.id);
+      } catch (e) {
+        erroKb.textContent = e.message;
+      }
+    });
+    caixaKb.append(inpTituloKb, inpConteudoKb, inpTagsKb, labelVincular, btnCriarKb, erroKb, okKb);
+    div.appendChild(caixaKb);
+  }
+
   // ---- Confirmação do cliente antes de finalizar ----
   if (chamado.status === "enviado" || chamado.status === "fechado") {
     const caixaConf = document.createElement("div");
@@ -851,7 +1069,7 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
 async function abrirDetalhe(id) {
   try {
     const corpo = await lerJson(await fetch(`/atendimento/api/chamados/${id}`));
-    mostrarDetalhe(corpo.chamado, corpo.submissao, corpo.fotos, corpo.testes, corpo.fechamento, corpo.equipamento, corpo.analiseOperador, corpo.coletas, corpo.equipamentosProvedor, corpo.timeline);
+    mostrarDetalhe(corpo.chamado, corpo.submissao, corpo.fotos, corpo.testes, corpo.fechamento, corpo.equipamento, corpo.analiseOperador, corpo.coletas, corpo.equipamentosProvedor, corpo.timeline, corpo.visitas, corpo.artigosVinculados);
     renderizarLista();
   } catch (e) {
     $("area-lista").hidden = false;
@@ -861,6 +1079,82 @@ async function abrirDetalhe(id) {
 }
 
 let visaoRapida = "todos";
+
+const CATEGORIAS_PADRAO = [
+  ["Rede", "Fibra"],
+  ["Rede", "Rádio"],
+  ["Wi-Fi", ""],
+  ["Equipamento do cliente", ""],
+  ["Financeiro", ""],
+  ["Outro", ""],
+];
+let categoriasCarregadas = CATEGORIAS_PADRAO.map(([categoria, subcategoria]) => ({ categoria, subcategoria }));
+
+function preencherSubcategorias(selectCategoria, selectSub) {
+  const atual = selectSub.value;
+  const subs = [...new Set(categoriasCarregadas.filter((c) => c.categoria === selectCategoria.value).map((c) => c.subcategoria).filter(Boolean))];
+  selectSub.innerHTML = "";
+  const opt0 = document.createElement("option");
+  opt0.value = "";
+  opt0.textContent = "Sem subcategoria";
+  selectSub.appendChild(opt0);
+  for (const sub of subs) {
+    const opt = document.createElement("option");
+    opt.value = sub;
+    opt.textContent = sub;
+    selectSub.appendChild(opt);
+  }
+  selectSub.value = atual;
+}
+
+function popularSelectCategorias(selectEl, primeiraOpcao) {
+  const atual = selectEl.value;
+  selectEl.innerHTML = "";
+  const opt0 = document.createElement("option");
+  opt0.value = "";
+  opt0.textContent = primeiraOpcao;
+  selectEl.appendChild(opt0);
+  for (const cat of [...new Set(categoriasCarregadas.map((c) => c.categoria))]) {
+    const opt = document.createElement("option");
+    opt.value = cat;
+    opt.textContent = cat;
+    selectEl.appendChild(opt);
+  }
+  selectEl.value = atual;
+}
+
+async function carregarCategorias() {
+  try {
+    const dados = await lerJson(await fetch("/atendimento/api/categorias"));
+    if (dados.categorias && dados.categorias.length) categoriasCarregadas = dados.categorias;
+  } catch {
+    // segue com as categorias padrão
+  }
+  popularSelectCategorias($("filtro-categoria"), "Todas as categorias");
+  popularSelectCategorias($("atrib-categoria"), "Sem categoria");
+  popularSelectCategorias($("novo-categoria"), "Sem categoria");
+  $("filtro-categoria").value = "todos";
+  preencherSubcategorias($("atrib-categoria"), $("atrib-subcategoria"));
+  preencherSubcategorias($("novo-categoria"), $("novo-subcategoria"));
+  renderizarLista();
+}
+
+async function carregarAgenda() {
+  const ul = $("lista-agenda");
+  if (!ul) return;
+  try {
+    const dados = await lerJson(await fetch("/atendimento/api/agenda"));
+    ul.innerHTML = "";
+    $("agenda-vazia").hidden = (dados.visitas || []).length > 0;
+    for (const v of dados.visitas || []) {
+      const li = document.createElement("li");
+      li.textContent = `${formatarData(v.janelaInicio)} → ${formatarData(v.janelaFim)} · ${v.tecnico} · ${v.protocolo || ""} (${v.codigoContrato || ""}) · ${v.status}`;
+      ul.appendChild(li);
+    }
+  } catch {
+    // agenda é complementar: a lista de chamados segue funcionando
+  }
+}
 
 document.querySelectorAll(".chip-visao").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -877,6 +1171,8 @@ function renderizarLista() {
   const busca = $("busca-chamado").value.trim().toLowerCase();
   const filtroStatus = $("filtro-status").value;
   const filtroTec = $("filtro-tec").value;
+  const filtroTipo = $("filtro-tipo").value;
+  const filtroCategoria = $("filtro-categoria").value;
   const filtrados = todosChamados.filter((c) => {
     const casaVisao =
       visaoRapida === "todos" ||
@@ -892,7 +1188,9 @@ function renderizarLista() {
       String(c.codigoContrato).toLowerCase().includes(busca);
     const casaStatus = filtroStatus === "todos" || statusEfetivo(c) === filtroStatus;
     const casaTec = filtroTec === "todas" || c.tecnologia === filtroTec;
-    return casaBusca && casaStatus && casaTec && casaVisao;
+    const casaTipo = filtroTipo === "todos" || (c.tipo || "incidente") === filtroTipo;
+    const casaCategoria = filtroCategoria === "todos" || c.categoria === filtroCategoria;
+    return casaBusca && casaStatus && casaTec && casaVisao && casaTipo && casaCategoria;
   });
 
   $("chamados-contador").textContent =
@@ -1035,6 +1333,8 @@ function renderizarDashboard() {
   let fechado = 0;
   let fibra = 0;
   let radio = 0;
+  let resolvidos = 0;
+  let pendentesCliente = 0;
   const hoje = new Date();
   let criadosHoje = 0;
   let realizadosHoje = 0;
@@ -1047,6 +1347,8 @@ function renderizarDashboard() {
     else if (efetivo === "expirado") expirado++;
     else if (efetivo === "enviado") enviado++;
     else if (efetivo === "fechado") fechado++;
+    else if (efetivo === "resolvido") resolvidos++;
+    else if (efetivo === "pendente_cliente") pendentesCliente++;
     if (c.tecnologia === "radio") radio++;
     else fibra++;
     if (mesmoDia(new Date(c.criadoEm), hoje)) criadosHoje++;
@@ -1057,7 +1359,7 @@ function renderizarDashboard() {
     }
   }
 
-  const abertos = aguardando + expirado + enviado;
+  const abertos = aguardando + expirado + enviado + pendentesCliente + resolvidos;
   animarNumero($("met-abertos"), abertos);
   animarNumero($("met-realizados"), fechado);
   animarNumero($("met-aguardando"), aguardando);
@@ -1065,14 +1367,14 @@ function renderizarDashboard() {
   animarNumero($("met-total"), total);
   animarNumero($("met-hoje"), criadosHoje);
   animarNumero($("met-enviado"), enviado);
-  $("met-abertos-sub").textContent = `${aguardando} aguardando · ${enviado} para fechar`;
+  $("met-abertos-sub").textContent = `${aguardando} aguardando · ${enviado + resolvidos} para fechar`;
   $("met-realizados-sub").textContent = `hoje ${realizadosHoje} · últimos 7 dias ${realizados7d}`;
   $("met-taxa").textContent =
     total === 0 ? "—" : `${Math.round(((enviado + fechado) / total) * 100)}%`;
   const badgeAba = $("aba-badge-chamados");
   if (badgeAba) {
-    badgeAba.hidden = enviado === 0;
-    badgeAba.textContent = String(enviado);
+    badgeAba.hidden = enviado + resolvidos === 0;
+    badgeAba.textContent = String(enviado + resolvidos);
   }
   const aviso = $("met-expirados-aviso");
   aviso.hidden = expirado === 0;
@@ -1430,6 +1732,10 @@ $("form-novo").addEventListener("submit", async (evento) => {
     bairro: $("bairro").value.trim() || null,
     responsavel: $("responsavel-novo").value.trim() || null,
     prioridade: $("prioridade-novo").value,
+    tipo: $("novo-tipo").value,
+    categoria: $("novo-categoria").value || null,
+    subcategoria: $("novo-subcategoria").value || null,
+    tags: $("novo-tags").value,
   };
   try {
     const corpo = await lerJson(
@@ -1503,6 +1809,10 @@ $("form-atribuicao").addEventListener("submit", async (evento) => {
         body: JSON.stringify({
           responsavel: $("atrib-responsavel").value.trim() || null,
           prioridade: $("atrib-prioridade").value,
+          tipo: $("atrib-tipo").value,
+        categoria: $("atrib-categoria").value || null,
+        subcategoria: $("atrib-subcategoria").value || null,
+        tags: $("atrib-tags").value,
         }),
       }),
     );
@@ -1556,6 +1866,13 @@ $("btn-reabrir").addEventListener("click", async () => {
   }
 });
 
+$("atrib-categoria").addEventListener("change", () => {
+  preencherSubcategorias($("atrib-categoria"), $("atrib-subcategoria"));
+});
+$("novo-categoria").addEventListener("change", () => {
+  preencherSubcategorias($("novo-categoria"), $("novo-subcategoria"));
+});
+
 $("form-fechamento").addEventListener("submit", async (evento) => {
   evento.preventDefault();
   $("fech-erro").textContent = "";
@@ -1578,7 +1895,7 @@ $("form-fechamento").addEventListener("submit", async (evento) => {
     const corpo = await lerJson(
       await fetch(`/atendimento/api/chamados/${chamadoAtualId}`),
     );
-    mostrarDetalhe(corpo.chamado, corpo.submissao, corpo.fotos, corpo.testes, corpo.fechamento, corpo.equipamento, corpo.analiseOperador, corpo.coletas, corpo.equipamentosProvedor, corpo.timeline);
+    mostrarDetalhe(corpo.chamado, corpo.submissao, corpo.fotos, corpo.testes, corpo.fechamento, corpo.equipamento, corpo.analiseOperador, corpo.coletas, corpo.equipamentosProvedor, corpo.timeline, corpo.visitas, corpo.artigosVinculados);
     await carregarLista();
   } catch (e) {
     $("fech-erro").textContent = e.message;
@@ -1596,6 +1913,7 @@ const TELAS = {
   novo: { rota: "/novo", titulo: "Novo chamado" },
   usuarios: { rota: "/usuarios", titulo: "Usuários do sistema" },
   conta: { rota: "/conta", titulo: "Alterar senha" },
+  agenda: { rota: "/agenda", titulo: "Agenda" },
 };
 const IDS_TELAS = {
   visao: "aba-visao",
@@ -1603,6 +1921,7 @@ const IDS_TELAS = {
   novo: "aba-novo",
   usuarios: "aba-usuarios",
   conta: "aba-conta",
+  agenda: "aba-agenda",
 };
 let identidadeConhecida = false;
 let aposRota = null;
@@ -1621,6 +1940,7 @@ function processarRota() {
   } else {
     tela = Object.keys(TELAS).find((nome) => TELAS[nome].rota === rota) || "visao";
   }
+  if (tela === "agenda") void carregarAgenda();
   if (tela === "usuarios" && identidadeConhecida && papelAtual !== "admin") {
     location.replace("#/");
     return;
@@ -1775,18 +2095,20 @@ function preencherAnalytics(d) {
     const enviado = ps.enviado || 0;
     const fechado = ps.fechado || 0;
     $("met-total").textContent = String(d.total);
-    $("met-abertos").textContent = String(aguardando + expirado + enviado);
+    $("met-abertos").textContent = String(
+      aguardando + expirado + enviado + (ps.pendente_cliente || 0) + (ps.resolvido || 0),
+    );
     $("met-realizados").textContent = String(fechado);
     $("met-aguardando").textContent = String(aguardando);
     $("met-expirado").textContent = String(expirado);
     $("met-enviado").textContent = String(enviado);
-    $("met-abertos-sub").textContent = `${aguardando} aguardando · ${enviado} para fechar`;
+    $("met-abertos-sub").textContent = `${aguardando} aguardando · ${enviado + (ps.resolvido || 0)} para fechar`;
     $("met-taxa").textContent =
       d.total === 0 ? "—" : `${Math.round(((enviado + fechado) / d.total) * 100)}%`;
     const badgeAba2 = $("aba-badge-chamados");
     if (badgeAba2) {
-      badgeAba2.hidden = enviado === 0;
-      badgeAba2.textContent = String(enviado);
+      badgeAba2.hidden = enviado + (ps.resolvido || 0) === 0;
+      badgeAba2.textContent = String(enviado + (ps.resolvido || 0));
     }
     const fibraT = d.porTecnologia && d.porTecnologia.fibra ? d.porTecnologia.fibra.total : 0;
     const radioT = d.porTecnologia && d.porTecnologia.radio ? d.porTecnologia.radio.total : 0;
@@ -1951,6 +2273,8 @@ document.addEventListener("visibilitychange", () => {
 
 // ---- Usuário atual, menu de configurações (engrenagem) e usuários ----
 let papelAtual = "atendente";
+
+void carregarCategorias();
 
 async function carregarUsuarioAtual() {
   try {

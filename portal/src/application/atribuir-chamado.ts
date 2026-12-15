@@ -3,7 +3,7 @@ import {
   buscarParaAtribuicao,
 } from "../infra/chamado-write-repository";
 import { PRIORIDADES, prazoSlaIso } from "../util";
-import { lerTextoOpcional } from "./validacao";
+import { TIPOS_CHAMADO, lerTextoOpcional, normalizarTags } from "./validacao";
 
 /** Caso de uso: atualizar responsável/prioridade (e o prazo de SLA da criação). */
 export type ResultadoAtribuirChamado =
@@ -13,6 +13,10 @@ export type ResultadoAtribuirChamado =
       responsavel: string | null;
       prioridade: string;
       prazoAtendimentoEm: string;
+      tipo: string;
+      categoria: string | null;
+      subcategoria: string | null;
+      tags: string[];
     }
   | { ok: false; status: 400 | 404; erro: string };
 
@@ -57,7 +61,37 @@ export async function atribuirChamado(
     }
     prioridade = prioridadeBruta;
   }
-  if (!temResponsavel && !temPrioridade) {
+  let tipo = atual.tipo || "incidente";
+  const temTipo = "tipo" in corpoJson && corpoJson.tipo !== undefined && corpoJson.tipo !== "";
+  if (temTipo) {
+    if (!(TIPOS_CHAMADO as readonly string[]).includes(corpoJson.tipo as string)) {
+      return falha(400, "Tipo de chamado inválido (incidente, requisicao ou informacao).");
+    }
+    tipo = corpoJson.tipo as string;
+  }
+  let categoria = atual.categoria;
+  const temCategoria = "categoria" in corpoJson;
+  if (temCategoria) {
+    const lida = lerTextoOpcional(corpoJson.categoria, 80);
+    if (lida === undefined) return falha(400, "Categoria inválida (até 80 caracteres).");
+    categoria = lida;
+  }
+  let subcategoria = atual.subcategoria;
+  const temSubcategoria = "subcategoria" in corpoJson;
+  if (temSubcategoria) {
+    const lida = lerTextoOpcional(corpoJson.subcategoria, 80);
+    if (lida === undefined) return falha(400, "Subcategoria inválida (até 80 caracteres).");
+    subcategoria = lida;
+  }
+  let tags = atual.tags;
+  const temTags = "tags" in corpoJson;
+  if (temTags) {
+    const lidas = normalizarTags(corpoJson.tags);
+    if (lidas === undefined) return falha(400, "Tags inválidas (máx. 10, até 30 caracteres cada).");
+    tags = lidas;
+  }
+
+  if (!temResponsavel && !temPrioridade && !temTipo && !temCategoria && !temSubcategoria && !temTags) {
     return falha(400, "Informe o responsável ou a prioridade.");
   }
 
@@ -66,7 +100,21 @@ export async function atribuirChamado(
     responsavel: responsavelLido,
     prioridade,
     prazoAtendimentoEm,
+    tipo,
+    categoria,
+    subcategoria,
+    tagsJson: JSON.stringify(tags),
   });
 
-  return { ok: true, chamadoId, responsavel: responsavelLido, prioridade, prazoAtendimentoEm };
+  return {
+    ok: true,
+    chamadoId,
+    responsavel: responsavelLido,
+    prioridade,
+    prazoAtendimentoEm,
+    tipo,
+    categoria,
+    subcategoria,
+    tags,
+  };
 }

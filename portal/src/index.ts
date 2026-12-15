@@ -58,6 +58,16 @@ import {
   listarEquipamentos,
   solicitarColeta,
 } from "./http/equipamentos";
+import {
+  agendarVisita,
+  atualizarVisita,
+  criarArtigo,
+  criarCategoria,
+  listarAgenda,
+  listarArtigos,
+  listarCategorias,
+  listarVisitasDoChamado,
+} from "./http/servicedesk";
 import { webhookAssinatura } from "./http/assinatura";
 import { decidirCampo, listarPendentes, registrarCampo } from "./http/campo";
 import { bloquearSeAssinaturaVencida, tenantBloqueado } from "./http/bloqueio";
@@ -104,6 +114,41 @@ export default {
       }
       if (coletasDoChamado && request.method === "POST") {
         return solicitarColeta(request, env, Number(coletasDoChamado[1]));
+      }
+      if (pathname === "/atendimento/api/categorias" && request.method === "GET") {
+        return listarCategorias(request, env);
+      }
+      if (pathname === "/atendimento/api/categorias" && request.method === "POST") {
+        return criarCategoria(request, env);
+      }
+      if (pathname === "/atendimento/api/kb" && request.method === "GET") {
+        return listarArtigos(request, env);
+      }
+      if (pathname === "/atendimento/api/kb" && request.method === "POST") {
+        return criarArtigo(request, env);
+      }
+      if (pathname === "/atendimento/api/agenda" && request.method === "GET") {
+        return listarAgenda(request, env);
+      }
+      const acaoVisita = pathname.match(
+        /^\/atendimento\/api\/visitas\/(\d+)\/(concluir|cancelar)$/,
+      );
+      if (acaoVisita && request.method === "POST") {
+        return atualizarVisita(
+          request,
+          env,
+          Number(acaoVisita[1]),
+          acaoVisita[2] as "concluir" | "cancelar",
+        );
+      }
+      const visitasChamado = pathname.match(
+        /^\/atendimento\/api\/chamados\/(\d+)\/visitas$/,
+      );
+      if (visitasChamado && request.method === "GET") {
+        return listarVisitasDoChamado(request, env, Number(visitasChamado[1]));
+      }
+      if (visitasChamado && request.method === "POST") {
+        return agendarVisita(request, env, Number(visitasChamado[1]));
       }
       if (pathname === "/atendimento/api/chamados" && request.method === "POST") {
         return criarChamado(request, env);

@@ -14,9 +14,12 @@ import {
 } from "../util";
 import {
   CODIGO_CONTRATO_REGEX,
+  TIPOS_CHAMADO,
   TOKEN_VALIDADE_HORAS,
   lerTextoOpcional,
+  normalizarTags,
 } from "./validacao";
+import { listarCategorias } from "../infra/categoria-repository";
 
 /**
  * Caso de uso: criar chamado (link do cliente).
@@ -42,6 +45,10 @@ export type ResultadoCriarChamado =
       criadoEm: string;
       token: string;
       avisoDuplicidade: ChamadoAbertoResumo | null;
+      tipo: string;
+      categoria: string | null;
+      subcategoria: string | null;
+      tags: string[];
     }
   | { ok: false; status: 400 | 500; erro: string };
 
@@ -112,6 +119,29 @@ export async function criarChamado(
     prioridade = prioridadeBruta;
   }
 
+  const tipoBrutoClass = dados.tipo === undefined || dados.tipo === "" ? "incidente" : dados.tipo;
+  if (!(TIPOS_CHAMADO as readonly string[]).includes(tipoBrutoClass as string)) {
+    return falha(400, "Tipo de chamado inválido (incidente, requisicao ou informacao).");
+  }
+  const tipo = tipoBrutoClass as string;
+  const categoria = lerTextoOpcional(dados.categoria, 80);
+  if (categoria === undefined) return falha(400, "Categoria inválida (até 80 caracteres).");
+  const subcategoria = lerTextoOpcional(dados.subcategoria, 80);
+  if (subcategoria === undefined) return falha(400, "Subcategoria inválida (até 80 caracteres).");
+  const tags = normalizarTags(dados.tags);
+  if (tags === undefined) return falha(400, "Tags inválidas (máx. 10, até 30 caracteres cada).");
+  if (categoria) {
+    const configuradas = await listarCategorias(db, tenantId).catch(() => []);
+    if (
+      configuradas.length > 0 &&
+      !configuradas.some(
+        (c) => c.categoria === categoria && c.subcategoria === (subcategoria ?? ""),
+      )
+    ) {
+      return falha(400, "Categoria não cadastrada para este tenant.");
+    }
+  }
+
   const aberto = await buscarChamadoAbertoPorContrato(db, tenantId, codigoContrato).catch(
     () => null,
   );
@@ -126,6 +156,10 @@ export async function criarChamado(
     const prazoAtendimentoEm = prazoSlaIso(agora, prioridade);
     const idNovo = await inserirChamado(db, {
       tenantId,
+      tipo,
+      categoria,
+      subcategoria,
+      tagsJson: JSON.stringify(tags),
       protocolo,
       codigoContrato,
       tecnologia,
@@ -153,6 +187,10 @@ export async function criarChamado(
         criadoEm: agora,
         token,
         avisoDuplicidade: aberto,
+        tipo,
+        categoria,
+        subcategoria,
+        tags,
       };
     }
   }

@@ -10,6 +10,10 @@
 
 export interface NovoChamadoDados {
   tenantId: number;
+  tipo: string;
+  categoria: string | null;
+  subcategoria: string | null;
+  tagsJson: string;
   protocolo: string;
   codigoContrato: string;
   tecnologia: string;
@@ -38,8 +42,8 @@ export async function inserirChamado(
         `INSERT INTO chamados
            (protocolo, codigo_contrato, tecnologia, plano_download_mbps, bairro,
              responsavel, prioridade, prazo_atendimento_em,
-             token_hash, token_expira_em, status, criado_em, atualizado_em, tenant_id)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'aguardando', ?, ?, ?)`,
+             token_hash, token_expira_em, status, criado_em, atualizado_em, tenant_id, tipo, categoria, subcategoria, tags)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'aguardando', ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         dados.protocolo,
@@ -55,6 +59,10 @@ export async function inserirChamado(
         dados.agora,
         dados.agora,
         dados.tenantId,
+        dados.tipo,
+        dados.categoria,
+        dados.subcategoria,
+        dados.tagsJson,
       )
       .run();
     return resultado.success ? Number(resultado.meta.last_row_id) : null;
@@ -136,6 +144,10 @@ export interface AtribuicaoAtual {
   criadoEm: string;
   responsavel: string | null;
   prioridade: string;
+  tipo: string;
+  categoria: string | null;
+  subcategoria: string | null;
+  tags: string[];
 }
 
 /** Linha mínima para atribuir: criado_em é a base do recálculo de SLA. */
@@ -146,7 +158,7 @@ export async function buscarParaAtribuicao(
 ): Promise<AtribuicaoAtual | null> {
   const row = await db
     .prepare(
-      "SELECT id, criado_em, responsavel, prioridade FROM chamados WHERE id = ? AND tenant_id = ?",
+      "SELECT id, criado_em, responsavel, prioridade, tipo, categoria, subcategoria, tags FROM chamados WHERE id = ? AND tenant_id = ?",
     )
     .bind(id, tenantId)
     .first<{
@@ -154,13 +166,30 @@ export async function buscarParaAtribuicao(
       criado_em: string;
       responsavel: string | null;
       prioridade: string;
+      tipo: string;
+      categoria: string | null;
+      subcategoria: string | null;
+      tags: string;
     }>();
+  let tags: string[] = [];
+  if (row) {
+    try {
+      const parsed = JSON.parse(row.tags ?? "[]") as unknown;
+      if (Array.isArray(parsed)) tags = parsed.filter((t): t is string => typeof t === "string");
+    } catch {
+      tags = [];
+    }
+  }
   return row
     ? {
         id: row.id,
         criadoEm: row.criado_em,
         responsavel: row.responsavel,
         prioridade: row.prioridade,
+        tipo: row.tipo || "incidente",
+        categoria: row.categoria,
+        subcategoria: row.subcategoria,
+        tags,
       }
     : null;
 }
@@ -169,13 +198,31 @@ export async function atualizarAtribuicao(
   db: D1Database,
   chamadoId: number,
   tenantId: number,
-  dados: { responsavel: string | null; prioridade: string; prazoAtendimentoEm: string },
+  dados: {
+    responsavel: string | null;
+    prioridade: string;
+    prazoAtendimentoEm: string;
+    tipo: string;
+    categoria: string | null;
+    subcategoria: string | null;
+    tagsJson: string;
+  },
 ): Promise<void> {
   await db
     .prepare(
-      "UPDATE chamados SET responsavel = ?, prioridade = ?, prazo_atendimento_em = ? WHERE id = ? AND tenant_id = ?",
+      "UPDATE chamados SET responsavel = ?, prioridade = ?, prazo_atendimento_em = ?, tipo = ?, categoria = ?, subcategoria = ?, tags = ? WHERE id = ? AND tenant_id = ?",
     )
-    .bind(dados.responsavel, dados.prioridade, dados.prazoAtendimentoEm, chamadoId, tenantId)
+    .bind(
+      dados.responsavel,
+      dados.prioridade,
+      dados.prazoAtendimentoEm,
+      dados.tipo,
+      dados.categoria,
+      dados.subcategoria,
+      dados.tagsJson,
+      chamadoId,
+      tenantId,
+    )
     .run();
 }
 
@@ -343,12 +390,12 @@ export async function solicitarConfirmacaoDoChamado(
     .prepare(
       `UPDATE chamados SET
          token_hash = ?, token_expira_em = ?, atualizado_em = ?,
-         confirmacao_solicitada_em = ?, confirmacao_expira_em = ?,
+         confirmacao_solicitada_em = ?, confirmacao_expira_em = ?, sla_pausado_em = ?,
          confirmacao_resolvido = NULL, confirmacao_comentario = NULL, confirmacao_em = NULL,
          confirmacao_avisada_em = NULL
        WHERE id = ? AND tenant_id = ? AND status = 'enviado'`,
     )
-    .bind(dados.tokenHash, dados.tokenExpiraEm, dados.agora, dados.agora, dados.confirmacaoExpiraEm, chamadoId, tenantId)
+    .bind(dados.tokenHash, dados.tokenExpiraEm, dados.agora, dados.agora, dados.confirmacaoExpiraEm, dados.agora, chamadoId, tenantId)
     .run();
 }
 
@@ -499,7 +546,7 @@ export async function reabrirChamado(
            confirmacao_solicitada_em = NULL, confirmacao_resolvido = NULL,
            confirmacao_comentario = NULL, confirmacao_em = NULL,
            confirmacao_expira_em = NULL, confirmacao_avisada_em = NULL,
-           confirmacao_nota = NULL, finalizacao_motivo = NULL, sla_avisado_em = NULL
+           confirmacao_nota = NULL, finalizacao_motivo = NULL, sla_avisado_em = NULL, sla_pausado_em = NULL
          WHERE id = ? AND tenant_id = ?`,
       )
       .bind(agora, chamadoId, tenantId),
@@ -547,7 +594,8 @@ export async function listarSLAVencendo(
       `SELECT id, protocolo, prazo_atendimento_em FROM chamados
         WHERE tenant_id = ? AND status IN ('aguardando', 'enviado')
           AND prazo_atendimento_em > ? AND prazo_atendimento_em <= ?
-          AND sla_avisado_em IS NULL`,
+          AND sla_avisado_em IS NULL
+          AND NOT (sla_pausado_em IS NOT NULL AND confirmacao_em IS NULL AND confirmacao_solicitada_em IS NOT NULL)`,
     )
     .bind(tenantId, agora, ate)
     .all<{ id: number; protocolo: string; prazo_atendimento_em: string }>();

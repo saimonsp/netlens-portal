@@ -215,6 +215,10 @@ describe("atribuirChamado (application)", () => {
       "ana@provedor.ex",
       "urgente",
       "2026-12-14T14:00:00.000Z",
+      "incidente",
+      undefined,
+      undefined,
+      "[]",
       4,
       1,
     ]);

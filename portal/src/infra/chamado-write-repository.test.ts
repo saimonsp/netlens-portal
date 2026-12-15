@@ -52,6 +52,10 @@ function dbFalso(opts: {
 
 const NOVO: NovoChamadoDados = {
   tenantId: 1,
+  tipo: "incidente",
+  categoria: null,
+  subcategoria: null,
+  tagsJson: "[]",
   protocolo: "NL-X",
   codigoContrato: "C-1",
   tecnologia: "fibra",
@@ -151,13 +155,26 @@ describe("salvarFechamento", () => {
 describe("atribuicao e novo link", () => {
   it("buscarParaAtribuicao mapeia snake_case p/ camelCase; null se ausente", async () => {
     const { db } = dbFalso({
-      linha: { id: 4, criado_em: "2026-12-14T10:00:00.000Z", responsavel: null, prioridade: "alta" },
+      linha: {
+        id: 4,
+        criado_em: "2026-12-14T10:00:00.000Z",
+        responsavel: null,
+        prioridade: "alta",
+        tipo: "requisicao",
+        categoria: "Financeiro",
+        subcategoria: null,
+        tags: '["boleto"]',
+      },
     });
     expect(await buscarParaAtribuicao(db, 4, 1)).toEqual({
       id: 4,
       criadoEm: "2026-12-14T10:00:00.000Z",
       responsavel: null,
       prioridade: "alta",
+      tipo: "requisicao",
+      categoria: "Financeiro",
+      subcategoria: null,
+      tags: ["boleto"],
     });
     expect(await buscarParaAtribuicao(dbFalso({ linha: null }).db, 4, 1)).toBeNull();
   });
@@ -168,11 +185,19 @@ describe("atribuicao e novo link", () => {
       responsavel: "bob@provedor.ex",
       prioridade: "urgente",
       prazoAtendimentoEm: "2026-12-14T14:00:00.000Z",
+      tipo: "incidente",
+      categoria: null,
+      subcategoria: null,
+      tagsJson: "[]",
     });
     expect(stmts[0].binds).toEqual([
       "bob@provedor.ex",
       "urgente",
       "2026-12-14T14:00:00.000Z",
+      "incidente",
+      null,
+      null,
+      "[]",
       4,
       1,
     ]);

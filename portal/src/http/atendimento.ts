@@ -35,6 +35,9 @@ import {
   listarEquipamentosProvedor,
 } from "../infra/equipamento-repository";
 import { resumoColeta } from "../application/equipamentos";
+import { resumoArtigo, resumoVisita } from "../application/servicedesk";
+import { listarArtigosDoChamado } from "../infra/kb-repository";
+import { listarVisitasDoChamado as listarVisitasDoChamadoRepo } from "../infra/visita-repository";
 import {
   adicionarMensagemAtendente as adicionarMensagemAtendenteApp,
   adicionarNotaInterna as adicionarNotaInternaApp,
@@ -145,6 +148,10 @@ export async function criarChamado(
       tokenExpiraEm: isoDaquiPorHoras(TOKEN_VALIDADE_HORAS),
       link: `${url.origin}/c/${r.token}`,
       avisoDuplicidade: r.avisoDuplicidade,
+      tipo: r.tipo,
+      categoria: r.categoria,
+      subcategoria: r.subcategoria,
+      tags: r.tags,
     },
     201,
   );
@@ -168,6 +175,9 @@ export async function listarChamados(
 
   const resultado = await listarChamadosRepo(env.DB, {
     tenantId: await tenantIdDoAtendente(request, env),
+    tipo: params?.get("tipo"),
+    categoria: params?.get("categoria"),
+    tag: params?.get("tag"),
     busca: params?.get("busca")?.trim() || null,
     tecnologia: params?.get("tecnologia"),
     status: params?.get("status"),
@@ -255,6 +265,8 @@ export async function detalharChamado(
     analiseOperador,
     coletas: coletasRows.map(resumoColeta),
     timeline: (await listarEventos(env.DB, id, tenantId)).map(resumoEvento),
+    visitas: (await listarVisitasDoChamadoRepo(env.DB, id, tenantId)).map(resumoVisita),
+    artigosVinculados: (await listarArtigosDoChamado(env.DB, id, tenantId)).map(resumoArtigo),
     equipamentosProvedor: provedoresRows.map((e) => ({
       id: e.id,
       identificacao: e.identificacao,
@@ -805,6 +817,10 @@ interface LinhaChamadoAnalytics {
   bairro: string | null;
   prioridade: string;
   prazo_atendimento_em: string | null;
+  sla_pausado_em: string | null;
+  confirmacao_em: string | null;
+  confirmacao_solicitada_em: string | null;
+  confirmacao_resolvido: number | null;
 }
 
 interface LinhaSubmissaoAnalytics {
@@ -831,7 +847,7 @@ export async function exportarAnalytics(request: Request, env: Env): Promise<Res
   const corte7d = new Date(agoraMs - 7 * 86_400_000).toISOString();
   const [chamadosRes, subsRes, fecRes, testesRes, fotosRes, audRes] = await Promise.all([
     env.DB.prepare(
-      "SELECT id, codigo_contrato, tecnologia, status, criado_em, token_expira_em, bairro, prioridade, prazo_atendimento_em FROM chamados WHERE tenant_id = ?",
+      "SELECT id, codigo_contrato, tecnologia, status, criado_em, token_expira_em, bairro, prioridade, prazo_atendimento_em, sla_pausado_em, confirmacao_em, confirmacao_solicitada_em, confirmacao_resolvido FROM chamados WHERE tenant_id = ?",
     )
       .bind(tenantId)
       .all<LinhaChamadoAnalytics>(),
@@ -905,7 +921,11 @@ export async function exportarAnalytics(request: Request, env: Env): Promise<Res
     const efetivo =
       c.status === "aguardando" && new Date(c.token_expira_em).getTime() <= agoraMs
         ? "expirado"
-        : c.status;
+        : c.status === "enviado" && c.confirmacao_resolvido === 1
+          ? "resolvido"
+          : c.status === "enviado" && c.confirmacao_solicitada_em && c.confirmacao_resolvido === null
+            ? "pendente_cliente"
+            : c.status;
     contar(porStatus, efetivo);
   }
   for (const s of subsRes.results) {
@@ -1001,12 +1021,19 @@ export async function exportarAnalytics(request: Request, env: Env): Promise<Res
 
   const slaPorPrioridade: Record<string, number> = {};
   for (const c of chamados) contar(slaPorPrioridade, c.prioridade || "normal");
-  const slaAtrasados = chamados.filter(
-    (c) =>
-      c.status === "enviado" &&
-      c.prazo_atendimento_em !== null &&
-      new Date(c.prazo_atendimento_em).getTime() <= agoraMs,
-  ).length;
+  const prazoEfetivoMs = (c: (typeof chamados)[number]): number | null => {
+    if (c.prazo_atendimento_em === null) return null;
+    let ms = new Date(c.prazo_atendimento_em).getTime();
+    if (c.sla_pausado_em) {
+      const fimPausa = c.confirmacao_em ?? new Date(agoraMs).toISOString();
+      ms += Math.max(0, new Date(fimPausa).getTime() - new Date(c.sla_pausado_em).getTime());
+    }
+    return ms;
+  };
+  const slaAtrasados = chamados.filter((c) => {
+    const p = prazoEfetivoMs(c);
+    return c.status === "enviado" && p !== null && p <= agoraMs;
+  }).length;
 
   return json({
     geradoEm: new Date().toISOString(),

@@ -1305,6 +1305,8 @@ body.sem-rolagem { overflow: hidden; }
 .faixa-semContratada { background: var(--cor-borda); }
 .alertas-anatel li { margin: 4px 0; }
 .badge-confirmacao-pendente { background: #d97706; color: #fff; }
+.badge-resolvido { background: #16a34a; color: #fff; }
+.badge-pendente_cliente { background: #d97706; color: #fff; }
 .visoes-rapidas { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .chip-visao {
   border: 1px solid var(--cor-borda); background: var(--cor-cartao); color: inherit;

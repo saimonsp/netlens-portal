@@ -19,6 +19,12 @@ export interface ChamadoResumo {
   confirmacaoExpiraEm: string | null;
   confirmacaoNota: number | null;
   finalizacaoMotivo: string | null;
+  tipo: string;
+  categoria: string | null;
+  subcategoria: string | null;
+  tags: string[];
+  slaPausadoEm: string | null;
+  prazoEfetivoEm: string | null;
   id: number;
   protocolo: string;
   codigoContrato: string;
@@ -59,10 +65,32 @@ interface ChamadoRow {
   confirmacao_expira_em: string | null;
   confirmacao_nota: number | null;
   finalizacao_motivo: string | null;
+  tipo: string;
+  categoria: string | null;
+  subcategoria: string | null;
+  tags: string;
+  sla_pausado_em: string | null;
 }
 
 function paraResumo(row: ChamadoRow): ChamadoResumo {
   const fotosCount = row.fotos_count ?? 0;
+  let tags: string[] = [];
+  try {
+    const parsed = JSON.parse(row.tags ?? "[]") as unknown;
+    if (Array.isArray(parsed)) tags = parsed.filter((t): t is string => typeof t === "string");
+  } catch {
+    tags = [];
+  }
+  // Prazo efetivo: enquanto pausado (aguardando o cliente), o relógio para.
+  let prazoEfetivoEm: string | null = row.prazo_atendimento_em;
+  if (row.prazo_atendimento_em && row.sla_pausado_em) {
+    const fimPausa = row.confirmacao_em ?? new Date().toISOString();
+    const pausaMs = Math.max(
+      0,
+      new Date(fimPausa).getTime() - new Date(row.sla_pausado_em).getTime(),
+    );
+    prazoEfetivoEm = new Date(new Date(row.prazo_atendimento_em).getTime() + pausaMs).toISOString();
+  }
   return {
     confirmacaoSolicitadaEm: row.confirmacao_solicitada_em ?? null,
     confirmacaoResolvido:
@@ -72,6 +100,12 @@ function paraResumo(row: ChamadoRow): ChamadoResumo {
     confirmacaoExpiraEm: row.confirmacao_expira_em ?? null,
     confirmacaoNota: row.confirmacao_nota ?? null,
     finalizacaoMotivo: row.finalizacao_motivo ?? null,
+    tipo: row.tipo || "incidente",
+    categoria: row.categoria ?? null,
+    subcategoria: row.subcategoria ?? null,
+    tags,
+    slaPausadoEm: row.sla_pausado_em ?? null,
+    prazoEfetivoEm,
     tenantId: row.tenant_id ?? 1,
     id: row.id,
     protocolo: row.protocolo,
@@ -94,10 +128,13 @@ function paraResumo(row: ChamadoRow): ChamadoResumo {
 const COLUNAS =
   "id, protocolo, codigo_contrato, tecnologia, plano_download_mbps, bairro, responsavel, prioridade, prazo_atendimento_em, status, criado_em, atualizado_em, token_expira_em, " +
   "(SELECT COUNT(*) FROM fotos WHERE fotos.chamado_id = chamados.id) AS fotos_count, " +
-  "confirmacao_solicitada_em, confirmacao_resolvido, confirmacao_comentario, confirmacao_em, confirmacao_expira_em, confirmacao_nota, finalizacao_motivo";
+  "confirmacao_solicitada_em, confirmacao_resolvido, confirmacao_comentario, confirmacao_em, confirmacao_expira_em, confirmacao_nota, finalizacao_motivo, tipo, categoria, subcategoria, tags, sla_pausado_em";
 
 export interface FiltrosListagemChamados {
   tenantId: number;
+  tipo?: string | null;
+  categoria?: string | null;
+  tag?: string | null;
   busca?: string | null;
   tecnologia?: string | null;
   status?: string | null;
@@ -134,8 +171,26 @@ export async function listarChamados(
     condicoes.push("tecnologia = ?");
     binds.push(filtros.tecnologia);
   }
+  if (filtros.tipo) {
+    condicoes.push("tipo = ?");
+    binds.push(filtros.tipo);
+  }
+  if (filtros.categoria) {
+    condicoes.push("categoria = ?");
+    binds.push(filtros.categoria);
+  }
+  if (filtros.tag) {
+    condicoes.push("tags LIKE ?");
+    binds.push(`%"${filtros.tag}"%`);
+  }
   if (filtros.status) {
-    if (filtros.status === "expirado") {
+    if (filtros.status === "resolvido") {
+      condicoes.push("(status = 'enviado' AND confirmacao_resolvido = 1)");
+    } else if (filtros.status === "pendente_cliente") {
+      condicoes.push(
+        "(status = 'enviado' AND confirmacao_solicitada_em IS NOT NULL AND confirmacao_resolvido IS NULL)",
+      );
+    } else if (filtros.status === "expirado") {
       condicoes.push("(status = 'aguardando' AND token_expira_em <= ?)");
       binds.push(filtros.agora);
     } else if (filtros.status === "aguardando") {
