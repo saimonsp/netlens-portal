@@ -7,6 +7,18 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.3.0] - 2026-12-15
+
+### Adicionado
+
+- **Atendimento em campo guiado (`/campo`, Fase 1):** busca de contrato
+  existente com cache offline dos recentes, contexto com chamados/
+  visitas do contrato e última coleta, troca de chamado/visita durante
+  o registro, resultado da visita com **motivo de visita não produtiva**,
+  equipamento e medições estruturados (sinais antes/depois, LOS, modelo
+  e seriais, velocidades locais, serviço executado e próxima ação). A
+  aprovação fecha a visita vinculada (concluída ou cancelada).
+
 ## [0.2.1] - 2026-12-15
 
 ### Corrigido

@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { Identidade } from "./identidade";
-import { decidirRegistroDeCampo, listarPendentesDeCampo, registrarCampo } from "./campo";
+import {
+  contextoDoContrato,
+  decidirRegistroDeCampo,
+  listarPendentesDeCampo,
+  registrarCampo,
+} from "./campo";
 
 const IDENT: Identidade = {
   usuarioId: 3,
@@ -165,5 +170,88 @@ describe("aprovação de campo", () => {
     expect(r).toEqual({ ok: true, id: 31, status: "aprovado" });
     const upd = fake.stmts.find((s) => s.sql.includes("UPDATE registros_campo"));
     expect(upd?.binds).toEqual(["aprovado", "tecnico@provedor.ex", expect.any(String), 31, 1]);
+  });
+
+  it("aprovar não produtiva cancela a visita vinculada; realizada conclui", async () => {
+    const base = { ...pendente, visita_id: 55, chamado_id: 9 };
+    const fake1 = dbFalso({ atual: { ...base, resultado: "nao_produtiva" } });
+    await decidirRegistroDeCampo(fake1.db, IDENT, 31, "aprovar");
+    const updVisita1 = fake1.stmts.find((s) => s.sql.includes("UPDATE visitas_tecnicas"));
+    expect(updVisita1?.binds).toEqual(["cancelada", expect.any(String), 55, 1]);
+
+    const fake2 = dbFalso({ atual: { ...base, resultado: "realizada" } });
+    await decidirRegistroDeCampo(fake2.db, IDENT, 31, "aprovar");
+    const updVisita2 = fake2.stmts.find((s) => s.sql.includes("UPDATE visitas_tecnicas"));
+    expect(updVisita2?.binds).toEqual(["concluida", expect.any(String), 55, 1]);
+  });
+});
+
+describe("atendimento guiado (Fase 1)", () => {
+  const base = { ...CORPO_OK.corpo, tipo: "visita", leitura: null, observacao: null };
+
+  it("não produtiva exige motivo válido; motivo fora dela é 400", async () => {
+    const { db, inserts } = dbFalso();
+    expect(
+      await registrarCampo(db, IDENT, { corpoValido: true, corpo: { ...base, resultado: "nao_produtiva" } }),
+    ).toMatchObject({ ok: false, status: 400, erro: expect.stringContaining("motivo") });
+    expect(
+      await registrarCampo(db, IDENT, {
+        corpoValido: true,
+        corpo: { ...base, resultado: "nao_produtiva", motivoNaoProdutiva: "inventado" },
+      }),
+    ).toMatchObject({ ok: false, status: 400 });
+    expect(
+      await registrarCampo(db, IDENT, {
+        corpoValido: true,
+        corpo: { ...base, resultado: "realizada", motivoNaoProdutiva: "cliente_ausente" },
+      }),
+    ).toMatchObject({ ok: false, status: 400, erro: expect.stringContaining("só vale") });
+    expect(inserts()).toBe(0);
+  });
+
+  it("valida sinal dBm, LOS e velocidades; grava resultado/motivo nos binds", async () => {
+    const { db, inserts } = dbFalso();
+    expect(
+      await registrarCampo(db, IDENT, { corpoValido: true, corpo: { ...base, sinalAntesDbm: 99 } }),
+    ).toMatchObject({ ok: false, status: 400, erro: expect.stringContaining("Sinal antes") });
+    expect(
+      await registrarCampo(db, IDENT, { corpoValido: true, corpo: { ...base, losAceso: "talvez" } }),
+    ).toMatchObject({ ok: false, status: 400, erro: expect.stringContaining("LOS") });
+
+    const fake = dbFalso();
+    const r = await registrarCampo(fake.db, IDENT, {
+      corpoValido: true,
+      corpo: {
+        ...base,
+        resultado: "nao_produtiva",
+        motivoNaoProdutiva: "cliente_ausente",
+        sinalAntesDbm: -25.34,
+        clientePresente: false,
+      },
+    });
+    expect(r.ok).toBe(true);
+    const ins = fake.stmts.find((s) => s.sql.includes("INSERT INTO registros_campo"));
+    // ordem: tenant, uuid, contrato, tipo, leitura, obs, agora, chamado, visita, resultado, motivo, ...
+    expect(ins?.binds.slice(9, 11)).toEqual(["nao_produtiva", "cliente_ausente"]);
+    expect(ins?.sql.match(/\?/g)).toHaveLength(ins?.binds.length ?? -1);
+    expect(inserts()).toBe(0);
+  });
+
+  it("contexto: 401 sem identidade; 400 contrato inválido; ok com listas vazias", async () => {
+    expect(await contextoDoContrato(dbFalso().db, null, "C-100")).toMatchObject({
+      ok: false,
+      status: 401,
+    });
+    expect(await contextoDoContrato(dbFalso().db, IDENT, "com espaço")).toMatchObject({
+      ok: false,
+      status: 400,
+    });
+    const r = await contextoDoContrato(dbFalso().db, IDENT, "C-100");
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.contexto.chamados).toEqual([]);
+      expect(r.contexto.visitas).toEqual([]);
+      expect(r.contexto.ultimaColeta).toBeNull();
+    }
   });
 });

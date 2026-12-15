@@ -1,11 +1,17 @@
 import {
+  buscarContratos as buscarContratosRepo,
   buscarRegistroCampo,
   buscarRegistroPorClientUuid,
+  buscarUltimaColetaDoContrato,
   decidirRegistroCampo,
   inserirRegistroCampo,
+  listarChamadosDoContrato,
   listarRegistrosPorStatus,
+  listarVisitasDoContrato,
   type RegistroCampoRow,
 } from "../infra/campo-repository";
+import { buscarChamadoPorId } from "../infra/chamado-repository";
+import { atualizarStatusVisita, buscarVisita } from "../infra/visita-repository";
 import { agoraIso } from "../util";
 import type { Identidade } from "./identidade";
 import { CODIGO_CONTRATO_REGEX, lerTextoOpcional } from "./validacao";
@@ -25,6 +31,24 @@ export interface RegistroCampoResumo {
   observacao: string | null;
   status: string;
   criadoEm: string;
+  chamadoId: number | null;
+  protocolo: string | null;
+  visitaId: number | null;
+  resultado: string | null;
+  motivoNaoProdutiva: string | null;
+  servicoExecutado: string | null;
+  sinalAntesDbm: number | null;
+  sinalDepoisDbm: number | null;
+  losAceso: string | null;
+  modeloEquipamento: string | null;
+  serialEquipamento: string | null;
+  serialRetirado: string | null;
+  clientePresente: boolean | null;
+  downloadLocalMbps: number | null;
+  uploadLocalMbps: number | null;
+  proximaAcao: string | null;
+  iniciadoEm: string | null;
+  concluidoEm: string | null;
 }
 
 type Falha = { ok: false; status: number; erro: string };
@@ -42,7 +66,70 @@ function resumo(r: RegistroCampoRow): RegistroCampoResumo {
     observacao: r.observacao,
     status: r.status,
     criadoEm: r.criado_em,
+    chamadoId: r.chamado_id,
+    protocolo: r.protocolo ?? null,
+    visitaId: r.visita_id,
+    resultado: r.resultado,
+    motivoNaoProdutiva: r.motivo_nao_produtiva,
+    servicoExecutado: r.servico_executado,
+    sinalAntesDbm: r.sinal_antes_dbm,
+    sinalDepoisDbm: r.sinal_depois_dbm,
+    losAceso: r.los_aceso,
+    modeloEquipamento: r.modelo_equipamento,
+    serialEquipamento: r.serial_equipamento,
+    serialRetirado: r.serial_retirado,
+    clientePresente: r.cliente_presente === null ? null : r.cliente_presente === 1,
+    downloadLocalMbps: r.download_local_mbps,
+    uploadLocalMbps: r.upload_local_mbps,
+    proximaAcao: r.proxima_acao,
+    iniciadoEm: r.iniciado_em,
+    concluidoEm: r.concluido_em,
   };
+}
+
+export const RESULTADOS_CAMPO = ["realizada", "parcial", "nao_produtiva"] as const;
+
+export const MOTIVOS_NAO_PRODUTIVA = [
+  "cliente_ausente",
+  "acesso_impossivel",
+  "endereco_nao_localizado",
+  "falta_material",
+  "aguardando_rede",
+  "recusa_cliente",
+  "condicoes_inseguras",
+  "outro",
+] as const;
+
+type FalhaLeitura = { ok: false; erro: string };
+
+function lerInteiroOpcional(
+  v: unknown,
+  min: number,
+  max: number,
+): number | null | FalhaLeitura {
+  if (v === undefined || v === null || v === "") return null;
+  const n = typeof v === "number" ? v : Number(v);
+  if (!Number.isInteger(n) || n < min || n > max) return { ok: false, erro: "valor inválido" };
+  return n;
+}
+
+function lerDecimalOpcional(v: unknown, min: number, max: number): number | null | FalhaLeitura {
+  if (v === undefined || v === null || v === "") return null;
+  const n = typeof v === "number" ? v : Number(v);
+  if (!Number.isFinite(n) || n < min || n > max) return { ok: false, erro: "valor inválido" };
+  return Math.round(n * 10) / 10;
+}
+
+function lerIsoOpcional(v: unknown): string | null | FalhaLeitura {
+  if (v === undefined || v === null || v === "") return null;
+  if (typeof v !== "string") return { ok: false, erro: "data inválida" };
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return { ok: false, erro: "data inválida" };
+  return d.toISOString();
+}
+
+function ehFalhaLeitura(v: unknown): v is FalhaLeitura {
+  return typeof v === "object" && v !== null && (v as { ok?: unknown }).ok === false;
 }
 
 const TIPOS_CAMPO = ["visita", "instalacao", "medicao", "outra"] as const;
@@ -75,6 +162,83 @@ export async function registrarCampo(
   const observacao = lerTextoOpcional(corpo.observacao, 500);
   if (observacao === undefined) return falha(400, "Observação inválida (até 500 caracteres).");
 
+  // ---- Fase 1: atendimento guiado (vínculo, resultado, equipamento) ----
+  const chamadoId = lerInteiroOpcional(corpo.chamadoId, 1, 2_147_483_647);
+  if (ehFalhaLeitura(chamadoId)) return falha(400, "Chamado inválido.");
+  const visitaId = lerInteiroOpcional(corpo.visitaId, 1, 2_147_483_647);
+  if (ehFalhaLeitura(visitaId)) return falha(400, "Visita inválida.");
+  if (chamadoId !== null) {
+    const chamado = await buscarChamadoPorId(db, chamadoId, identidade.tenantId);
+    if (!chamado) return falha(400, "Chamado não encontrado para este provedor.");
+  }
+  if (visitaId !== null) {
+    const visita = await buscarVisita(db, visitaId, identidade.tenantId);
+    if (!visita) return falha(400, "Visita não encontrada para este provedor.");
+    if (chamadoId !== null && visita.chamado_id !== chamadoId) {
+      return falha(400, "A visita selecionada pertence a outro chamado.");
+    }
+  }
+
+  const resultadoBruto = corpo.resultado === undefined || corpo.resultado === "" ? null : corpo.resultado;
+  if (
+    resultadoBruto !== null &&
+    !(RESULTADOS_CAMPO as readonly string[]).includes(resultadoBruto as string)
+  ) {
+    return falha(400, "Resultado da visita inválido.");
+  }
+  const resultado = resultadoBruto as string | null;
+  const motivoBruto =
+    corpo.motivoNaoProdutiva === undefined || corpo.motivoNaoProdutiva === ""
+      ? null
+      : corpo.motivoNaoProdutiva;
+  if (resultado === "nao_produtiva") {
+    if (!(MOTIVOS_NAO_PRODUTIVA as readonly string[]).includes(motivoBruto as string)) {
+      return falha(400, "Informe o motivo da visita não produtiva.");
+    }
+  } else if (motivoBruto !== null) {
+    return falha(400, "Motivo de visita não produtiva só vale quando o resultado é não produtiva.");
+  }
+  const motivoNaoProdutiva = resultado === "nao_produtiva" ? (motivoBruto as string) : null;
+
+  const servicoExecutado = lerTextoOpcional(corpo.servicoExecutado, 120);
+  if (servicoExecutado === undefined) return falha(400, "Serviço executado inválido (até 120 caracteres).");
+  const proximaAcao = lerTextoOpcional(corpo.proximaAcao, 200);
+  if (proximaAcao === undefined) return falha(400, "Próxima ação inválida (até 200 caracteres).");
+  const modeloEquipamento = lerTextoOpcional(corpo.modeloEquipamento, 80);
+  if (modeloEquipamento === undefined) return falha(400, "Modelo do equipamento inválido (até 80 caracteres).");
+  const serialEquipamento = lerTextoOpcional(corpo.serialEquipamento, 80);
+  if (serialEquipamento === undefined) return falha(400, "Serial do equipamento inválido (até 80 caracteres).");
+  const serialRetirado = lerTextoOpcional(corpo.serialRetirado, 80);
+  if (serialRetirado === undefined) return falha(400, "Serial retirado inválido (até 80 caracteres).");
+
+  const sinalAntesDbm = lerDecimalOpcional(corpo.sinalAntesDbm, -60, 20);
+  if (ehFalhaLeitura(sinalAntesDbm)) return falha(400, "Sinal antes inválido (dBm entre -60 e 20).");
+  const sinalDepoisDbm = lerDecimalOpcional(corpo.sinalDepoisDbm, -60, 20);
+  if (ehFalhaLeitura(sinalDepoisDbm)) return falha(400, "Sinal depois inválido (dBm entre -60 e 20).");
+
+  const losBruto = corpo.losAceso === undefined || corpo.losAceso === "" ? null : corpo.losAceso;
+  if (losBruto !== null && losBruto !== "sim" && losBruto !== "nao") {
+    return falha(400, "LOS aceso deve ser sim ou nao.");
+  }
+
+  let clientePresente: boolean | null = null;
+  if (corpo.clientePresente !== undefined && corpo.clientePresente !== null && corpo.clientePresente !== "") {
+    if (typeof corpo.clientePresente !== "boolean") {
+      return falha(400, "Cliente presente deve ser true ou false.");
+    }
+    clientePresente = corpo.clientePresente;
+  }
+
+  const downloadLocalMbps = lerInteiroOpcional(corpo.downloadLocalMbps, 0, 100000);
+  if (ehFalhaLeitura(downloadLocalMbps)) return falha(400, "Download local inválido (Mbps entre 0 e 100000).");
+  const uploadLocalMbps = lerInteiroOpcional(corpo.uploadLocalMbps, 0, 100000);
+  if (ehFalhaLeitura(uploadLocalMbps)) return falha(400, "Upload local inválido (Mbps entre 0 e 100000).");
+
+  const iniciadoEm = lerIsoOpcional(corpo.iniciadoEm);
+  if (ehFalhaLeitura(iniciadoEm)) return falha(400, "Horário de início inválido.");
+  const concluidoEm = lerIsoOpcional(corpo.concluidoEm);
+  if (ehFalhaLeitura(concluidoEm)) return falha(400, "Horário de conclusão inválido.");
+
   const existente = await buscarRegistroPorClientUuid(db, identidade.tenantId, clientUuid);
   if (existente) return { ok: true, duplicado: true, registro: resumo(existente) };
 
@@ -87,6 +251,23 @@ export async function registrarCampo(
       tipo: tipoBruto as string,
       leitura,
       observacao,
+      chamadoId,
+      visitaId,
+      resultado,
+      motivoNaoProdutiva,
+      servicoExecutado,
+      sinalAntesDbm,
+      sinalDepoisDbm,
+      losAceso: losBruto as string | null,
+      modeloEquipamento,
+      serialEquipamento,
+      serialRetirado,
+      clientePresente,
+      downloadLocalMbps,
+      uploadLocalMbps,
+      proximaAcao,
+      iniciadoEm,
+      concluidoEm,
       agora,
     });
     return {
@@ -101,6 +282,24 @@ export async function registrarCampo(
         observacao,
         status: "pendente",
         criadoEm: agora,
+        chamadoId,
+        protocolo: null,
+        visitaId,
+        resultado,
+        motivoNaoProdutiva,
+        servicoExecutado,
+        sinalAntesDbm,
+        sinalDepoisDbm,
+        losAceso: losBruto as string | null,
+        modeloEquipamento,
+        serialEquipamento,
+        serialRetirado,
+        clientePresente,
+        downloadLocalMbps,
+        uploadLocalMbps,
+        proximaAcao,
+        iniciadoEm,
+        concluidoEm,
       },
     };
   } catch {
@@ -136,5 +335,114 @@ export async function decidirRegistroDeCampo(
   }
   const status = decisao === "aprovar" ? "aprovado" : "rejeitado";
   await decidirRegistroCampo(db, id, identidade.tenantId, status, identidade.email, agoraIso());
+  // Aprovação fecha o ciclo da visita agendada vinculada (best-effort):
+  // realizada/parcial conclui; não produtiva cancela (não houve serviço).
+  if (status === "aprovado" && atual.visita_id !== null && atual.resultado !== null) {
+    const novoStatus = atual.resultado === "nao_produtiva" ? "cancelada" : "concluida";
+    await atualizarStatusVisita(db, atual.visita_id, identidade.tenantId, novoStatus, agoraIso()).catch(
+      () => undefined,
+    );
+  }
   return { ok: true, id, status };
+}
+
+// ---- Contexto do contrato (tela de campo guiada, Fase 1) ----
+
+export interface ContextoContrato {
+  codigoContrato: string;
+  chamados: {
+    id: number;
+    protocolo: string;
+    status: string;
+    prioridade: string;
+    tecnologia: string;
+    tipo: string;
+    criadoEm: string;
+    prazoAtendimentoEm: string | null;
+  }[];
+  visitas: {
+    id: number;
+    chamadoId: number;
+    protocolo: string | null;
+    tecnico: string;
+    janelaInicio: string;
+    janelaFim: string;
+    status: string;
+  }[];
+  ultimaColeta: {
+    status: string;
+    resultado: unknown;
+    equipamentoProvedor: string | null;
+    criadoEm: string;
+  } | null;
+}
+
+export async function contextoDoContrato(
+  db: D1Database,
+  identidade: Identidade | null,
+  codigoContratoBruto: string,
+): Promise<{ ok: true; contexto: ContextoContrato } | Falha> {
+  if (!identidade) return falha(401, "Não autenticado.");
+  const codigoContrato = codigoContratoBruto.trim();
+  if (!CODIGO_CONTRATO_REGEX.test(codigoContrato)) {
+    return falha(400, "Código do contrato inválido.");
+  }
+  const tenantId = identidade.tenantId;
+  const [chamados, visitas, ultima] = await Promise.all([
+    listarChamadosDoContrato(db, tenantId, codigoContrato),
+    listarVisitasDoContrato(db, tenantId, codigoContrato),
+    buscarUltimaColetaDoContrato(db, tenantId, codigoContrato),
+  ]);
+  let resultado: unknown = null;
+  if (ultima?.resultado_json) {
+    try {
+      resultado = JSON.parse(ultima.resultado_json) as unknown;
+    } catch {
+      resultado = ultima.resultado_json;
+    }
+  }
+  return {
+    ok: true,
+    contexto: {
+      codigoContrato,
+      chamados: chamados.map((c) => ({
+        id: c.id,
+        protocolo: c.protocolo,
+        status: c.status,
+        prioridade: c.prioridade,
+        tecnologia: c.tecnologia,
+        tipo: c.tipo,
+        criadoEm: c.criado_em,
+        prazoAtendimentoEm: c.prazo_atendimento_em,
+      })),
+      visitas: visitas.map((v) => ({
+        id: v.id,
+        chamadoId: v.chamado_id,
+        protocolo: v.protocolo,
+        tecnico: v.tecnico,
+        janelaInicio: v.janela_inicio,
+        janelaFim: v.janela_fim,
+        status: v.status,
+      })),
+      ultimaColeta: ultima
+        ? {
+            status: ultima.status,
+            resultado,
+            equipamentoProvedor: ultima.equipamento_provedor_identificacao,
+            criadoEm: ultima.criado_em,
+          }
+        : null,
+    },
+  };
+}
+
+export async function buscarContratosCampo(
+  db: D1Database,
+  identidade: Identidade | null,
+  buscaBruta: string,
+): Promise<{ ok: true; contratos: { codigo: string; totalChamados: number; ultimoEm: string }[] } | Falha> {
+  if (!identidade) return falha(401, "Não autenticado.");
+  const busca = buscaBruta.trim().slice(0, 64);
+  const contratos = await buscarContratosRepo(db, identidade.tenantId, busca);
+  return { ok: true, contratos };
 }
