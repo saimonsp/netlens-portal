@@ -26,6 +26,8 @@ teste manual (Android/iPhone, critérios de aceite) em
 - `main` — produção. Só recebe merges de `release/*` e `hotfix/*`; cada release vira tag `vX.Y.Z`.
 - `develop` — integração contínua das features.
 - `feature/<nome>` — nasce de `develop`, volta para `develop` com merge `--no-ff`.
+- `refactor/<nome>` — refatoração sem mudança de comportamento; idem.
+- `chore/<nome>` — tarefas de manutenção (limpeza, baseline, ferramentas); idem.
 - `release/<versão>` — nasce de `develop`, só ajustes de release; merge em `main` (tag) e de volta em `develop`.
 - `hotfix/<nome>` — nasce de `main`, merge em `main` + `develop`.
 

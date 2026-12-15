@@ -1,0 +1,35 @@
+/* Específico do portal /admin (o layout base vem de /style.css, igual ao painel). */
+
+a.menu-item { text-decoration: none; }
+
+.admin-topo-status { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.admin-topo-status .badge { font-size: 0.78rem; }
+
+.metrica-icone.aviso { color: var(--cor-aviso-borda); }
+.metrica-icone.neutro { color: var(--cor-suave); }
+
+.badge-admin-ativa { border-color: var(--cor-ok); color: var(--cor-ok); }
+.badge-admin-past_due { background: var(--cor-aviso-fundo); border-color: var(--cor-aviso-borda); color: var(--cor-texto); }
+.badge-admin-bloqueada, .badge-admin-cancelada { border-color: var(--cor-erro); color: var(--cor-erro); }
+.badge-admin-trial { background: var(--cor-destaque-fundo); border-color: var(--cor-destaque); color: var(--cor-destaque); }
+
+.admin-lista { list-style: none; padding: 0; margin: 12px 0 0; display: flex; flex-direction: column; gap: 10px; }
+.admin-item {
+  display: flex; gap: 12px; align-items: center;
+  border: 1px solid var(--cor-borda); border-radius: 14px;
+  background: var(--cor-cartao); box-shadow: var(--sombra);
+  padding: 12px 14px; flex-wrap: wrap;
+}
+.admin-item.selecionado { border-color: var(--cor-destaque); }
+.admin-item-main { flex: 1 1 220px; min-width: 0; }
+.admin-item-titulo { font-weight: 700; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.admin-item-meta { color: var(--cor-suave); font-size: 0.85rem; margin-top: 2px; }
+.admin-item-acoes { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.admin-item-acoes .secundario { min-height: 34px; padding: 5px 11px; font-size: 0.85rem; }
+
+.admin-acoes-form { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.admin-form-cabecalho {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; flex-wrap: wrap; margin-bottom: 8px;
+}
+.admin-form-cabecalho h3 { margin: 0; }

@@ -227,6 +227,9 @@ function el<T extends HTMLElement = HTMLElement>(id: string): T {
 const tokenMatch = location.pathname.match(/^\/c\/([^/]+)$/);
 const TOKEN = tokenMatch ? decodeURIComponent(tokenMatch[1]) : "";
 
+/** Origem do servidor de medição: a do portal ou MEDICAO_URL (contexto). */
+let medicaoOrigem = location.origin;
+
 const fotos: Record<"onu" | "roteador", FotoEstado | null> = {
   onu: null,
   roteador: null,
@@ -516,7 +519,7 @@ function medirVelocidade(
     let ultimoErro = "";
     const engine = new SpeedTest({
       autoStart: false,
-      measurementTargets: [location.origin],
+      measurementTargets: [medicaoOrigem],
       logAimApiUrl: null,
       logMeasurementApiUrl: null,
       measureDownloadLoadedLatency: false,
@@ -601,7 +604,12 @@ function atualizarChipTeste(tipo: TipoTeste): void {
   }
 }
 
+function definirFluxo(tipo: TipoTeste, rodando: boolean): void {
+  el(`fluxo-${SUFIXO_DOM[tipo]}`).hidden = !rodando;
+}
+
 function limparResultadoTeste(tipo: TipoTeste): void {
+  definirFluxo(tipo, false);
   const s = SUFIXO_DOM[tipo];
   resultadosTestes[tipo] = null;
   atualizarChipTeste(tipo);
@@ -659,6 +667,70 @@ function aoIniciarTeste(tipo: TipoTeste): void {
   })();
 }
 
+function configurarMensagemAcompanhamento(): void {
+  el<HTMLButtonElement>("acomp-enviar").addEventListener("click", async () => {
+    const msg = el("acomp-mensagem-msg");
+    msg.textContent = "";
+    const texto = el<HTMLTextAreaElement>("acomp-mensagem-texto").value.trim();
+    if (!texto || !TOKEN) return;
+    try {
+      const resposta = await fetch(
+        `/api/public/${encodeURIComponent(TOKEN)}/mensagens`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ texto }),
+        },
+      );
+      const corpo = (await resposta.json().catch(() => ({}))) as { erro?: string };
+      if (!resposta.ok) throw new Error(corpo.erro || "Não consegui enviar a mensagem.");
+      el<HTMLTextAreaElement>("acomp-mensagem-texto").value = "";
+      msg.textContent = "Mensagem enviada ao atendimento.";
+      await atualizarAcompanhamento();
+    } catch (e) {
+      msg.textContent =
+        e instanceof Error ? e.message : "Não consegui enviar a mensagem.";
+    }
+  });
+}
+
+function configurarConfirmacao(): void {
+  const enviar = async (resolvido: boolean) => {
+    const msg = el("confirmacao-msg");
+    msg.textContent = "";
+    try {
+      if (!TOKEN) throw new Error("Link inválido.");
+      const comentario =
+        el<HTMLTextAreaElement>("confirmacao-comentario").value.trim() || null;
+      const resposta = await fetch(
+        `/api/public/${encodeURIComponent(TOKEN)}/confirmar`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ resolvido, comentario }),
+        },
+      );
+      const corpo = (await resposta.json().catch(() => ({}))) as { erro?: string };
+      if (!resposta.ok) {
+        throw new Error(corpo.erro || "Não consegui registrar sua resposta.");
+      }
+      msg.textContent = resolvido
+        ? "Obrigado! Registramos que o problema foi resolvido."
+        : "Registrado. O atendimento vai continuar a partir do seu comentário.";
+      await atualizarAcompanhamento();
+    } catch (e) {
+      msg.textContent =
+        e instanceof Error ? e.message : "Não consegui registrar sua resposta.";
+    }
+  };
+  el<HTMLButtonElement>("confirmar-resolvido").addEventListener("click", () => {
+    void enviar(true);
+  });
+  el<HTMLButtonElement>("confirmar-nao-resolvido").addEventListener("click", () => {
+    void enviar(false);
+  });
+}
+
 function configurarTeste(tipo: TipoTeste): void {
   const s = SUFIXO_DOM[tipo];
   const iniciar = el<HTMLButtonElement>(`iniciar-${s}`);
@@ -704,6 +776,7 @@ function configurarTeste(tipo: TipoTeste): void {
     erroEl.textContent = "";
     status.textContent =
       "Medindo… aguarde (pode levar até cerca de 1 minuto) e não feche esta página.";
+    definirFluxo(tipo, true);
     void (async () => {
       try {
         const foraRede =
@@ -734,6 +807,7 @@ function configurarTeste(tipo: TipoTeste): void {
         iniciar.disabled = false;
         status.textContent = "";
       } finally {
+        definirFluxo(tipo, false);
         executando.delete(tipo);
       }
     })();
@@ -813,6 +887,93 @@ function preencherLista(id: string, itens: string[]): void {
     const li = document.createElement("li");
     li.textContent = item;
     ul.appendChild(li);
+  }
+}
+
+let acompTimer: number | null = null;
+
+function rotuloStatusCliente(status: string): string {
+  if (status === "fechado") return "Concluído pelo atendimento";
+  if (status === "enviado") return "Recebido — em análise pelo atendimento";
+  return "Aguardando seu envio";
+}
+
+async function atualizarAcompanhamento(): Promise<void> {
+  if (!TOKEN) return;
+  try {
+    const resposta = await fetch(
+      `/api/public/${encodeURIComponent(TOKEN)}/status`,
+    );
+    if (!resposta.ok) return;
+    const corpo = (await resposta.json().catch(() => ({}))) as {
+      status?: string;
+      enviadoEm?: string | null;
+      fechadoEm?: string | null;
+      diagnostico?: Diagnostico | null;
+      confirmacaoResolvido?: boolean | null;
+      confirmacaoEm?: string | null;
+      confirmacaoExpiraEm?: string | null;
+      podeConfirmar?: boolean;
+      timeline?: { tipo: string; autor: string; texto: string; criadoEm: string }[];
+    };
+    el("acomp-status").textContent = rotuloStatusCliente(corpo.status ?? "");
+    const partes: string[] = [];
+    if (corpo.enviadoEm) {
+      partes.push(`Enviado em ${new Date(corpo.enviadoEm).toLocaleString("pt-BR")}`);
+    }
+    if (corpo.fechadoEm) {
+      partes.push(`Concluído em ${new Date(corpo.fechadoEm).toLocaleString("pt-BR")}`);
+    }
+    el("acomp-detalhe").textContent = partes.join(" · ");
+    const ulAcomp = el("acomp-timeline");
+    ulAcomp.innerHTML = "";
+    for (const ev of corpo.timeline || []) {
+      const li = document.createElement("li");
+      const rotulo =
+        ev.tipo === "mensagem_atendente"
+          ? "Atendimento: "
+          : ev.tipo === "mensagem_cliente"
+            ? "Você: "
+            : "";
+      li.textContent = `${rotulo}${ev.texto}`;
+      ulAcomp.appendChild(li);
+    }
+    el("acomp-mensagem").hidden = !(corpo.status === "enviado" || corpo.status === "fechado");
+    const podeConfirmar = corpo.podeConfirmar === true;
+    el("confirmacao-cliente").hidden = !podeConfirmar;
+    if (podeConfirmar) {
+      el("acomp-status").textContent = "Aguardando sua confirmação se o problema foi resolvido";
+      el("confirmacao-prazo").textContent = corpo.confirmacaoExpiraEm
+        ? `Responda até ${new Date(corpo.confirmacaoExpiraEm).toLocaleString("pt-BR")} — sem resposta até lá, consideraremos o problema resolvido e encerraremos.`
+        : "";
+    }
+    const feitaEl = el("confirmacao-feita");
+    if (corpo.confirmacaoResolvido === true) {
+      feitaEl.hidden = false;
+      feitaEl.textContent = `Você confirmou que o problema foi resolvido${corpo.confirmacaoEm ? ` em ${new Date(corpo.confirmacaoEm).toLocaleString("pt-BR")}` : ""}. Obrigado!`;
+    } else if (corpo.confirmacaoResolvido === false) {
+      feitaEl.hidden = false;
+      feitaEl.textContent =
+        "Você informou que o problema ainda não foi resolvido. O atendimento vai continuar a partir do seu comentário.";
+    } else {
+      feitaEl.hidden = true;
+    }
+    if (corpo.diagnostico && el("diagnostico-sucesso").hidden) {
+      preencherSucesso({ diagnostico: corpo.diagnostico });
+    }
+    if (corpo.status === "fechado" && acompTimer !== null) {
+      window.clearInterval(acompTimer);
+      acompTimer = null;
+    }
+  } catch {
+    // Sem conexão: mantém o último status mostrado.
+  }
+}
+
+function iniciarAcompanhamento(): void {
+  void atualizarAcompanhamento();
+  if (acompTimer === null) {
+    acompTimer = window.setInterval(() => void atualizarAcompanhamento(), 30000);
   }
 }
 
@@ -897,6 +1058,7 @@ async function enviar(respostas: Respostas): Promise<void> {
     el("sucesso-protocolo").textContent = corpo.protocolo ?? "";
     preencherSucesso(corpo);
     mostrarEtapa("sucesso");
+    iniciarAcompanhamento();
   } catch (e) {
     erroEnvio.textContent =
       (e instanceof Error ? e.message : "Não foi possível enviar.") +
@@ -973,9 +1135,22 @@ function iniciar(): void {
       const resposta = await fetch(
         `/api/public/${encodeURIComponent(TOKEN)}/contexto`,
       );
-      const corpo = (await resposta.json().catch(() => ({}))) as { erro?: string };
+      const corpo = (await resposta.json().catch(() => ({}))) as {
+        erro?: string;
+        protocolo?: string;
+        status?: string;
+        medicaoUrl?: string | null;
+      };
       if (!resposta.ok) {
         throw new Error(corpo.erro || "Link inválido ou expirado.");
+      }
+      if (corpo.medicaoUrl) medicaoOrigem = corpo.medicaoUrl;
+      if (corpo.status === "enviado" || corpo.status === "fechado") {
+        el("sucesso-protocolo").textContent = corpo.protocolo ?? "";
+        preencherSucesso({});
+        mostrarEtapa("sucesso");
+        iniciarAcompanhamento();
+        return;
       }
       mostrarEtapa("sintomas");
     } catch (e) {
@@ -1118,6 +1293,9 @@ function iniciar(): void {
   el<HTMLButtonElement>("btn-voltar-fotos-testes").addEventListener("click", () => {
     mostrarEtapa("fotos");
   });
+
+  configurarConfirmacao();
+  configurarMensagemAcompanhamento();
 
   configurarTeste("cabo");
   configurarTeste("wifi_lado");

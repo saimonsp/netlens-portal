@@ -35,11 +35,76 @@ Roteiro completo de teste manual (inclui critérios de aceite): [`docs/roteiro-t
    calcula o **diagnóstico inicial automático** e monta o resumo. A tela
    do cliente mostra o diagnóstico e um botão para
    `https://wa.me/<número>?text=<resumo>` — o envio **não depende** de o
-   WhatsApp abrir; o chamado já está gravado.
+   WhatsApp abrir; o chamado já está gravado. A própria tela permite ao
+   cliente acompanhar o status (recebido / em análise / concluído) pelo
+   mesmo link (`GET /api/public/<token>/status`).
 4. **Atendente** acompanha lista/detalhe (respostas, fotos, testes,
-   diagnóstico), fecha marcando causa real, nº de mensagens e se o resumo
-   ajudou, e exporta tudo em CSV.
-5. Um **Cron diário** exclui chamados e fotos com mais de 30 dias.
+   diagnóstico), vê indicadores operacionais agregados no servidor
+   (`/atendimento/api/analytics`: acurácia diagnóstico×causa real, taxa de
+   INC-01, % com teste por cabo/foto, reincidência por contrato, tempos
+   médios e bairros), fecha marcando causa real, nº de mensagens e se o
+   resumo ajudou, e exporta tudo em CSV (41 colunas, com bairro,
+   responsável, prioridade e prazo de SLA).
+5. Um **Cron diário** agrega métricas por dia (histórico que sobrevive à
+   retenção), limpa sessões/tokens expirados, exclui chamados e fotos
+   vencidos e, no dia 1º, envia o relatório mensal por e-mail se configurado.
+
+**Login e usuários:** a raiz `/` cai direto no painel quando há sessão
+(sem sessão, redireciona para `/login`; `/atendimento` continua valendo).
+O login (`/login`) segue o padrão dos sites: cartão centralizado com
+**“Continuar com Google” sempre visível** no topo, divisor “ou”, e-mail +
+senha (olho de mostrar/ocultar), “Esqueci minha senha” e botão Entrar;
+sem nenhum usuário cadastrado aparece um aviso com link para **criar o
+primeiro acesso** (sem troca surpresa de formulário). As telas auxiliares
+(primeiro acesso, recuperar, redefinir) têm próprio cabeçalho e “← Voltar”.
+A sessão usa cookie HttpOnly, senha PBKDF2 e papéis `admin`/`atendente`.
+
+A navegação do painel é **menu lateral esquerdo** com blocos **Menu**
+(Visão geral, Chamados com badge, Novo chamado), **Administração**
+(Usuários — só admin) e **Conta** (Alterar senha), com as telas à direita;
+no celular vira drawer com botão hambúrguer. Cada tela tem **endereço
+próprio na URL com hash** (`#/`, `#/chamados`, `#/chamado/<id>`,
+`#/novo`, `#/usuarios`, `#/conta`): refresh mantém a tela e o
+voltar/avançar do navegador funciona. O rodapé da lateral traz o usuário
+atual, os toggles **Som** e **Tema** e **Sair**. Usuários é uma tela
+(listagem com busca, papel em select, switch ativo/inativo com confirmação,
+ edição de nome/e-mail e redefinição de senha em painel inline) — só
+admin cadastra/edita/desativa (a API `/atendimento/api/usuarios` responde
+403/401 para atendente). Sem sessão válida, a API responde 401 — em
+produção o Access continua como fator adicional, mas o e-mail precisa
+estar cadastrado. Localmente, `DEV_MODE=1` libera o painel sem login
+(só desenvolvimento).
+O login usa **e-mail como usuário**
+e oferece **Entrar com Google** (`/api/auth/google` → callback com
+verificação RS256/JWKS do `id_token`): conta Google de e-mail já cadastrado
+entra direto; com `GOOGLE_PERMITIR_CADASTRO=1`, o primeiro acesso cria o
+atendente automaticamente — sem isso, qualquer conta Google tentaria
+entrar, então o padrão é não cadastrar. Para ligar: criar projeto no
+Google Cloud, OAuth consent + credenciais Web, redirect
+`https://<dominio>/api/auth/google/callback`, e definir
+`GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` (secret).
+Segurança do login: 5 falhas em 15 min bloqueiam o e-mail (HTTP 429),
+“Esqueci minha senha” envia link de 1h por e-mail (Resend; resposta sempre
+genérica) e dá para trocar a própria senha em **Conta → Alterar senha**
+(menu lateral).
+Operação: no detalhe de chamado não enviado dá para **gerar novo link**
+(invalida o anterior); ao digitar um contrato conhecido, o formulário sugere
+plano/bairro do último cadastro/coletor; `GET /saude` é o healthcheck para
+monitoramento externo e `npm run verificar:producao` confere placeholders
+de config antes do deploy.
+
+**Integração com equipamentos (opcional):** o Worker não alcança a rede
+local do provedor, então um coletor roda lá dentro (`portal/coletor/coletor.py`,
+modos CSV — planilha do NMS/ERP — e SNMP com OIDs informados pelo operador)
+e envia snapshots por contrato (`sinal_dbm`, `nivel_optico_dbm`, `los`,
+modelo, uptime, clientes/canal Wi-Fi) para `POST /api/equipamentos/snapshot`
+com o segredo `EQUIPAMENTOS_SECRET`. Com snapshot fresco, `FIBRA-01` pode
+disparar pela OLT (LOS remoto ou nível ≤ −27 dBm) e `RADIO-01` ganha
+confiança pelo sinal da CPE (≤ −75 dBm = alta; > −68 dBm descarta a antena
+com evidência), sem depender de foto/teste do cliente. As listas do painel
+aceitam paginação server-side (`?limite&deslocamento&busca&status&tecnologia`),
+ações do atendente ficam em auditoria, e o nome do provedor vem de
+`PROVIDER_NAME` (aplicado ao HTML pelo Worker).
 
 ## Rodar local (sem conta Cloudflare)
 
@@ -96,15 +161,27 @@ Não há segredos no repositório. Valores não sensíveis ficam em `vars` no
 | Variável | Significado | Padrão atual |
 |---|---|---|
 | `PROVIDER_NAME` | Nome exibido (não use nome/logo de empresa real sem autorização) | `Provedor Teste` |
-| `PROVIDER_ASN` | ASN público do provedor, para marcar teste “fora da rede” | `0` (não configurado) |
+| `PROVIDER_ASN` | ASN(s) público(s) do provedor (vários separados por vírgula), para marcar teste “fora da rede” | `0` (não configurado) |
 | `WHATSAPP_NUMBER` | WhatsApp do provedor, só dígitos com DDI/DDD (ex.: `5511999999999`) | vazio (botão não aparece) |
+| `WEBHOOK_URL` | URL que recebe `POST` JSON quando o cliente envia um chamado (notificação ao provedor) | vazio (desligado) |
+| `RETENCAO_DIAS` | Dias até a exclusão automática de chamados/fotos | `30` |
+| `EQUIPAMENTOS_SECRET` | Segredo do coletor de equipamentos (header `x-netlens-secret`); defina via secret em produção | vazio (ingestão desligada) |
+| `MEDICAO_URL` | Origem de servidor de medição compatível (`/__down`, `/__up`) na rede do provedor | vazio (mede neste portal) |
+| `RESEND_API_KEY` / `ALERTA_EMAIL_FROM` / `ALERTA_EMAIL_TO` | E-mail de alerta de novo chamado e relatório mensal (API Resend) | vazios (desligado) |
+| `WHATSAPP_API_TOKEN` / `WHATSAPP_PHONE_ID` / `ALERTA_WHATSAPP_TO` | WhatsApp Cloud API para alerta de novo chamado | vazios (desligado) |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Login com Google (OAuth2/OIDC do Google Cloud); segredo via `wrangler secret put` | vazios (botão some) |
+| `GOOGLE_PERMITIR_CADASTRO` | `1` auto-cadastra atendente no primeiro login Google; senão só e-mails já cadastrados entram | vazio (não cadastra) |
+| `LIMITE_CABO_PCT` / `LIMITE_WIFI_LADO_PCT` / `LIMITE_WIFI_COMODO_PCT` | Limiares (%) das regras de diagnóstico, para calibrar pós-piloto sem redeploy | vazios (= 60/50/40) |
 
 Outras configurações no código:
 
 - Limites das regras: `LIMITES_PADRAO` em `src/diagnostico.ts`
-  (cabo <60% do plano, Wi-Fi ao lado <50% do cabo, cômodo <40% do ao lado)
+  (cabo até 60% do plano — fronteira inclusiva —, Wi-Fi ao lado <50% do
+  cabo, cômodo <40% do ao lado; ENTR-01 precede APAR-01 quando o cabo vai
+  mal; rádio sem evidência nas regras vira `RADIO-01`)
   — valores iniciais, **ainda não calibrados**.
-- Retenção: `DIAS_RETENCAO` em `src/config.ts` (30 dias, da criação do chamado).
+- Retenção: `DIAS_RETENCAO` em `src/config.ts`, sobrescrevível pela var
+  `RETENCAO_DIAS` (padrão 30 dias, da criação do chamado).
 - Versão do texto de consentimento: `CONSENTIMENTO_VERSAO` em `src/config.ts`
   (mude o texto em `public/cliente.html` e incremente a versão juntos).
 - O plano de cada cliente é informado pelo atendente na criação do chamado
@@ -139,7 +216,9 @@ Pré-requisitos: conta Cloudflare e Node.js 22+. Esteja na pasta `portal/`.
 
 4. **Ajustar as variáveis** no `wrangler.jsonc`: `PROVIDER_NAME` (nome
    fictício até ter autorização), `PROVIDER_ASN` (ASN real do provedor) e
-   `WHATSAPP_NUMBER` (só dígitos, com DDI/DDD).
+   `WHATSAPP_NUMBER` (só dígitos, com DDI/DDD). Chaves e segredos
+   (`EQUIPAMENTOS_SECRET`, `RESEND_API_KEY`, `WHATSAPP_API_TOKEN`)
+   devem ir por `wrangler secret put`, nunca no `wrangler.jsonc`.
 
 5. **Aplicar as migrations no D1 remoto:**
 
@@ -189,6 +268,38 @@ piloto de ~10 chamados não deve gerar custo. R2 e Zero Trust podem exigir
 cadastro de cartão para ativar, mesmo sem cobrança no volume do piloto.
 Fique de olho no painel de uso/billing após publicar.
 
+## SaaS: tenants, assinatura e campo (Fases D–E)
+
+- **Tenant = provedor.** A tabela `tenants` guarda a configuração de cada
+  um (nome, ASN(s), WhatsApp, webhook, URL de medição, destinatários de
+  alerta, segredo do coletor, flags de Access/Google); essas colunas têm
+  precedência sobre os `vars` do Worker (que seguem como fallback global).
+  Sessões, chamados, fotos, equipamentos, auditoria e métricas são
+  escopados por `tenant_id` em todas as queries.
+- **Login sem slug:** o tenant é resolvido pelo e-mail (primeiro tenant
+  que tem aquele usuário) ou o tenant padrão. Admin do tenant padrão
+  cria provedores em `POST /api/admin/tenants` (com o primeiro admin do
+  novo provedor); `GET /api/admin/tenants` lista sem segredos.
+- **Assinatura:** tenant novo nasce em `trial` de 14 dias; vencida/inadimplente
+  (3 dias de graça em `past_due`) o Cron bloqueia — APIs do atendente e do
+  campo respondem 403 e o painel vira a página de bloqueio (login, saúde e
+  fluxo do cliente por token seguem fora). O gateway fala por
+  `POST /api/assinaturas/webhook` (header `x-assinatura-secret`,
+  fail-closed sem o segredo); o gateway concreto é decisão de produto.
+- **Campo offline-first:** em `/campo` o técnico salva no IndexedDB e
+  sincroniza idempotente (`client_uuid`) quando a rede volta; o registro
+  nasce `pendente` e só vale após aprovação em `/atendimento/api/campo/*`
+  (aprovar/rejeita registra quem decidiu). Fotos offline ficam para depois.
+
+- **Finalização:** o atendente pede a confirmação do cliente (link novo,
+  prazo de 48h) e só finaliza após o cliente confirmar a resolução — ou com
+  justificativa registrada. Sem resposta no prazo, o Cron encerra sozinho
+  registrando o motivo.
+- **Coleta técnica:** equipamentos do provedor são cadastrados por
+  identificação e as coletas são solicitadas por chamado (equipamento do
+  cliente por contrato/serial/MAC), executadas pelo `portal/coletor` na rede
+  do provedor (`--coletas`, CSV ou SNMP) com resultado no detalhe.
+
 ## Limitações conhecidas
 
 - **Teste de velocidade:** mede até a borda Cloudflare mais próxima do
@@ -200,11 +311,10 @@ Fique de olho no painel de uso/billing após publicar.
   o teste por cabo e a regra de confiança. O envio de resultados à
   Cloudflare pela lib de medição foi desligado (`logAimApiUrl: null`) e
   verificado no navegador que só a própria origem é acessada.
-- **ASN:** a comparação usa um único ASN configurado. Se os clientes saem
-  para a internet por outro ASN (parceiro/upstream), todos os testes serão
-  marcados “fora da rede” — valide com clientes reais logo no início do
-  piloto e, se for o caso, trate como limitação registrada antes de
-  interpretar resultados.
+- **ASN:** a comparação aceita vários ASNs configurados (lista separada
+  por vírgula em `PROVIDER_ASN`). Se os clientes saem para a internet por
+  ASN não listado (parceiro/upstream), os testes serão marcados “fora da
+  rede” — valide com clientes reais logo no início do piloto.
 - **Fotos no iPhone:** a redução usa `<img>` + canvas (melhor suporte a
   orientação EXIF) e reencoda JPEG sem EXIF. Em Safari antigo a orientação
   pode divergir; valide no roteiro manual com uma foto do aparelho real.

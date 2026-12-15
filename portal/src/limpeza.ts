@@ -14,12 +14,14 @@ export function dataDeCorte(dias: number, agora: Date = new Date()): string {
 export async function limparChamadosAntigos(
   env: Env,
   agora: Date = new Date(),
+  diasRetencao: number = DIAS_RETENCAO,
+  tenantId = 1,
 ): Promise<{ chamadosRemovidos: number; fotosRemovidas: number }> {
-  const corte = dataDeCorte(DIAS_RETENCAO, agora);
+  const corte = dataDeCorte(diasRetencao, agora);
   const { results } = await env.DB.prepare(
-    "SELECT id FROM chamados WHERE criado_em < ? ORDER BY criado_em ASC LIMIT 200",
+    "SELECT id FROM chamados WHERE criado_em < ? AND tenant_id = ? ORDER BY criado_em ASC LIMIT 200",
   )
-    .bind(corte)
+    .bind(corte, tenantId)
     .all<{ id: number }>();
   const ids = results.map((r) => r.id);
   if (ids.length === 0) return { chamadosRemovidos: 0, fotosRemovidas: 0 };
@@ -44,4 +46,65 @@ export async function limparChamadosAntigos(
   ]);
 
   return { chamadosRemovidos: ids.length, fotosRemovidas: chaves.length };
+}
+
+/**
+ * Grava/atualiza os agregados por dia (total, fechados, enviados,
+ * distribuição de diagnóstico) — esse histórico sobrevive à exclusão de
+ * 30 dias e alimenta tendência e o relatório mensal.
+ */
+export async function registrarMetricasDiarias(
+  env: Env,
+  agora: Date = new Date(),
+  tenantId = 1,
+): Promise<number> {
+  const [chamadosRes, subsRes] = await Promise.all([
+    env.DB.prepare(
+      `SELECT substr(criado_em, 1, 10) AS dia, COUNT(*) AS total,
+              SUM(CASE WHEN status = 'fechado' THEN 1 ELSE 0 END) AS fechados,
+              SUM(CASE WHEN status = 'enviado' THEN 1 ELSE 0 END) AS enviados
+         FROM chamados WHERE tenant_id = ? GROUP BY dia`,
+    )
+      .bind(tenantId)
+      .all<{ dia: string; total: number; fechados: number | null; enviados: number | null }>(),
+    env.DB.prepare(
+      "SELECT substr(criado_em, 1, 10) AS dia, diagnostico_json FROM submissoes WHERE tenant_id = ?",
+    )
+      .bind(tenantId)
+      .all<{ dia: string; diagnostico_json: string | null }>(),
+  ]);
+
+  const diagPorDia = new Map<string, Record<string, number>>();
+  for (const s of subsRes.results) {
+    if (!s.diagnostico_json) continue;
+    try {
+      const d = JSON.parse(s.diagnostico_json) as { codigo?: string };
+      if (!d.codigo) continue;
+      if (!diagPorDia.has(s.dia)) diagPorDia.set(s.dia, {});
+      const dist = diagPorDia.get(s.dia)!;
+      dist[d.codigo] = (dist[d.codigo] ?? 0) + 1;
+    } catch {
+      // diagnóstico ilegível não entra no agregado
+    }
+  }
+
+  const atualizado = agora.toISOString();
+  const statements = chamadosRes.results.map((r) =>
+    env.DB.prepare(
+      `INSERT INTO metricas_diarias (dia, tenant_id, payload, atualizado_em) VALUES (?, ?, ?, ?)
+       ON CONFLICT(dia, tenant_id) DO UPDATE SET payload = excluded.payload, atualizado_em = excluded.atualizado_em`,
+    ).bind(
+      r.dia,
+      tenantId,
+      JSON.stringify({
+        total: r.total,
+        fechados: r.fechados ?? 0,
+        enviados: r.enviados ?? 0,
+        diagnostico: diagPorDia.get(r.dia) ?? {},
+      }),
+      atualizado,
+    ),
+  );
+  if (statements.length) await env.DB.batch(statements);
+  return chamadosRes.results.length;
 }

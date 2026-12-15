@@ -19,6 +19,11 @@ export interface ResumoEntrada {
     jitterMs: number;
     foraRede: boolean;
   }[];
+  equipamento?: {
+    sinalRadioDbm?: number | null;
+    nivelOpticoDbm?: number | null;
+    losRemoto?: boolean | null;
+  } | null;
 }
 
 const ROTULOS_SINTOMA: Record<string, string> = {
@@ -94,6 +99,17 @@ export function montarResumo(entrada: ResumoEntrada, diagnostico: Diagnostico): 
           (t.foraRede ? " (fora da rede do provedor)" : ""),
       );
     }
+  }
+
+  const equip = entrada.equipamento ?? null;
+  if (equip?.sinalRadioDbm !== null && equip?.sinalRadioDbm !== undefined) {
+    linhas.push(`Sinal da antena (equipamento): ${formatarNumero(equip.sinalRadioDbm)} dBm`);
+  }
+  if (equip?.nivelOpticoDbm !== null && equip?.nivelOpticoDbm !== undefined) {
+    linhas.push(`Nível óptico na OLT (equipamento): ${formatarNumero(equip.nivelOpticoDbm)} dBm`);
+  }
+  if (equip?.losRemoto) {
+    linhas.push("LOS na ONT indicado pela OLT (equipamento): sim");
   }
 
   linhas.push(

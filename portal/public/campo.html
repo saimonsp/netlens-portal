@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Registro de campo — NetLens</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main class="container">
+    <header class="topo">
+      <h1>Registro de campo</h1>
+      <p class="subtitulo">Funciona sem internet: salva no aparelho e sincroniza quando a rede voltar.</p>
+      <p><a href="/">← Voltar ao painel</a></p>
+    </header>
+
+    <section class="cartao">
+      <h2>Novo registro</h2>
+      <form id="form-campo">
+        <label for="campo-contrato">Contrato</label>
+        <input id="campo-contrato" name="contrato" required maxlength="64" autocomplete="off">
+        <label for="campo-tipo">Tipo</label>
+        <select id="campo-tipo" name="tipo">
+          <option value="visita">Visita</option>
+          <option value="instalacao">Instalação</option>
+          <option value="medicao">Medição</option>
+          <option value="outra">Outro</option>
+        </select>
+        <label for="campo-leitura">Leitura (sinal, nível, medição…)</label>
+        <input id="campo-leitura" name="leitura" maxlength="120" autocomplete="off">
+        <label for="campo-observacao">Observação</label>
+        <textarea id="campo-observacao" name="observacao" maxlength="500" rows="3"></textarea>
+        <p><button type="submit" class="botao-gradiente">Salvar neste aparelho</button>
+        <button type="button" id="btn-sincronizar">Sincronizar agora</button></p>
+        <p id="campo-status" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+
+    <section class="cartao">
+      <h2>Neste aparelho (ainda não sincronizados)</h2>
+      <ul id="lista-local"></ul>
+      <p id="lista-local-vazia">Nenhum registro pendente neste aparelho.</p>
+    </section>
+
+    <section class="cartao">
+      <h2>Aguardando aprovação</h2>
+      <ul id="lista-pendentes"></ul>
+      <p id="lista-pendentes-vazia">Nenhum registro aguardando aprovação.</p>
+    </section>
+
+    <footer class="rodape">
+      O registro só vira atendimento oficial depois da aprovação no painel.
+    </footer>
+  </main>
+  <script type="module" src="/campo.js"></script>
+</body>
+</html>

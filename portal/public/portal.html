@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Portal do cliente — NetLens</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main class="container">
+    <header class="topo">
+      <h1>Portal do cliente</h1>
+      <p class="subtitulo" id="portal-contrato">Contrato —</p>
+    </header>
+    <p id="portal-erro" class="mensagem-erro" role="alert" hidden></p>
+
+    <section class="cartao">
+      <h2>Meus chamados</h2>
+      <ul id="portal-lista" class="coletas-lista"></ul>
+      <p id="portal-lista-vazia" class="chamado-meta">Nenhum chamado ainda para este contrato.</p>
+    </section>
+
+    <section class="cartao">
+      <h2>Base de conhecimento</h2>
+      <div class="coleta-form">
+        <input type="search" id="portal-kb-busca" placeholder="Buscar ajuda (ex.: LOS, Wi-Fi)" aria-label="Buscar na base de conhecimento">
+        <button type="button" id="portal-kb-btn" class="secundario">Buscar</button>
+      </div>
+      <div id="portal-kb-lista"></div>
+    </section>
+
+    <section class="cartao">
+      <h2>Abrir um problema</h2>
+      <form id="form-portal">
+        <label class="campo">Tecnologia
+          <select id="portal-tecnologia">
+            <option value="fibra">Fibra</option>
+            <option value="radio">Rádio</option>
+          </select>
+        </label>
+        <label class="campo">O que está acontecendo?
+          <select id="portal-sintoma" required>
+            <option value="sem_internet">Sem internet</option>
+            <option value="lenta">Internet lenta</option>
+            <option value="caindo">Conexão caindo</option>
+            <option value="um_aparelho">Problema em um aparelho só</option>
+          </select>
+        </label>
+        <label class="campo">Desde quando?
+          <select id="portal-desde" required>
+            <option value="hoje">Hoje</option>
+            <option value="ontem">Ontem</option>
+            <option value="ha_dois_tres_dias">Há 2–3 dias</option>
+            <option value="ha_mais_tempo">Há mais tempo</option>
+            <option value="nao_sei">Não sei</option>
+          </select>
+        </label>
+        <label class="campo">Em que horário piora?
+          <select id="portal-horario" required>
+            <option value="qualquer">Qualquer horário</option>
+            <option value="manha">Manhã</option>
+            <option value="tarde">Tarde</option>
+            <option value="noite">Noite</option>
+            <option value="madrugada">Madrugada</option>
+          </select>
+        </label>
+        <label class="campo">Afeta todos os aparelhos?
+          <select id="portal-afeta" required>
+            <option value="sim">Sim</option>
+            <option value="nao">Não</option>
+            <option value="nao_sei">Não sei</option>
+          </select>
+        </label>
+        <label class="campo">Já reiniciou ONU/roteador?
+          <select id="portal-reiniciou" required>
+            <option value="sim">Sim</option>
+            <option value="nao">Não</option>
+            <option value="nao_sei">Não sei</option>
+          </select>
+        </label>
+        <label class="campo">Luz vermelha (LOS) na ONU?
+          <select id="portal-los" required>
+            <option value="nao">Não</option>
+            <option value="sim">Sim</option>
+            <option value="nao_sei">Não sei</option>
+          </select>
+        </label>
+        <p><button type="submit" class="botao-gradiente">Abrir problema</button></p>
+        <p id="portal-msg" role="status"></p>
+      </form>
+    </section>
+
+    <footer class="rodape">Acompanhe o andamento pelo link que o atendimento te enviou.</footer>
+  </main>
+  <script type="module" src="/portal.js"></script>
+</body>
+</html>

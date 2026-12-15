@@ -1,0 +1,356 @@
+import {
+  agendarVisita as agendarVisitaApp,
+  atualizarStatusVisita as atualizarStatusVisitaApp,
+  buscarArtigos as buscarArtigosApp,
+  criarArtigo as criarArtigoApp,
+  criarCategoria as criarCategoriaApp,
+  listarAgendaDoProvedor,
+  listarCategoriasDoTenant,
+  listarVisitas as listarVisitasApp,
+} from "../application/servicedesk";
+import {
+  anexarArquivo as anexarArquivoApp,
+  buscarAnexoPorId,
+  criarGrupo as criarGrupoApp,
+  criarProblema as criarProblemaApp,
+  listarAnexos as listarAnexosApp,
+  listarGruposDoTenant,
+  listarProblemasDoTenant,
+  resolverProblemaMestre,
+  vincularProblema as vincularProblemaApp,
+} from "../application/operacao";
+import {
+  criarRegraAutomacao,
+  listarRegrasDoTenant,
+} from "../application/automacoes";
+import {
+  criarTokenApi,
+  gerarLinkPortal,
+  listarTokensApi,
+  revogarTokenApi,
+} from "../application/integracoes";
+import { registrarTelemetriaExterna } from "../application/equipamentos";
+import { resolverTenantDoColetor } from "./equipamentos";
+import type { Env } from "../env";
+import { erro, json } from "../util";
+import { identidadeAtendente } from "./auth";
+
+async function corpoJsonOpcional(
+  request: Request,
+): Promise<{ corpoValido: boolean; corpo?: Record<string, unknown> }> {
+  try {
+    return { corpoValido: true, corpo: (await request.json()) as Record<string, unknown> };
+  } catch {
+    return { corpoValido: false };
+  }
+}
+
+/** GET /atendimento/api/categorias */
+export async function listarCategorias(request: Request, env: Env): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await listarCategoriasDoTenant(env.DB, identidade);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ categorias: r.categorias });
+}
+
+/** POST /atendimento/api/categorias */
+export async function criarCategoria(request: Request, env: Env): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const entrada = await corpoJsonOpcional(request);
+  const r = await criarCategoriaApp(env.DB, identidade, entrada);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ categoria: r.categoria, subcategoria: r.subcategoria }, 201);
+}
+
+/** POST /atendimento/api/chamados/:id/visitas */
+export async function agendarVisita(
+  request: Request,
+  env: Env,
+  chamadoId: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const entrada = await corpoJsonOpcional(request);
+  const r = await agendarVisitaApp(env.DB, identidade, chamadoId, entrada);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ visita: r.visita }, 201);
+}
+
+/** GET /atendimento/api/chamados/:id/visitas */
+export async function listarVisitasDoChamado(
+  request: Request,
+  env: Env,
+  chamadoId: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await listarVisitasApp(env.DB, identidade, chamadoId);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ visitas: r.visitas });
+}
+
+/** GET /atendimento/api/agenda?de=&ate= */
+export async function listarAgenda(request: Request, env: Env): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const url = new URL(request.url);
+  const r = await listarAgendaDoProvedor(env.DB, identidade, {
+    de: url.searchParams.get("de"),
+    ate: url.searchParams.get("ate"),
+  });
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ visitas: r.visitas });
+}
+
+/** POST /atendimento/api/visitas/:id/concluir|cancelar */
+export async function atualizarVisita(
+  request: Request,
+  env: Env,
+  visitaId: number,
+  acao: "concluir" | "cancelar",
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await atualizarStatusVisitaApp(
+    env.DB,
+    identidade,
+    visitaId,
+    acao === "concluir" ? "concluida" : "cancelada",
+  );
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ id: r.id, status: r.status });
+}
+
+/** GET /atendimento/api/kb?busca= */
+export async function listarArtigos(request: Request, env: Env): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const url = new URL(request.url);
+  const r = await buscarArtigosApp(env.DB, identidade, url.searchParams.get("busca"));
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ artigos: r.artigos });
+}
+
+/** POST /atendimento/api/kb */
+export async function criarArtigo(request: Request, env: Env): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const entrada = await corpoJsonOpcional(request);
+  const r = await criarArtigoApp(env.DB, identidade, entrada);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ artigo: r.artigo }, 201);
+}
+
+/** GET /atendimento/api/grupos */
+export async function listarGrupos(request: Request, env: Env): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await listarGruposDoTenant(env.DB, identidade);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ grupos: r.grupos });
+}
+
+/** POST /atendimento/api/grupos */
+export async function criarGrupo(request: Request, env: Env): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const entrada = await corpoJsonOpcional(request);
+  const r = await criarGrupoApp(env.DB, identidade, entrada);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ grupo: r.grupo }, 201);
+}
+
+/** GET /atendimento/api/problemas */
+export async function listarProblemas(request: Request, env: Env): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await listarProblemasDoTenant(env.DB, identidade);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ problemas: r.problemas });
+}
+
+/** POST /atendimento/api/problemas */
+export async function criarProblema(request: Request, env: Env): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const entrada = await corpoJsonOpcional(request);
+  const r = await criarProblemaApp(env.DB, identidade, entrada);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ problema: r.problema }, 201);
+}
+
+/** POST /atendimento/api/chamados/:id/problema — vincula/desvincula o problema-mestre. */
+export async function vincularProblema(
+  request: Request,
+  env: Env,
+  chamadoId: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const entrada = await corpoJsonOpcional(request);
+  const r = await vincularProblemaApp(env.DB, identidade, chamadoId, entrada);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ chamadoId: r.chamadoId, problemaId: r.problemaId });
+}
+
+/** POST /atendimento/api/problemas/:id/resolver */
+export async function resolverProblema(
+  request: Request,
+  env: Env,
+  problemaId: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await resolverProblemaMestre(env.DB, identidade, problemaId);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ id: r.id, status: r.status });
+}
+
+/** POST /atendimento/api/chamados/:id/anexos (multipart, campo "arquivo"). */
+export async function anexarArquivo(
+  request: Request,
+  env: Env,
+  chamadoId: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  let form: FormData;
+  try {
+    form = await request.formData();
+  } catch {
+    return erro(400, "Envio inválido (multipart).");
+  }
+  const bruto = form.get("arquivo");
+  if (!bruto || typeof bruto === "string") return erro(400, "Informe o arquivo (campo arquivo).");
+  const arquivo = bruto as unknown as File;
+  if (typeof arquivo.size !== "number" || typeof arquivo.arrayBuffer !== "function") {
+    return erro(400, "Arquivo inválido.");
+  }
+  const r = await anexarArquivoApp(
+    env.DB,
+    identidade,
+    chamadoId,
+    { nome: arquivo.name || "arquivo", bytes: await arquivo.arrayBuffer() },
+    env.PHOTOS,
+  );
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ anexo: r.anexo }, 201);
+}
+
+/** GET /atendimento/api/chamados/:id/anexos/:anexoId — abre/baixa o anexo no painel. */
+export async function baixarAnexo(
+  request: Request,
+  env: Env,
+  chamadoId: number,
+  anexoId: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await buscarAnexoPorId(env.DB, identidade, anexoId);
+  if (!r.ok) return erro(r.status, r.erro);
+  if (r.anexo.chamado_id !== chamadoId) return erro(404, "Anexo não encontrado.");
+  const objeto = await env.PHOTOS.get(r.anexo.r2_key);
+  if (!objeto) return erro(404, "Arquivo não encontrado no armazenamento.");
+  const headers = new Headers();
+  objeto.writeHttpMetadata(headers);
+  headers.set("content-type", r.anexo.content_type);
+  headers.set("cache-control", "private, no-store");
+  headers.set("content-disposition", `inline; filename*=UTF-8''${encodeURIComponent(r.anexo.nome)}`);
+  return new Response(objeto.body, { headers });
+}
+
+/** GET /atendimento/api/chamados/:id/anexos */
+export async function listarAnexosDoChamado(
+  request: Request,
+  env: Env,
+  chamadoId: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await listarAnexosApp(env.DB, identidade, chamadoId);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ anexos: r.anexos });
+}
+
+/**
+ * Guarda por função operacional (Sprint 3): visualizador é somente
+ * leitura; financeiro não altera chamados; técnico de campo só atua em
+ * visitas/coletas/mensagens. Retorna Response de erro ou null (libera).
+ */
+export async function guardarFuncao(request: Request, env: Env): Promise<Response | null> {
+  const identidade = await identidadeAtendente(request, env).catch(() => null);
+  if (!identidade) return null;
+  const funcao = identidade.funcao || "";
+  const metodo = request.method.toUpperCase();
+  const caminho = new URL(request.url).pathname;
+  if (funcao === "visualizador" && metodo !== "GET") {
+    return erro(403, "Perfil somente leitura: visualizador não altera chamados.");
+  }
+  if (funcao === "financeiro" && metodo !== "GET") {
+    return erro(403, "Perfil financeiro: acesso somente leitura ao painel de chamados.");
+  }
+  if (funcao === "tecnico" && metodo !== "GET") {
+    const permitido =
+      /^\/atendimento\/api\/visitas\/\d+\/(concluir|cancelar)$/.test(caminho) ||
+      /^\/atendimento\/api\/chamados\/\d+\/visitas$/.test(caminho) ||
+      /^\/atendimento\/api\/chamados\/\d+\/(coletas|mensagens|notas)$/.test(caminho);
+    if (!permitido) {
+      return erro(403, "Perfil técnico de campo: ação não permitida para este perfil.");
+    }
+  }
+  return null;
+}
+
+/** GET /atendimento/api/regras-automacao */
+export async function listarRegras(request: Request, env: Env): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await listarRegrasDoTenant(env.DB, identidade);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ regras: r.regras });
+}
+
+/** POST /atendimento/api/regras-automacao */
+export async function criarRegra(request: Request, env: Env): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const entrada = await corpoJsonOpcional(request);
+  const r = await criarRegraAutomacao(env.DB, identidade, entrada);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ regra: r.regra }, 201);
+}
+
+/** GET /atendimento/api/api-tokens (admin) */
+export async function listarTokens(request: Request, env: Env): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await listarTokensApi(env.DB, identidade);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ tokens: r.tokens });
+}
+
+/** POST /atendimento/api/api-tokens (admin) — o token cru aparece uma única vez. */
+export async function criarToken(request: Request, env: Env): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const entrada = await corpoJsonOpcional(request);
+  const r = await criarTokenApi(env.DB, identidade, entrada);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ token: r.token, resumo: r.resumo }, 201);
+}
+
+/** POST /atendimento/api/api-tokens/:id/revogar (admin) */
+export async function revogarToken(
+  request: Request,
+  env: Env,
+  tokenId: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await revogarTokenApi(env.DB, identidade, tokenId);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ id: r.id, ativo: false });
+}
+
+/** POST /atendimento/api/contratos/:codigo/portal-link — link do portal do cliente (30 dias). */
+export async function gerarPortalLink(
+  request: Request,
+  env: Env,
+  codigoContrato: string,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await gerarLinkPortal(env.DB, identidade, decodeURIComponent(codigoContrato));
+  if (!r.ok) return erro(r.status, r.erro);
+  const url = new URL(request.url);
+  return json({ link: `${url.origin}/portal/${r.token}`, tokenExpiraEm: r.expiraEm }, 201);
+}
+
+/** POST /api/coletor/telemetria — sistema externo (ACS/ERP) empurra dados técnicos concluídos. */
+export async function coletorTelemetria(request: Request, env: Env): Promise<Response> {
+  const resolvido = await resolverTenantDoColetor(request, env);
+  if ("resposta" in resolvido) return resolvido.resposta;
+  const entrada = await corpoJsonOpcional(request);
+  const r = await registrarTelemetriaExterna(env.DB, resolvido.tenantId, entrada);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ id: r.id, status: r.status }, 201);
+}

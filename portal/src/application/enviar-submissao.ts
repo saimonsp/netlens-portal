@@ -1,13 +1,27 @@
-import { buscarPorToken } from "./atendimento";
-import { diagnosticar } from "./diagnostico";
-import { montarLinkWhatsApp, montarResumo } from "./resumo";
+import { CONSENTIMENTO_VERSAO, MAX_FOTO_BYTES } from "../config";
 import {
-  CONSENTIMENTO_VERSAO,
-  MAX_CORPO_ENVIO_BYTES,
-  MAX_FOTO_BYTES,
-} from "./config";
-import type { Env } from "./env";
-import { agoraIso, erro, json } from "./util";
+  diagnosticar,
+  type Diagnostico,
+  type LimitesDiagnostico,
+} from "../diagnostico";
+import { buscarEquipamentoDoChamado } from "../infra/chamado-repository";
+import {
+  gravarEnvioDoCliente,
+  inserirEvento,
+  statusAtualDoChamado,
+} from "../infra/chamado-write-repository";
+import { montarLinkWhatsApp, montarResumo } from "../resumo";
+import { agoraIso } from "../util";
+
+/**
+ * Caso de uso: envio do cliente pelo link (Fase C3b).
+ *
+ * O handler HTTP (submissao.ts) resolve o token, confere o tamanho do
+ * corpo e faz o parse do multipart; daqui para baixo é regra: validar
+ * consentimento/sintomas/fotos/testes, diagnosticar no servidor, gravar
+ * tudo (R2 + batch D1) e só então avisar o provedor. Dependências
+ * externas chegam como portas em `PortasEnvio`.
+ */
 
 const SINTOMAS = ["sem_internet", "lenta", "caindo", "um_aparelho"] as const;
 const DESDE_QUANDO = [
@@ -60,31 +74,78 @@ export interface ResultadoTesteValidado {
   asnOrigem: number | null;
 }
 
+export interface ChamadoDoLink {
+  tenantId: number;
+  id: number;
+  protocolo: string;
+  tecnologia: string;
+  planoDownloadMbps: number | null;
+  status: string;
+  codigoContrato: string;
+}
+
+export interface AvisoNovoChamado {
+  tenantId: number;
+  protocolo: string;
+  tecnologia: string;
+  codigoDiagnostico: string;
+  confianca: string;
+  criadoEm: string;
+}
+
+export interface PortasEnvio {
+  db: D1Database;
+  photos: Pick<R2Bucket, "put" | "delete">;
+  limites: LimitesDiagnostico;
+  whatsappNumber?: string;
+  notificar: (aviso: AvisoNovoChamado) => Promise<void>;
+}
+
+export type ResultadoEnviarSubmissao =
+  | {
+      ok: true;
+      protocolo: string;
+      status: "enviado";
+      criadoEm: string;
+      diagnostico: Diagnostico;
+      resumoTexto: string;
+      whatsappUrl: string | null;
+    }
+  | { ok: false; status: number; erro: string };
+
+function falha(status: number, erro: string): ResultadoEnviarSubmissao {
+  return { ok: false, status, erro };
+}
+
 function numeroNaFaixa(valor: unknown, maximo: number): number | null {
   if (typeof valor !== "number" || !Number.isFinite(valor)) return null;
   if (valor < 0 || valor > maximo) return null;
   return valor;
 }
 
+type FalhaValidacao = { status: number; erro: string };
+
 /** Valida/testa o campo opcional "testes" (JSON) do envio do cliente. */
-function validarTestes(bruto: string | File | null): ResultadoTesteValidado[] | Response {
+function validarTestes(
+  bruto: string | File | null,
+): ResultadoTesteValidado[] | FalhaValidacao {
   if (bruto === null) return [];
-  if (typeof bruto !== "string") return erro(400, "Testes inválidos.");
+  if (typeof bruto !== "string") return { status: 400, erro: "Testes inválidos." };
   let lista: unknown;
   try {
     lista = JSON.parse(bruto);
   } catch {
-    return erro(400, "Testes inválidos.");
+    return { status: 400, erro: "Testes inválidos." };
   }
   if (!Array.isArray(lista) || lista.length > TIPOS_TESTE.length) {
-    return erro(400, "Testes inválidos.");
+    return { status: 400, erro: "Testes inválidos." };
   }
   const vistos = new Set<string>();
   const testes: ResultadoTesteValidado[] = [];
   for (const item of lista as Record<string, unknown>[]) {
-    if (!item || typeof item !== "object") return erro(400, "Teste inválido.");
-    if (!pertenceA(item.tipo, TIPOS_TESTE)) return erro(400, "Tipo de teste inválido.");
-    if (vistos.has(item.tipo)) return erro(400, "Teste repetido.");
+    if (!item || typeof item !== "object") return { status: 400, erro: "Teste inválido." };
+    if (!pertenceA(item.tipo, TIPOS_TESTE)) return { status: 400, erro: "Tipo de teste inválido." };
+    if (vistos.has(item.tipo)) return { status: 400, erro: "Teste repetido." };
     vistos.add(item.tipo);
     const downloadMbps = numeroNaFaixa(item.downloadMbps, 10_000);
     const uploadMbps = numeroNaFaixa(item.uploadMbps, 10_000);
@@ -97,7 +158,7 @@ function validarTestes(bruto: string | File | null): ResultadoTesteValidado[] | 
       jitterMs === null ||
       typeof item.foraRede !== "boolean"
     ) {
-      return erro(400, "Resultado de teste inválido.");
+      return { status: 400, erro: "Resultado de teste inválido." };
     }
     let asnOrigem: number | null = null;
     if (item.asnOrigem !== null && item.asnOrigem !== undefined) {
@@ -106,7 +167,7 @@ function validarTestes(bruto: string | File | null): ResultadoTesteValidado[] | 
         (item.asnOrigem as number) < 0 ||
         (item.asnOrigem as number) > 4_294_967_295
       ) {
-        return erro(400, "ASN inválido.");
+        return { status: 400, erro: "ASN inválido." };
       }
       asnOrigem = item.asnOrigem as number;
     }
@@ -151,10 +212,10 @@ function ehJpeg(bytes: Uint8Array): boolean {
 
 type ResultadoFoto =
   | { ok: true; foto: FotoValidada }
-  | { ok: false; resposta: Response };
+  | { ok: false; status: number; erro: string };
 
-function falhaFoto(status: number, mensagem: string): ResultadoFoto {
-  return { ok: false, resposta: erro(status, mensagem) };
+function falhaFoto(status: number, erro: string): ResultadoFoto {
+  return { ok: false, status, erro };
 }
 
 async function lerFoto(
@@ -184,75 +245,49 @@ async function lerFoto(
   }
   const bytes = await arquivo.arrayBuffer();
   if (!ehJpeg(new Uint8Array(bytes))) {
-    return falhaFoto(
-      400,
-      "Foto inválida: esperado JPEG reduzido pelo navegador.",
-    );
+    return falhaFoto(400, "Foto inválida: esperado JPEG reduzido pelo navegador.");
   }
   return { ok: true, foto: { tipo, bytes, tamanho: arquivo.size } };
 }
 
-export async function contextoPublico(
-  env: Env,
-  token: string,
-): Promise<Response> {
-  const chamado = await buscarPorToken(env, token);
-  if (!chamado) return erro(404, "Link inválido ou expirado.");
-  return json({ protocolo: chamado.protocolo, tecnologia: chamado.tecnologia });
-}
-
 export async function enviarSubmissao(
-  request: Request,
-  env: Env,
-  token: string,
-): Promise<Response> {
-  const chamado = await buscarPorToken(env, token);
-  if (!chamado) return erro(404, "Link inválido ou expirado.");
-
-  const tamanhoCorpo = Number(request.headers.get("content-length") || 0);
-  if (tamanhoCorpo > MAX_CORPO_ENVIO_BYTES) {
-    return erro(413, "Envio muito grande.");
-  }
-
-  let form: FormData;
-  try {
-    form = await request.formData();
-  } catch {
-    return erro(400, "Envio inválido.");
-  }
+  portas: PortasEnvio,
+  entrada: { chamado: ChamadoDoLink; form: FormData },
+): Promise<ResultadoEnviarSubmissao> {
+  const { chamado, form } = entrada;
 
   const dadosBrutos = form.get("dados");
   if (typeof dadosBrutos !== "string") {
-    return erro(400, "Dados do formulário ausentes.");
+    return falha(400, "Dados do formulário ausentes.");
   }
   let dadosJson: Record<string, unknown>;
   try {
     dadosJson = JSON.parse(dadosBrutos) as Record<string, unknown>;
   } catch {
-    return erro(400, "Dados do formulário inválidos.");
+    return falha(400, "Dados do formulário inválidos.");
   }
 
   if (
     dadosJson.consentimentoAceito !== true ||
     dadosJson.consentimentoVersao !== CONSENTIMENTO_VERSAO
   ) {
-    return erro(400, "É preciso aceitar o consentimento para enviar.");
+    return falha(400, "É preciso aceitar o consentimento para enviar.");
   }
   if (!pertenceA(dadosJson.sintoma, SINTOMAS)) {
-    return erro(400, "Sintoma inválido.");
+    return falha(400, "Sintoma inválido.");
   }
   if (!pertenceA(dadosJson.desdeQuando, DESDE_QUANDO)) {
-    return erro(400, "Informe desde quando o problema acontece.");
+    return falha(400, "Informe desde quando o problema acontece.");
   }
   if (!pertenceA(dadosJson.horario, HORARIOS)) {
-    return erro(400, "Informe em que horário o problema acontece.");
+    return falha(400, "Informe em que horário o problema acontece.");
   }
   const afetaTodos = simNaoNaoSeiParaInteiro(dadosJson.afetaTodos);
-  if (afetaTodos === undefined) return erro(400, "Informe se afeta todos os aparelhos.");
+  if (afetaTodos === undefined) return falha(400, "Informe se afeta todos os aparelhos.");
   const jaReiniciou = simNaoNaoSeiParaInteiro(dadosJson.jaReiniciou);
-  if (jaReiniciou === undefined) return erro(400, "Informe se já reiniciou os equipamentos.");
+  if (jaReiniciou === undefined) return falha(400, "Informe se já reiniciou os equipamentos.");
   if (!pertenceA(dadosJson.luzVermelhaLos, LUZ_LOS)) {
-    return erro(400, "Informe se há luz vermelha (LOS) na ONU.");
+    return falha(400, "Informe se há luz vermelha (LOS) na ONU.");
   }
 
   const dados: DadosSubmissao = {
@@ -270,18 +305,33 @@ export async function enviarSubmissao(
     ["fotoRoteador", "roteador"],
   ] as const) {
     const resultado = await lerFoto(form, campo, tipo);
-    if (!resultado.ok) return resultado.resposta;
+    if (!resultado.ok) return falha(resultado.status, resultado.erro);
     if (resultado.foto.tamanho > 0) fotos.push(resultado.foto);
   }
 
   const testesValidados = validarTestes(form.get("testes"));
-  if (!Array.isArray(testesValidados)) return testesValidados;
+  if (!Array.isArray(testesValidados)) return falha(testesValidados.status, testesValidados.erro);
   const testes = testesValidados;
+
+  // Snapshot de equipamento do provedor (coleta automática), se houver.
+  const equipRow = await buscarEquipamentoDoChamado(
+    portas.db,
+    chamado.codigoContrato,
+    chamado.tecnologia,
+    chamado.tenantId,
+  );
+  const equipamento = equipRow
+    ? {
+        sinalRadioDbm: equipRow.sinal_dbm,
+        nivelOpticoDbm: equipRow.nivel_optico_dbm,
+        losRemoto: equipRow.los === 1,
+      }
+    : null;
 
   // Diagnóstico calculado no servidor, a partir dos dados validados.
   const testePorTipo = (tipo: TipoTeste) =>
     testes.find((t) => t.tipo === tipo) ?? null;
-  const diagnostico = diagnosticar({
+  const diagEntrada = {
     tecnologia: chamado.tecnologia === "radio" ? "radio" : "fibra",
     planoDownloadMbps: chamado.planoDownloadMbps,
     sintoma: dados.sintoma,
@@ -292,7 +342,15 @@ export async function enviarSubmissao(
       wifiLado: testePorTipo("wifi_lado"),
       wifiComodo: testePorTipo("wifi_comodo"),
     },
-  });
+    equipamento,
+  } as const;
+  const diagnostico = diagnosticar(
+    {
+      ...diagEntrada,
+      tecnologia: diagEntrada.tecnologia,
+    },
+    portas.limites,
+  );
   const resumoTexto = montarResumo(
     {
       protocolo: chamado.protocolo,
@@ -305,20 +363,17 @@ export async function enviarSubmissao(
       jaReiniciou: dados.jaReiniciou === 1 ? true : dados.jaReiniciou === 0 ? false : null,
       luzVermelhaLos: dados.luzVermelhaLos,
       testes,
+      equipamento,
     },
     diagnostico,
   );
-  const whatsappUrl = montarLinkWhatsApp(env.WHATSAPP_NUMBER, resumoTexto);
+  const whatsappUrl = montarLinkWhatsApp(portas.whatsappNumber, resumoTexto);
 
   // Um link só pode ser enviado uma vez.
-  const atual = await env.DB.prepare(
-    "SELECT status FROM chamados WHERE id = ?",
-  )
-    .bind(chamado.id)
-    .first<{ status: string }>();
-  if (!atual) return erro(404, "Link inválido ou expirado.");
-  if (atual.status !== "aguardando") {
-    return erro(409, "Este chamado já foi enviado. Se precisar corrigir algo, avise o atendimento.");
+  const statusAtual = await statusAtualDoChamado(portas.db, chamado.id, chamado.tenantId);
+  if (statusAtual === null) return falha(404, "Link inválido ou expirado.");
+  if (statusAtual !== "aguardando") {
+    return falha(409, "Este chamado já foi enviado. Se precisar corrigir algo, avise o atendimento.");
   }
 
   const agora = agoraIso();
@@ -327,86 +382,67 @@ export async function enviarSubmissao(
   try {
     for (const foto of fotos) {
       const chave = `${chamado.id}/${crypto.randomUUID()}.jpg`;
-      await env.PHOTOS.put(chave, foto.bytes, {
+      await portas.photos.put(chave, foto.bytes, {
         httpMetadata: { contentType: "image/jpeg" },
       });
       chaves.push({ tipo: foto.tipo, chave, tamanho: foto.tamanho });
     }
   } catch {
-    await Promise.allSettled(chaves.map((c) => env.PHOTOS.delete(c.chave)));
-    return erro(500, "Não foi possível guardar a foto. Tente novamente.");
+    await Promise.allSettled(chaves.map((c) => portas.photos.delete(c.chave)));
+    return falha(500, "Não foi possível guardar a foto. Tente novamente.");
   }
-
-  const statements: D1PreparedStatement[] = [
-    env.DB.prepare(
-      `INSERT INTO submissoes
-         (chamado_id, sintoma, desde_quando, horario, afeta_todos,
-          ja_reiniciou, luz_vermelha_los, consentimento, consentimento_versao,
-          diagnostico_json, criado_em)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
-    ).bind(
-      chamado.id,
-      dados.sintoma,
-      dados.desdeQuando,
-      dados.horario,
-      dados.afetaTodos,
-      dados.jaReiniciou,
-      dados.luzVermelhaLos,
-      CONSENTIMENTO_VERSAO,
-      JSON.stringify(diagnostico),
-      agora,
-    ),
-  ];
-  for (const foto of chaves) {
-    statements.push(
-      env.DB.prepare(
-        `INSERT INTO fotos (chamado_id, tipo, r2_key, content_type, tamanho_bytes, criado_em)
-         VALUES (?, ?, ?, 'image/jpeg', ?, ?)`,
-      ).bind(chamado.id, foto.tipo, foto.chave, foto.tamanho, agora),
-    );
-  }
-  for (const teste of testes) {
-    statements.push(
-      env.DB.prepare(
-        `INSERT INTO resultados_testes
-           (chamado_id, tipo, download_mbps, upload_mbps, latencia_ms,
-            jitter_ms, fora_da_rede, asn_origem, criado_em)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).bind(
-        chamado.id,
-        teste.tipo,
-        teste.downloadMbps,
-        teste.uploadMbps,
-        teste.latenciaMs,
-        teste.jitterMs,
-        teste.foraRede ? 1 : 0,
-        teste.asnOrigem,
-        agora,
-      ),
-    );
-  }
-  statements.push(
-    env.DB.prepare(
-      "UPDATE chamados SET status = 'enviado', atualizado_em = ? WHERE id = ?",
-    ).bind(agora, chamado.id),
-  );
 
   try {
-    await env.DB.batch(statements);
+    await gravarEnvioDoCliente(
+      portas.db,
+      {
+        tenantId: chamado.tenantId,
+        chamadoId: chamado.id,
+        sintoma: dados.sintoma,
+        desdeQuando: dados.desdeQuando,
+        horario: dados.horario,
+        afetaTodos: dados.afetaTodos,
+        jaReiniciou: dados.jaReiniciou,
+        luzVermelhaLos: dados.luzVermelhaLos,
+        consentimentoVersao: CONSENTIMENTO_VERSAO,
+        diagnosticoJson: JSON.stringify(diagnostico),
+        agora,
+      },
+      chaves,
+      testes,
+    );
   } catch {
-    await Promise.allSettled(chaves.map((c) => env.PHOTOS.delete(c.chave)));
-    return erro(500, "Não foi possível registrar o envio. Tente novamente.");
+    await Promise.allSettled(chaves.map((c) => portas.photos.delete(c.chave)));
+    return falha(500, "Não foi possível registrar o envio. Tente novamente.");
   }
 
-  return json(
-    {
-      protocolo: chamado.protocolo,
-      status: "enviado",
-      criadoEm: agora,
-      diagnostico,
-      resumoTexto,
-      whatsappUrl,
-    },
-    201,
-  );
+  await inserirEvento(portas.db, {
+    tenantId: chamado.tenantId,
+    chamadoId: chamado.id,
+    tipo: "sistema",
+    autor: "cliente",
+    texto: `Cliente enviou as respostas da triagem (diagnóstico ${diagnostico.codigo}).`,
+    agora,
+  }).catch(() => undefined);
+
+  // Alertas opcionais ao provedor (webhook/e-mail/WhatsApp): best-effort,
+  // o chamado já foi gravado e a resposta não espera a entrega.
+  await portas.notificar({
+    tenantId: chamado.tenantId,
+    protocolo: chamado.protocolo,
+    tecnologia: chamado.tecnologia,
+    codigoDiagnostico: diagnostico.codigo,
+    confianca: diagnostico.confianca,
+    criadoEm: agora,
+  });
+
+  return {
+    ok: true,
+    protocolo: chamado.protocolo,
+    status: "enviado",
+    criadoEm: agora,
+    diagnostico,
+    resumoTexto,
+    whatsappUrl,
+  };
 }

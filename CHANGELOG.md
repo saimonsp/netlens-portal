@@ -7,9 +7,94 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.2.0] - 2026-12-15
+
+Primeira release do NetLens como SaaS multi-tenant de service desk para
+provedores (sai da versão-piloto 0.1.0): multi-tenancy com assinaturas,
+triagem com confirmação do cliente e análise ANATEL/RGC, operação de
+campo offline, service desk completo (timeline, SLA comercial, base de
+conhecimento, visitas, grupos, automações, portal do cliente e tokens de
+API) e portal de administração da plataforma em `/admin`. Deploy no
+Cloudflare Workers (D1/R2) em https://netlens-portal.netlens-portal.workers.dev
+
 ### Adicionado
 
-- _Em preparação: piloto com chamados reais e calibração dos limites de diagnóstico._
+- **Schema (migrations 0006–0010):** bairro e RADIO-01 (0006); responsável,
+  prioridade e prazo de SLA (0007); equipamentos, auditoria e métricas
+  diárias (0008); usuários/sessões do login próprio (0009); rate-limit de
+  login, recuperação de senha e plano/bairro no coletor (0010).
+- **Diagnóstico:** RADIO-01 como código próprio, precedência ENTR-01 antes
+  de APAR-01 com cabo ruim, limiar de 60% inclusivo e limites configuráveis
+  por env (`LIMITE_*_PCT`).
+- **Painel:** dashboard com analytics operacional (`/atendimento/api/analytics`),
+  alerta sonoro/atualização automática, cards de chamados em 2 linhas,
+  navegação por menu lateral + router por hash (`#/`, `#/chamados`,
+  `#/novo`, `#/usuarios`, `#/conta`), tela de Usuários completa, wizard em
+  4 passos no Novo chamado (sugestão por contrato, pré-preenchimento,
+  envio do resumo por e-mail) e acompanhamento pós-envio do cliente.
+- **Login próprio:** senha PBKDF2, primeiro-admin automático, papéis
+  admin/atendente, sessão HttpOnly, **login com Google** (OAuth2/OIDC,
+  auto-cadastro só com `GOOGLE_PERMITIR_CADASTRO=1`), recuperação de senha
+  por e-mail, troca de senha e limpeza de sessões/tokens no Cron.
+- **Integrações:** coletor de equipamentos (`portal/coletor/coletor.py`,
+  CSV/SNMP) com snapshot (`/api/equipamentos/snapshot`), webhook a cada
+  envio, alertas opcionais por e-mail (Resend) e WhatsApp Cloud API,
+  relatório mensal por e-mail, `MEDICAO_URL`, branding por `PROVIDER_NAME`
+  e vários ASNs em `PROVIDER_ASN`.
+- **Operação:** `GET /saude` e headers de segurança; scripts versionados
+  (`verificar-producao.mjs`, `fake-google.py`, `smoke-google.py`); simulação
+  de operação documentada em `portal/docs/simulacao-provedor.md`.
+
+- **Finalização após confirmação do cliente:** o atendente solicita a
+  confirmação (link novo, prazo de 48h); o cliente responde resolvido ou não
+  (+ comentário) e só então o atendimento é finalizado — finalizar sem a
+  confirmação exige justificativa registrada. Sem resposta até o prazo, o
+  Cron encerra automaticamente registrando o motivo.
+- **Análise do operador no detalhe:** possíveis problemas por resposta/
+  evidência, comparativo velocidade medida × contratada com faixas ANATEL
+  (piso instantâneo 40%, meta média 80% — SCM) e alertas de conformidade do
+  RGC (prazos de 7/10 dias, ressarcimento em indisponibilidade).
+- **Coleta técnica remota:** cadastro de equipamentos do provedor
+  (servidores/OLTs/switches por identificação) e coletas solicitadas por
+  chamado identificando o equipamento do cliente (contrato/serial/MAC),
+  executadas pelo coletor na rede do provedor (CSV/SNMP) com resultado no
+  detalhe. Zoom nas fotos do painel e animação de fluxo durante os testes
+  de velocidade do cliente.
+
+- **Operação de service desk (Sprint 3):** grupos/filas de atendimento,
+  função operacional por usuário (técnico/financeiro/visualizador com
+  guardas de permissão), problema-mestre ligando chamados à mesma causa
+  raiz, anexos do chamado (JPEG/PNG/PDF até 5 MB), SLA em horário
+  comercial configurável por tenant e resumo semanal de SLA agendado.
+
+- **Integrações e automações (Sprint 4):** regras de automação por tenant
+  (SLA vencido escala para grupo e avisa; chamado sem responsável há 24h
+  avisa), tokens de API por tenant com escopos de leitura/criação para
+  ERP/CRM, portal do cliente por contrato (link mágico de 30 dias: lista
+  chamados e abre problema novo) e telemetria externa por segredo
+  (ACS/ERP empurra dados técnicos concluídos).
+
+- **Visual do `/admin` no padrão do painel:** menu lateral com ícones e
+  badges, barra de status no topo (banco + provedores/em atraso/bloqueados)
+  e cards KPI. Telas de cadastro mostram primeiro a lista do que já existe;
+  formulários só abrem nos botões Novo/Configurar/Gerenciar.
+
+- **Portal admin com menu próprio (`/admin`):** Dashboard da plataforma
+  (provedores cadastrados/ativos, mensalidades em dia, em atraso,
+  bloqueados e em trial; uso de chamados, usuários, fotos e coletas por
+  provedor), Cobrança (plano, status da assinatura, expiração, bloquear/
+  desbloquear acesso e abrir trial) e Usuários admin por provedor
+  (criar, ativar/desativar).
+
+- **Portal de administração separado (`/admin`):** provedores, configuração
+  do tenant, exportação completa (LGPD, sem segredos) e saúde detalhada —
+  fora do painel operacional do tenant. KB também no portal do cliente.
+
+### Segurança
+
+- Rate-limit de login (5 falhas/15 min → 429); tokens de recuperação com
+  hash, validade de 1h e uso único; identidade fail-closed (sessão >
+  `DEV_MODE` local > Access cadastrado) e auditoria com identidade real.
 
 ## [0.1.0] - 2026-12-13
 

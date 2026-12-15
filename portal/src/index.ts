@@ -1,58 +1,315 @@
 import type { Env } from "./env";
 import {
+  atribuirChamado,
   buscarPorToken,
   criarChamado,
   detalharChamado,
-  exigirAtendente,
+  exportarAnalytics,
   exportarCsv,
+  gerarNovoLink,
   listarChamados,
   obterFotoDoChamado,
+  receberSnapshotEquipamento,
+  adicionarMensagemAtendente,
+  adicionarNotaInterna,
+  reabrirChamado,
   salvarFechamento,
-} from "./atendimento";
-import { limparChamadosAntigos } from "./limpeza";
+  solicitarConfirmacaoDoChamado,
+  sugerirContrato,
+} from "./http/atendimento";
+import {
+  atualizarUsuario,
+  callbackGoogle,
+  criarUsuario,
+  entrar,
+  estadoAuth,
+  exigirAtendente,
+  identidadeAtendente,
+  iniciarGoogle,
+  listarUsuarios,
+  meuUsuario,
+  primeiroAdmin,
+  recuperarSenha,
+  redefinirSenha,
+  sair,
+  trocarMinhaSenha,
+} from "./http/auth";
+import { executarCron } from "./infra/cron";
 import {
   contextoRede,
   responderDownload,
   responderUpload,
-} from "./medicao";
-import { contextoPublico, enviarSubmissao } from "./submissao";
-import { erro } from "./util";
-
-function paginaLinkInvalido(): Response {
-  // Mesma resposta para token inexistente, expirado ou malformado:
-  // nada é revelado sobre quais links existem.
-  return new Response(
-    `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Link inválido</title><link rel="stylesheet" href="/style.css"></head>
-<body><main class="container"><h1>Link inválido ou expirado</h1>
-<p>Este link não está mais válido. Fale com o atendimento do provedor para receber um novo.</p>
-</main></body></html>`,
-    {
-      status: 404,
-      headers: { "content-type": "text/html; charset=utf-8" },
-    },
-  );
-}
+} from "./http/medicao";
+import {
+  adicionarMensagemClientePublica,
+  confirmarResolucaoPublica,
+  contextoPublico,
+  enviarSubmissao,
+  statusPublico,
+} from "./http/submissao";
+import { erro, json } from "./util";
+import { paginaLinkInvalido, servirAsset } from "./http/assets";
+import {
+  atualizarConfigTenant,
+  atualizarCobranca,
+  criarTenant,
+  criarUsuarioDoTenant,
+  dashboardPlataforma,
+  definirAtivoUsuario,
+  definirBloqueio,
+  exportarTenant,
+  listarTenants,
+  listarUsuariosDoTenant,
+  paginaAdmin,
+  saudeDetalhada,
+  trialDoTenant,
+} from "./http/admin";
+import {
+  cadastrarEquipamento,
+  coletorConcluir,
+  coletorPendentes,
+  listarColetasDoChamado,
+  listarEquipamentos,
+  solicitarColeta,
+} from "./http/equipamentos";
+import {
+  agendarVisita,
+  anexarArquivo,
+  atualizarVisita,
+  baixarAnexo,
+  criarArtigo,
+  criarCategoria,
+  criarGrupo,
+  criarProblema,
+  guardarFuncao,
+  listarAgenda,
+  listarAnexosDoChamado,
+  listarArtigos,
+  listarCategorias,
+  listarGrupos,
+  listarProblemas,
+  listarVisitasDoChamado,
+  resolverProblema,
+  vincularProblema,
+  criarRegra,
+  criarToken,
+  gerarPortalLink,
+  listarRegras,
+  listarTokens,
+  coletorTelemetria,
+  revogarToken,
+} from "./http/servicedesk";
+import { criarChamadoPortal, listarKbPortal, obterPortal } from "./http/portal";
+import { webhookAssinatura } from "./http/assinatura";
+import { decidirCampo, listarPendentes, registrarCampo } from "./http/campo";
+import { bloquearSeAssinaturaVencida, tenantBloqueado } from "./http/bloqueio";
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const { pathname } = url;
 
-    // ---- API do atendente (protegida pelo Cloudflare Access em produção) ----
+    // ---- API do atendente (sessão de login; Access cadastrado também vale) ----
     if (pathname.startsWith("/atendimento/api/")) {
-      const naoAutorizado = exigirAtendente(request, env);
+      const naoAutorizado = await exigirAtendente(request, env);
       if (naoAutorizado) return naoAutorizado;
+      if (await tenantBloqueado(request, env)) {
+        return erro(403, "Assinatura bloqueada. Regularize o pagamento para continuar.");
+      }
+      const negadoFuncao = await guardarFuncao(request, env);
+      if (negadoFuncao) return negadoFuncao;
+      const identidadeToken = await identidadeAtendente(request, env).catch(() => null);
+      if (identidadeToken?.viaApiToken) {
+        const escopos = identidadeToken.escoposApi ?? [];
+        const ehCriar =
+          request.method === "POST" && pathname === "/atendimento/api/chamados";
+        const permitido = ehCriar
+          ? escopos.includes("chamados:criar")
+          : request.method === "GET" && escopos.includes("chamados:ler");
+        if (!permitido) {
+          return erro(403, "Token de API sem permissão para esta operação.");
+        }
+      }
 
+      const acaoChamado = pathname.match(
+        /^\/atendimento\/api\/chamados\/(\d+)\/(mensagens|notas|reabrir)$/,
+      );
+      if (acaoChamado && request.method === "POST") {
+        const idAcao = Number(acaoChamado[1]);
+        if (acaoChamado[2] === "mensagens") return adicionarMensagemAtendente(request, env, idAcao);
+        if (acaoChamado[2] === "notas") return adicionarNotaInterna(request, env, idAcao);
+        return reabrirChamado(request, env, idAcao);
+      }
+      const solicitarConf = pathname.match(
+        /^\/atendimento\/api\/chamados\/(\d+)\/solicitar-confirmacao$/,
+      );
+      if (solicitarConf && request.method === "POST") {
+        return solicitarConfirmacaoDoChamado(request, env, Number(solicitarConf[1]));
+      }
+      if (pathname === "/atendimento/api/equipamentos" && request.method === "GET") {
+        return listarEquipamentos(request, env);
+      }
+      if (pathname === "/atendimento/api/equipamentos" && request.method === "POST") {
+        return cadastrarEquipamento(request, env);
+      }
+      const coletasDoChamado = pathname.match(
+        /^\/atendimento\/api\/chamados\/(\d+)\/coletas$/,
+      );
+      if (coletasDoChamado && request.method === "GET") {
+        return listarColetasDoChamado(request, env, Number(coletasDoChamado[1]));
+      }
+      if (coletasDoChamado && request.method === "POST") {
+        return solicitarColeta(request, env, Number(coletasDoChamado[1]));
+      }
+      if (pathname === "/atendimento/api/grupos" && request.method === "GET") {
+        return listarGrupos(request, env);
+      }
+      if (pathname === "/atendimento/api/grupos" && request.method === "POST") {
+        return criarGrupo(request, env);
+      }
+      if (pathname === "/atendimento/api/problemas" && request.method === "GET") {
+        return listarProblemas(request, env);
+      }
+      if (pathname === "/atendimento/api/problemas" && request.method === "POST") {
+        return criarProblema(request, env);
+      }
+      const resolverProblemaMatch = pathname.match(
+        /^\/atendimento\/api\/problemas\/(\d+)\/resolver$/,
+      );
+      if (resolverProblemaMatch && request.method === "POST") {
+        return resolverProblema(request, env, Number(resolverProblemaMatch[1]));
+      }
+      const vincularProblemaMatch = pathname.match(
+        /^\/atendimento\/api\/chamados\/(\d+)\/problema$/,
+      );
+      if (vincularProblemaMatch && request.method === "POST") {
+        return vincularProblema(request, env, Number(vincularProblemaMatch[1]));
+      }
+      const anexosChamado = pathname.match(
+        /^\/atendimento\/api\/chamados\/(\d+)\/anexos(?:\/(\d+))?$/,
+      );
+      if (anexosChamado && request.method === "POST" && !anexosChamado[2]) {
+        return anexarArquivo(request, env, Number(anexosChamado[1]));
+      }
+      if (anexosChamado && request.method === "GET") {
+        return anexosChamado[2]
+          ? baixarAnexo(request, env, Number(anexosChamado[1]), Number(anexosChamado[2]))
+          : listarAnexosDoChamado(request, env, Number(anexosChamado[1]));
+      }
+      if (pathname === "/atendimento/api/regras-automacao" && request.method === "GET") {
+        return listarRegras(request, env);
+      }
+      if (pathname === "/atendimento/api/regras-automacao" && request.method === "POST") {
+        return criarRegra(request, env);
+      }
+      if (pathname === "/atendimento/api/api-tokens" && request.method === "GET") {
+        return listarTokens(request, env);
+      }
+      if (pathname === "/atendimento/api/api-tokens" && request.method === "POST") {
+        return criarToken(request, env);
+      }
+      const revogarTokenMatch = pathname.match(
+        /^\/atendimento\/api\/api-tokens\/(\d+)\/revogar$/,
+      );
+      if (revogarTokenMatch && request.method === "POST") {
+        return revogarToken(request, env, Number(revogarTokenMatch[1]));
+      }
+      const portalLinkMatch = pathname.match(
+        /^\/atendimento\/api\/contratos\/([^/]+)\/portal-link$/,
+      );
+      if (portalLinkMatch && request.method === "POST") {
+        return gerarPortalLink(request, env, decodeURIComponent(portalLinkMatch[1]));
+      }
+      if (pathname === "/atendimento/api/categorias" && request.method === "GET") {
+        return listarCategorias(request, env);
+      }
+      if (pathname === "/atendimento/api/categorias" && request.method === "POST") {
+        return criarCategoria(request, env);
+      }
+      if (pathname === "/atendimento/api/kb" && request.method === "GET") {
+        return listarArtigos(request, env);
+      }
+      if (pathname === "/atendimento/api/kb" && request.method === "POST") {
+        return criarArtigo(request, env);
+      }
+      if (pathname === "/atendimento/api/agenda" && request.method === "GET") {
+        return listarAgenda(request, env);
+      }
+      const acaoVisita = pathname.match(
+        /^\/atendimento\/api\/visitas\/(\d+)\/(concluir|cancelar)$/,
+      );
+      if (acaoVisita && request.method === "POST") {
+        return atualizarVisita(
+          request,
+          env,
+          Number(acaoVisita[1]),
+          acaoVisita[2] as "concluir" | "cancelar",
+        );
+      }
+      const visitasChamado = pathname.match(
+        /^\/atendimento\/api\/chamados\/(\d+)\/visitas$/,
+      );
+      if (visitasChamado && request.method === "GET") {
+        return listarVisitasDoChamado(request, env, Number(visitasChamado[1]));
+      }
+      if (visitasChamado && request.method === "POST") {
+        return agendarVisita(request, env, Number(visitasChamado[1]));
+      }
       if (pathname === "/atendimento/api/chamados" && request.method === "POST") {
         return criarChamado(request, env);
       }
       if (pathname === "/atendimento/api/chamados" && request.method === "GET") {
-        return listarChamados(env);
+        return listarChamados(request, env, url);
       }
       if (pathname === "/atendimento/api/exportar.csv" && request.method === "GET") {
-        return exportarCsv(env);
+        return exportarCsv(request, env);
+      }
+      if (pathname === "/atendimento/api/analytics" && request.method === "GET") {
+        return exportarAnalytics(request, env);
+      }
+      if (pathname === "/atendimento/api/campo/pendentes" && request.method === "GET") {
+        return listarPendentes(request, env);
+      }
+      const decisaoCampo = pathname.match(
+        /^\/atendimento\/api\/campo\/(\d+)\/(aprovar|rejeitar)$/,
+      );
+      if (decisaoCampo && request.method === "POST") {
+        return decidirCampo(
+          request,
+          env,
+          Number(decisaoCampo[1]),
+          decisaoCampo[2] as "aprovar" | "rejeitar",
+        );
+      }
+      if (pathname === "/atendimento/api/usuarios" && request.method === "GET") {
+        return listarUsuarios(request, env);
+      }
+      if (pathname === "/atendimento/api/usuarios" && request.method === "POST") {
+        return criarUsuario(request, env);
+      }
+      const atualizarUsu = pathname.match(
+        /^\/atendimento\/api\/usuarios\/(\d+)\/atualizar$/,
+      );
+      if (atualizarUsu && request.method === "POST") {
+        return atualizarUsuario(request, env, Number(atualizarUsu[1]));
+      }
+      const novoLink = pathname.match(
+        /^\/atendimento\/api\/chamados\/(\d+)\/novo-link$/,
+      );
+      if (novoLink && request.method === "POST") {
+        return gerarNovoLink(request, env, Number(novoLink[1]));
+      }
+      const sugerir = pathname.match(
+        /^\/atendimento\/api\/contratos\/([^/]+)\/sugerir$/,
+      );
+      if (sugerir && request.method === "GET") {
+        return sugerirContrato(request, env, decodeURIComponent(sugerir[1]));
+      }
+      const atribuir = pathname.match(
+        /^\/atendimento\/api\/chamados\/(\d+)\/atribuir$/,
+      );
+      if (atribuir && request.method === "POST") {
+        return atribuirChamado(request, env, Number(atribuir[1]));
       }
       const fechar = pathname.match(
         /^\/atendimento\/api\/chamados\/(\d+)\/fechar$/,
@@ -62,15 +319,161 @@ export default {
       }
       const detalhe = pathname.match(/^\/atendimento\/api\/chamados\/(\d+)$/);
       if (detalhe && request.method === "GET") {
-        return detalharChamado(env, Number(detalhe[1]));
+        return detalharChamado(request, env, Number(detalhe[1]));
       }
       const foto = pathname.match(
         /^\/atendimento\/api\/chamados\/(\d+)\/fotos\/(\d+)$/,
       );
       if (foto && request.method === "GET") {
-        return obterFotoDoChamado(env, Number(foto[1]), Number(foto[2]));
+        return obterFotoDoChamado(request, env, Number(foto[1]), Number(foto[2]));
       }
       return erro(404, "Rota não encontrada.");
+    }
+
+    // ---- Login próprio (público; sessão por cookie HttpOnly) ----
+    if (pathname === "/api/auth/estado" && request.method === "GET") {
+      return estadoAuth(env);
+    }
+    if (pathname === "/api/auth/primeiro-admin" && request.method === "POST") {
+      return primeiroAdmin(request, env);
+    }
+    if (pathname === "/api/auth/login" && request.method === "POST") {
+      return entrar(request, env);
+    }
+    if (pathname === "/api/auth/logout" && request.method === "POST") {
+      return sair(request, env);
+    }
+    if (pathname === "/api/auth/eu" && request.method === "GET") {
+      return meuUsuario(request, env);
+    }
+    if (pathname === "/api/auth/recuperar" && request.method === "POST") {
+      return recuperarSenha(request, env);
+    }
+    if (pathname === "/api/auth/redefinir-senha" && request.method === "POST") {
+      return redefinirSenha(request, env);
+    }
+    if (pathname === "/api/auth/trocar-senha" && request.method === "POST") {
+      return trocarMinhaSenha(request, env);
+    }
+    if (pathname === "/api/auth/google" && request.method === "GET") {
+      return iniciarGoogle(request, env);
+    }
+    if (pathname === "/api/auth/google/callback" && request.method === "GET") {
+      return callbackGoogle(request, env);
+    }
+    if (pathname === "/login") {
+      const identidade = await identidadeAtendente(request, env);
+      if (identidade && identidade.usuarioId !== null) {
+        return Response.redirect(new URL("/", url.origin).toString(), 302);
+      }
+      return servirAsset(env, new URL("/login.html", url.origin));
+    }
+
+    // ---- Administração de tenants (só admin do tenant padrão) ----
+    if (pathname === "/admin") {
+      return paginaAdmin(request, env);
+    }
+    if (pathname === "/api/admin/saude" && request.method === "GET") {
+      return saudeDetalhada(request, env);
+    }
+    const exportarMatch = pathname.match(/^\/api\/admin\/tenants\/(\d+)\/exportar$/);
+    if (exportarMatch && request.method === "GET") {
+      return exportarTenant(request, env, Number(exportarMatch[1]));
+    }
+    if (pathname === "/api/admin/tenants" && request.method === "GET") {
+      return listarTenants(request, env);
+    }
+    if (pathname === "/api/admin/tenants" && request.method === "POST") {
+      return criarTenant(request, env);
+    }
+    if (pathname === "/api/admin/dashboard" && request.method === "GET") {
+      return dashboardPlataforma(request, env);
+    }
+    const cobrancaMatch = pathname.match(/^\/api\/admin\/tenants\/(\d+)\/cobranca$/);
+    if (cobrancaMatch && request.method === "POST") {
+      return atualizarCobranca(request, env, Number(cobrancaMatch[1]));
+    }
+    const bloqueioMatch = pathname.match(
+      /^\/api\/admin\/tenants\/(\d+)\/(bloquear|desbloquear)$/,
+    );
+    if (bloqueioMatch && request.method === "POST") {
+      return definirBloqueio(
+        request,
+        env,
+        Number(bloqueioMatch[1]),
+        bloqueioMatch[2] as "bloquear" | "desbloquear",
+      );
+    }
+    const trialMatch = pathname.match(/^\/api\/admin\/tenants\/(\d+)\/trial$/);
+    if (trialMatch && request.method === "POST") {
+      return trialDoTenant(request, env, Number(trialMatch[1]));
+    }
+    const usuariosTenantMatch = pathname.match(
+      /^\/api\/admin\/tenants\/(\d+)\/usuarios$/,
+    );
+    if (usuariosTenantMatch && request.method === "GET") {
+      return listarUsuariosDoTenant(request, env, Number(usuariosTenantMatch[1]));
+    }
+    if (usuariosTenantMatch && request.method === "POST") {
+      return criarUsuarioDoTenant(request, env, Number(usuariosTenantMatch[1]));
+    }
+    const ativoUsuarioMatch = pathname.match(
+      /^\/api\/admin\/tenants\/(\d+)\/usuarios\/(\d+)\/(ativar|desativar)$/,
+    );
+    if (ativoUsuarioMatch && request.method === "POST") {
+      return definirAtivoUsuario(
+        request,
+        env,
+        Number(ativoUsuarioMatch[1]),
+        Number(ativoUsuarioMatch[2]),
+        ativoUsuarioMatch[3] as "ativar" | "desativar",
+      );
+    }
+    const configTenant = pathname.match(/^\/api\/admin\/tenants\/(\d+)\/config$/);
+    if (configTenant && request.method === "POST") {
+      return atualizarConfigTenant(request, env, Number(configTenant[1]));
+    }
+
+    // ---- Campo offline-first: sincronização (sessão do técnico) ----
+    if (pathname === "/api/campo/registros" && request.method === "POST") {
+      if (await tenantBloqueado(request, env)) {
+        return erro(403, "Assinatura bloqueada. Regularize o pagamento para continuar.");
+      }
+      return registrarCampo(request, env);
+    }
+
+    // ---- Portal do cliente por contrato (link mágico) ----
+    const paginaPortal = pathname.match(/^\/portal\/([^/]+)$/);
+    if (paginaPortal) {
+      return servirAsset(env, new URL("/portal.html", url.origin));
+    }
+    const portalKb = pathname.match(/^\/api\/portal\/([^/]+)\/kb$/);
+    if (portalKb && request.method === "GET") {
+      return listarKbPortal(request, env, decodeURIComponent(portalKb[1]));
+    }
+    const portalApi = pathname.match(/^\/api\/portal\/([^/]+)(?:\/chamados)?$/);
+    if (portalApi && request.method === "GET") {
+      return obterPortal(request, env, decodeURIComponent(portalApi[1]));
+    }
+    if (portalApi && request.method === "POST") {
+      return criarChamadoPortal(request, env, decodeURIComponent(portalApi[1]), ctx);
+    }
+    if (pathname === "/api/coletor/telemetria" && request.method === "POST") {
+      return coletorTelemetria(request, env);
+    }
+
+    // ---- Coletor na rede do provedor (segredo do tenant/global) ----
+    if (pathname === "/api/coletor/coletas/pendentes" && request.method === "GET") {
+      return coletorPendentes(request, env);
+    }
+    const concluirColeta = pathname.match(/^\/api\/coletor\/coletas\/(\d+)\/resultado$/);
+    if (concluirColeta && request.method === "POST") {
+      return coletorConcluir(request, env, Number(concluirColeta[1]));
+    }
+
+    // ---- Webhook de assinaturas (gateway; segredo próprio) ----
+    if (pathname === "/api/assinaturas/webhook" && request.method === "POST") {
+      return webhookAssinatura(request, env);
     }
 
     // ---- Alvos de medição do teste de velocidade (mesma origem) ----
@@ -85,25 +488,65 @@ export default {
 
     // ---- API pública do cliente (token no caminho; consentimento no corpo) ----
     const publica = pathname.match(
-      /^\/api\/public\/([^/]+)\/(contexto|enviar|rede)$/,
+      /^\/api\/public\/([^/]+)\/(contexto|enviar|rede|status|confirmar|mensagens)$/,
     );
     if (publica) {
       const token = decodeURIComponent(publica[1]);
       if (publica[2] === "contexto" && request.method === "GET") {
         return contextoPublico(env, token);
       }
+      if (publica[2] === "status" && request.method === "GET") {
+        return statusPublico(env, token);
+      }
+      if (publica[2] === "confirmar" && request.method === "POST") {
+        return confirmarResolucaoPublica(request, env, token);
+      }
+      if (publica[2] === "mensagens" && request.method === "POST") {
+        return adicionarMensagemClientePublica(request, env, token);
+      }
       if (publica[2] === "rede" && request.method === "GET") {
         return contextoRede(request, env, token);
       }
       if (publica[2] === "enviar" && request.method === "POST") {
-        return enviarSubmissao(request, env, token);
+        return enviarSubmissao(request, env, token, ctx);
       }
       return erro(405, "Método não permitido.");
     }
 
-    // ---- Página do atendente ----
+    // ---- Raiz: cai direto no dashboard (ou no login sem sessão) ----
+    if (pathname === "/") {
+      const identidade = await identidadeAtendente(request, env);
+      if (!identidade) {
+        return Response.redirect(new URL("/login", url.origin).toString(), 302);
+      }
+      if (await bloquearSeAssinaturaVencida(env.DB, identidade)) {
+        return servirAsset(env, new URL("/bloqueado.html", url.origin));
+      }
+      return servirAsset(env, new URL("/atendimento/", url.origin));
+    }
+
+    // ---- Página do atendente (sem sessão válida, vai para o login) ----
     if (pathname === "/atendimento" || pathname === "/atendimento/") {
-      return env.ASSETS.fetch(new URL("/atendimento/", url.origin));
+      const identidade = await identidadeAtendente(request, env);
+      if (!identidade) {
+        return Response.redirect(new URL("/login", url.origin).toString(), 302);
+      }
+      if (await bloquearSeAssinaturaVencida(env.DB, identidade)) {
+        return servirAsset(env, new URL("/bloqueado.html", url.origin));
+      }
+      return servirAsset(env, new URL("/atendimento/", url.origin));
+    }
+
+    // ---- Página de registro de campo (offline-first) ----
+    if (pathname === "/campo") {
+      const identidade = await identidadeAtendente(request, env);
+      if (!identidade) {
+        return Response.redirect(new URL("/login", url.origin).toString(), 302);
+      }
+      if (await bloquearSeAssinaturaVencida(env.DB, identidade)) {
+        return servirAsset(env, new URL("/bloqueado.html", url.origin));
+      }
+      return servirAsset(env, new URL("/campo.html", url.origin));
     }
 
     // ---- Link único do cliente ----
@@ -111,11 +554,22 @@ export default {
     if (cliente) {
       const chamado = await buscarPorToken(env, decodeURIComponent(cliente[1]));
       if (!chamado) return paginaLinkInvalido();
-      return env.ASSETS.fetch(new URL("/cliente.html", url.origin));
+      return servirAsset(env, new URL("/cliente.html", url.origin));
+    }
+
+    // ---- Healthcheck (monitoramento externo) ----
+    if (pathname === "/saude") {
+      return json({ ok: true, servico: "netlens-portal" });
+    }
+
+    // ---- Ingestão de equipamentos (coletor do provedor, autenticado) ----
+    if (pathname === "/api/equipamentos/snapshot") {
+      if (request.method !== "POST") return erro(405, "Método não permitido.");
+      return receberSnapshotEquipamento(request, env);
     }
 
     // ---- Demais arquivos estáticos ----
-    return env.ASSETS.fetch(request);
+    return servirAsset(env, request);
   },
 
   async scheduled(
@@ -123,13 +577,6 @@ export default {
     env: Env,
     _ctx: ExecutionContext,
   ) {
-    try {
-      const resultado = await limparChamadosAntigos(env);
-      console.log(
-        `cron limpeza: ${resultado.chamadosRemovidos} chamado(s), ${resultado.fotosRemovidas} foto(s) removidos`,
-      );
-    } catch (e) {
-      console.error("cron limpeza: erro", e);
-    }
+    await executarCron(env, new Date());
   },
 } satisfies ExportedHandler<Env>;
