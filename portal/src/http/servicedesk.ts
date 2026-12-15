@@ -280,6 +280,9 @@ export async function listarAnexosDoChamado(
 export async function guardarFuncao(request: Request, env: Env): Promise<Response | null> {
   const identidade = await identidadeAtendente(request, env).catch(() => null);
   if (!identidade) return null;
+  // Papel admin é acesso total: a função operacional (visualizador/
+  // financeiro/técnico) só restringe atendentes.
+  if (identidade.papel === "admin") return null;
   const funcao = identidade.funcao || "";
   const metodo = request.method.toUpperCase();
   const caminho = new URL(request.url).pathname;
