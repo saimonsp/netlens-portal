@@ -76,6 +76,7 @@ import {
   agendarVisita,
   anexarArquivo,
   atualizarVisita,
+  reagendarVisita,
   baixarAnexo,
   criarArtigo,
   criarCategoria,
@@ -242,6 +243,12 @@ export default {
       }
       if (pathname === "/atendimento/api/agenda" && request.method === "GET") {
         return listarAgenda(request, env);
+      }
+      const reagendarMatch = pathname.match(
+        /^\/atendimento\/api\/visitas\/(\d+)\/reagendar$/,
+      );
+      if (reagendarMatch && request.method === "POST") {
+        return reagendarVisita(request, env, Number(reagendarMatch[1]));
       }
       const acaoVisita = pathname.match(
         /^\/atendimento\/api\/visitas\/(\d+)\/(concluir|cancelar)$/,

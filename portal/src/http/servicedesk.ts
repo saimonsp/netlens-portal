@@ -7,6 +7,7 @@ import {
   listarAgendaDoProvedor,
   listarCategoriasDoTenant,
   listarVisitas as listarVisitasApp,
+  reagendarVisita as reagendarVisitaApp,
 } from "../application/servicedesk";
 import {
   anexarArquivo as anexarArquivoApp,
@@ -94,9 +95,23 @@ export async function listarAgenda(request: Request, env: Env): Promise<Response
   const r = await listarAgendaDoProvedor(env.DB, identidade, {
     de: url.searchParams.get("de"),
     ate: url.searchParams.get("ate"),
+    filtro: url.searchParams.get("filtro"),
   });
   if (!r.ok) return erro(r.status, r.erro);
-  return json({ visitas: r.visitas });
+  return json({ visitas: r.visitas, resumo: r.resumo, precisaReagendar: r.precisaReagendar });
+}
+
+/** POST /atendimento/api/visitas/:id/reagendar */
+export async function reagendarVisita(
+  request: Request,
+  env: Env,
+  visitaId: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const entrada = await corpoJsonOpcional(request);
+  const r = await reagendarVisitaApp(env.DB, identidade, visitaId, entrada);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ visita: r.visita, visitaAnteriorId: r.visitaAnteriorId }, 201);
 }
 
 /** POST /atendimento/api/visitas/:id/concluir|cancelar */
@@ -276,7 +291,7 @@ export async function guardarFuncao(request: Request, env: Env): Promise<Respons
   }
   if (funcao === "tecnico" && metodo !== "GET") {
     const permitido =
-      /^\/atendimento\/api\/visitas\/\d+\/(concluir|cancelar)$/.test(caminho) ||
+      /^\/atendimento\/api\/visitas\/\d+\/(concluir|cancelar|reagendar)$/.test(caminho) ||
       /^\/atendimento\/api\/chamados\/\d+\/visitas$/.test(caminho) ||
       /^\/atendimento\/api\/chamados\/\d+\/(coletas|mensagens|notas)$/.test(caminho);
     if (!permitido) {

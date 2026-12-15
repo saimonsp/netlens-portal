@@ -7,6 +7,7 @@ import {
   criarArtigo,
   criarCategoria,
   listarAgendaDoProvedor,
+  reagendarVisita,
 } from "./servicedesk";
 
 const IDENT: Identidade = {
@@ -181,6 +182,80 @@ describe("visitas", () => {
     expect(agenda.ok).toBe(true);
     if (!agenda.ok) return;
     expect(agenda.visitas[0]).toMatchObject({ protocolo: "NL-T", codigoContrato: "C-1" });
+  });
+
+  it("reagendar: 401/404/409/janela inválida; ok cria nova ligada e marca a antiga", async () => {
+    const visita = {
+      id: 88,
+      tenant_id: 1,
+      chamado_id: 31,
+      tecnico: "ana@provedor.ex",
+      janela_inicio: "2026-12-15T17:00:00.000Z",
+      janela_fim: "2026-12-15T19:00:00.000Z",
+      observacao: "portão azul",
+      status: "agendada",
+      criado_por: "ana@provedor.ex",
+      criado_em: "2026-12-14T11:00:00.000Z",
+      atualizado_em: "2026-12-14T11:00:00.000Z",
+      reagendada_para_id: null,
+      reagendada_de_id: null,
+      motivo_reagendamento: null,
+    };
+    const corpo = {
+      janelaInicio: "2026-12-16T14:00:00-03:00",
+      janelaFim: "2026-12-16T16:00:00-03:00",
+      motivoReagendamento: "Cliente pediu novo horário",
+    };
+    expect(await reagendarVisita(dbFalso().db, null, 88, { corpoValido: true, corpo })).toMatchObject({
+      ok: false,
+      status: 401,
+    });
+    expect(
+      await reagendarVisita(dbFalso({ visitaAtual: null }).db, IDENT, 88, { corpoValido: true, corpo }),
+    ).toMatchObject({ ok: false, status: 404 });
+    expect(
+      await reagendarVisita(
+        dbFalso({ visitaAtual: { ...visita, status: "concluida" } }).db,
+        IDENT,
+        88,
+        { corpoValido: true, corpo },
+      ),
+    ).toMatchObject({ ok: false, status: 409 });
+    expect(
+      await reagendarVisita(dbFalso({ visitaAtual: visita, chamado: CHAMADO }).db, IDENT, 88, {
+        corpoValido: true,
+        corpo: { ...corpo, janelaFim: corpo.janelaInicio },
+      }),
+    ).toMatchObject({ ok: false, status: 400 });
+
+    const fake = dbFalso({ visitaAtual: visita, chamado: CHAMADO });
+    const r = await reagendarVisita(fake.db, IDENT, 88, { corpoValido: true, corpo });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.visitaAnteriorId).toBe(88);
+    expect(r.visita).toMatchObject({
+      chamadoId: 31,
+      tecnico: "ana@provedor.ex",
+      statusExibido: "agendada",
+      reagendadaDeId: 88,
+      motivoReagendamento: "Cliente pediu novo horário",
+      protocolo: "NL-T",
+    });
+    const ins = fake.stmts.find((s) => s.sql.includes("INSERT INTO visitas_tecnicas"));
+    expect(ins?.binds.slice(9, 11)).toEqual([88, "Cliente pediu novo horário"]);
+    const upd = fake.stmts.find((s) => s.sql.includes("reagendada_para_id"));
+    expect(upd?.binds.slice(2)).toEqual([88, 1]);
+  });
+
+  it("agenda: filtro inválido 400; filtro válido devolve resumo e precisa-reagendar", async () => {
+    expect(
+      await listarAgendaDoProvedor(dbFalso().db, IDENT, { filtro: "inventado" }),
+    ).toMatchObject({ ok: false, status: 400 });
+    const r = await listarAgendaDoProvedor(dbFalso().db, IDENT, { filtro: "atrasadas" });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.resumo).toMatchObject({ atrasadas: 0, precisaReagendar: 0 });
+    expect(Array.isArray(r.precisaReagendar)).toBe(true);
   });
 });
 
