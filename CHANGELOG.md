@@ -66,6 +66,11 @@ Baseline pré-refactor (checkpoint sobre a 0.1.0; ainda sem bump de versão).
   chamados e abre problema novo) e telemetria externa por segredo
   (ACS/ERP empurra dados técnicos concluídos).
 
+- **Visual do `/admin` no padrão do painel:** menu lateral com ícones e
+  badges, barra de status no topo (banco + provedores/em atraso/bloqueados)
+  e cards KPI. Telas de cadastro mostram primeiro a lista do que já existe;
+  formulários só abrem nos botões Novo/Configurar/Gerenciar.
+
 - **Portal admin com menu próprio (`/admin`):** Dashboard da plataforma
   (provedores cadastrados/ativos, mensalidades em dia, em atraso,
   bloqueados e em trial; uso de chamados, usuários, fotos e coletas por
