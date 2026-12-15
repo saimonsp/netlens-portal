@@ -4,192 +4,376 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Administração — NetLens</title>
+  <script>(function(){try{var t=localStorage.getItem("netlens-tema");if(t){document.documentElement.dataset.tema=t;}else if(window.matchMedia("(prefers-color-scheme: dark)").matches){document.documentElement.dataset.tema="escuro";}}catch(e){}})();</script>
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/admin.css">
 </head>
 <body>
-  <main class="container">
-    <header class="topo">
-      <h1>Administração NetLens</h1>
-      <p class="subtitulo">Plataforma: provedores, cobrança, bloqueios e administradores — sem misturar com a operação do tenant.</p>
-      <p><a href="/">← Voltar ao painel</a> · <button type="button" id="admin-sair" class="secundario">Sair</button></p>
-      <nav aria-label="Menu de administração">
-        <button type="button" class="secundario" data-alvo="sec-dashboard">Dashboard</button>
-        <button type="button" class="secundario" data-alvo="sec-provedores">Provedores</button>
-        <button type="button" class="secundario" data-alvo="sec-cobranca">Cobrança</button>
-        <button type="button" class="secundario" data-alvo="sec-usuarios">Usuários admin</button>
-        <button type="button" class="secundario" data-alvo="sec-saude">Saúde</button>
+  <div class="app-overlay" id="app-overlay" hidden></div>
+  <main class="app-layout">
+    <!-- ============ MENU LATERAL ============ -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-topo">
+        <a class="sidebar-marca" href="/admin" aria-label="Administração NetLens">
+          <div class="painel-logo" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13a8 8 0 0 1 16 0"/><rect x="2.5" y="13" width="4" height="7" rx="1.6"/><rect x="17.5" y="13" width="4" height="7" rx="1.6"/><path d="M19.5 20a3.5 3.5 0 0 1-3.5 2h-3"/></svg>
+          </div>
+          <div>
+            <strong>NetLens</strong>
+            <p class="subtitulo">Administração</p>
+          </div>
+        </a>
+        <button type="button" id="btn-sidebar-fechar" class="sidebar-fechar" aria-label="Fechar menu">✕</button>
+      </div>
+
+      <nav class="sidebar-nav" aria-label="Menu de administração">
+        <span class="sidebar-titulo">Plataforma</span>
+        <button type="button" class="menu-item ativa" data-alvo="sec-dashboard" data-titulo="Dashboard">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14a8 8 0 0 1 16 0"/><path d="M12 14l4-5"/><circle cx="12" cy="14" r="1.6" fill="currentColor"/><path d="M2 20h20"/></svg>
+          <span>Dashboard</span>
+        </button>
+        <button type="button" class="menu-item" data-alvo="sec-provedores" data-titulo="Provedores">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 21v-4h6v4M8 7h2M8 11h2M14 7h2M14 11h2"/></svg>
+          <span>Provedores</span><span class="aba-badge" id="badge-provedores" hidden>0</span>
+        </button>
+        <button type="button" class="menu-item" data-alvo="sec-cobranca" data-titulo="Cobrança">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
+          <span>Cobrança</span><span class="aba-badge" id="badge-cobranca" hidden>0</span>
+        </button>
+        <button type="button" class="menu-item" data-alvo="sec-usuarios" data-titulo="Usuários admin">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>Usuários admin</span>
+        </button>
+        <button type="button" class="menu-item" data-alvo="sec-saude" data-titulo="Saúde">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+          <span>Saúde</span>
+        </button>
       </nav>
+
+      <div class="sidebar-nav">
+        <span class="sidebar-titulo">Conta</span>
+        <a class="menu-item" href="/">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14a8 8 0 0 1 16 0"/><path d="M12 14l4-5"/><circle cx="12" cy="14" r="1.6" fill="currentColor"/><path d="M2 20h20"/></svg>
+          <span>Painel do provedor</span>
+        </a>
+      </div>
+
+      <div class="sidebar-rodape">
+        <span class="usuario-atual" id="usuario-atual" hidden>
+          <span class="usuario-avatar usuario-avatar-mini" id="usuario-iniciais" aria-hidden="true">—</span>
+          <span class="usuario-atual-texto">
+            <strong id="usuario-nome">—</strong>
+            <small id="usuario-papel">Administrador da plataforma</small>
+          </span>
+        </span>
+        <button type="button" id="admin-sair" class="toggle-item toggle-sair">
+          <span>Sair</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
+        </button>
+      </div>
+    </aside>
+
+    <!-- ============ TELAS ============ -->
+    <div class="app-main">
+      <header class="app-topbar">
+        <button type="button" id="btn-menu" class="btn-hamburguer" aria-label="Abrir menu" aria-expanded="false" aria-controls="sidebar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+        <h2 id="titulo-tela">Dashboard</h2>
+        <div class="admin-topo-status" role="status" aria-label="Status da plataforma">
+          <span class="badge badge-admin-ativa" id="status-db">Banco: …</span>
+          <span class="badge" id="status-resumo">Carregando provedores…</span>
+        </div>
+        <div class="topbar-acoes">
+          <button type="button" id="btn-atualizar" class="secundario">Atualizar</button>
+        </div>
+      </header>
+
       <p class="mensagem-erro" id="admin-erro" role="alert"></p>
       <p class="mensagem-ok" id="admin-ok" role="status"></p>
-    </header>
 
-    <section class="cartao" id="sec-dashboard" aria-label="Dashboard da plataforma">
-      <h2>Dashboard</h2>
-      <div id="kpis" class="coleta-form"></div>
-      <h3>Provedores e uso</h3>
-      <ul id="dash-provedores" class="coletas-lista"></ul>
-      <button type="button" id="btn-dashboard" class="secundario">Atualizar dashboard</button>
-    </section>
-
-    <section class="cartao" id="sec-provedores" aria-label="Provedores" hidden>
-      <h2>Provedores (tenants)</h2>
-      <ul id="admin-lista-tenants" class="coletas-lista"></ul>
-
-      <form id="form-tenant-config" hidden>
-        <h3>Configurar provedor</h3>
-        <input type="hidden" id="adm-id">
-        <label class="campo">Nome do provedor
-          <input type="text" id="adm-nome" required maxlength="80" autocomplete="off">
-        </label>
-        <label class="campo">ASN(s) (separados por vírgula; 0 = não medido)
-          <input type="text" id="adm-asn" maxlength="60" autocomplete="off" placeholder="Ex.: 12345">
-        </label>
-        <label class="campo">WhatsApp (DDI+DDD+número)
-          <input type="text" id="adm-whatsapp" maxlength="20" autocomplete="off" placeholder="5516999999999">
-        </label>
-        <label class="campo">Webhook URL (alertas)
-          <input type="text" id="adm-webhook" maxlength="300" autocomplete="off">
-        </label>
-        <label class="campo">URL de medição (vazia = este portal)
-          <input type="text" id="adm-medicao" maxlength="300" autocomplete="off">
-        </label>
-        <label class="campo">E-mail de alertas
-          <input type="email" id="adm-alerta-email" maxlength="120" autocomplete="off">
-        </label>
-        <label class="campo">WhatsApp de alertas (DDI+DDD+número)
-          <input type="text" id="adm-alerta-whats" maxlength="20" autocomplete="off">
-        </label>
-        <div class="coleta-form">
-          <label class="campo">Início do SLA
-            <input type="time" id="adm-sla-inicio">
-          </label>
-          <label class="campo">Fim do SLA
-            <input type="time" id="adm-sla-fim">
-          </label>
-          <label class="campo">Dias do SLA (0=dom..6=sáb)
-            <input type="text" id="adm-sla-dias" maxlength="30" autocomplete="off" placeholder="1,2,3,4,5">
-          </label>
-          <label class="campo">Fuso
-            <select id="adm-sla-fuso">
-              <option value="America/Sao_Paulo">America/Sao_Paulo (-03)</option>
-              <option value="UTC">UTC</option>
-              <option value="UTC-03:00">UTC-03:00</option>
-              <option value="UTC-04:00">UTC-04:00</option>
-              <option value="UTC-05:00">UTC-05:00</option>
-            </select>
-          </label>
+      <!-- ============ DASHBOARD ============ -->
+      <section id="sec-dashboard" aria-label="Dashboard da plataforma">
+        <div class="secao-topo">
+          <div>
+            <h2>Visão da plataforma</h2>
+            <p class="chamado-meta">Provedores, mensalidades e uso em tempo real.</p>
+          </div>
         </div>
-        <label class="campo"><input type="checkbox" id="adm-access"> Access opcional ativo</label>
-        <label class="campo"><input type="checkbox" id="adm-google"> Google: permitir auto-cadastro de atendente</label>
-        <label class="campo">Segredo do coletor (vazio = manter o atual)
-          <input type="password" id="adm-segredo" autocomplete="new-password">
-        </label>
-        <button type="submit" class="botao-gradiente">Salvar configuração</button>
-      </form>
 
-      <form id="form-tenant-novo">
-        <h3>Novo provedor + primeiro administrador</h3>
-        <label class="campo">Nome do provedor
-          <input type="text" id="tn-nome" required maxlength="80" autocomplete="off">
-        </label>
-        <label class="campo">ASN(s)
-          <input type="text" id="tn-asn" maxlength="60" autocomplete="off" placeholder="0 = não medido">
-        </label>
-        <label class="campo">WhatsApp (DDI+DDD+número)
-          <input type="text" id="tn-whats" maxlength="20" autocomplete="off" placeholder="5516999999999">
-        </label>
-        <label class="campo">Primeiro administrador: nome
-          <input type="text" id="tn-admin-nome" required maxlength="80" autocomplete="off">
-        </label>
-        <label class="campo">Primeiro administrador: e-mail
-          <input type="email" id="tn-admin-email" required maxlength="120" autocomplete="off">
-        </label>
-        <label class="campo">Primeiro administrador: senha (mín. 8)
-          <input type="password" id="tn-admin-senha" required minlength="8" autocomplete="new-password">
-        </label>
-        <button type="submit" class="secundario">Criar provedor</button>
-      </form>
-    </section>
-
-    <section class="cartao" id="sec-cobranca" aria-label="Cobrança e bloqueio" hidden>
-      <h2>Cobrança e acesso</h2>
-      <label class="campo">Provedor
-        <select id="cob-provedor"></select>
-      </label>
-      <form id="form-cobranca">
-        <label class="campo">Plano
-          <input type="text" id="cob-plano" maxlength="40" autocomplete="off" placeholder="basico">
-        </label>
-        <label class="campo">Status da assinatura
-          <select id="cob-status">
-            <option value="trial">trial</option>
-            <option value="ativa">ativa</option>
-            <option value="past_due">past_due (em atraso)</option>
-            <option value="bloqueada">bloqueada</option>
-            <option value="cancelada">cancelada</option>
-          </select>
-        </label>
-        <label class="campo">Expira em (vazio = sem expiração)
-          <input type="datetime-local" id="cob-expira">
-        </label>
-        <button type="submit" class="botao-gradiente">Salvar cobrança</button>
-      </form>
-      <p>
-        <button type="button" id="cob-bloquear" class="secundario">Bloquear acesso</button>
-        <button type="button" id="cob-desbloquear" class="secundario">Desbloquear</button>
-        <button type="button" id="cob-trial" class="secundario">Trial 14 dias</button>
-      </p>
-      <p class="chamado-meta" id="cob-resumo"></p>
-    </section>
-
-    <section class="cartao" id="sec-usuarios" aria-label="Usuários dos provedores" hidden>
-      <h2>Usuários dos provedores</h2>
-      <label class="campo">Provedor
-        <select id="usr-provedor"></select>
-      </label>
-      <ul id="usr-lista" class="coletas-lista"></ul>
-
-      <form id="form-usuario-novo">
-        <h3>Novo usuário neste provedor</h3>
-        <label class="campo">Nome
-          <input type="text" id="usr-nome" required maxlength="80" autocomplete="off">
-        </label>
-        <label class="campo">E-mail
-          <input type="email" id="usr-email" required maxlength="120" autocomplete="off">
-        </label>
-        <label class="campo">Senha (mín. 8)
-          <input type="password" id="usr-senha" required minlength="8" autocomplete="new-password">
-        </label>
-        <div class="coleta-form">
-          <label class="campo">Papel
-            <select id="usr-papel">
-              <option value="admin">admin</option>
-              <option value="atendente" selected>atendente</option>
-            </select>
-          </label>
-          <label class="campo">Função
-            <select id="usr-funcao">
-              <option value="" selected>—</option>
-              <option value="tecnico">tecnico</option>
-              <option value="financeiro">financeiro</option>
-              <option value="visualizador">visualizador</option>
-            </select>
-          </label>
-          <label class="campo">ID do grupo (opcional)
-            <input type="number" id="usr-grupo" min="1">
-          </label>
+        <div class="metricas">
+          <div class="metrica metrica-principal">
+            <span class="metrica-icone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 21v-4h6v4M8 7h2M8 11h2M14 7h2M14 11h2"/></svg></span>
+            <span class="metrica-numero" id="kpi-total">—</span>
+            <span class="metrica-rotulo">Provedores cadastrados</span>
+            <span class="metrica-sub" id="kpi-ativos-sub">—</span>
+          </div>
+          <div class="metrica">
+            <span class="metrica-icone ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 4.5-5.5"/></svg></span>
+            <span class="metrica-numero ok" id="kpi-emdia">—</span>
+            <span class="metrica-rotulo">Mensalidades em dia</span>
+            <span class="metrica-sub">assinatura ativa dentro do prazo</span>
+          </div>
+          <div class="metrica">
+            <span class="metrica-icone aviso"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg></span>
+            <span class="metrica-numero aviso" id="kpi-atraso">—</span>
+            <span class="metrica-rotulo">Em atraso</span>
+            <span class="metrica-sub">past_due aguardando pagamento</span>
+          </div>
+          <div class="metrica">
+            <span class="metrica-icone erro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg></span>
+            <span class="metrica-numero erro" id="kpi-bloqueados">—</span>
+            <span class="metrica-rotulo">Bloqueados</span>
+            <span class="metrica-sub">acesso cortado (bloqueada/cancelada)</span>
+          </div>
+          <div class="metrica">
+            <span class="metrica-icone destaque"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+            <span class="metrica-numero" id="kpi-trial">—</span>
+            <span class="metrica-rotulo">Em trial</span>
+            <span class="metrica-sub">período de teste em andamento</span>
+          </div>
+          <div class="metrica">
+            <span class="metrica-icone neutro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 14h5M8 17h8"/></svg></span>
+            <span class="metrica-numero" id="kpi-chamados">—</span>
+            <span class="metrica-rotulo">Chamados abertos</span>
+            <span class="metrica-sub" id="kpi-chamados-sub">—</span>
+          </div>
+          <div class="metrica">
+            <span class="metrica-icone neutro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+            <span class="metrica-numero" id="kpi-usuarios">—</span>
+            <span class="metrica-rotulo">Usuários</span>
+            <span class="metrica-sub">em todos os provedores</span>
+          </div>
+          <div class="metrica">
+            <span class="metrica-icone neutro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></span>
+            <span class="metrica-numero" id="kpi-fotos">—</span>
+            <span class="metrica-rotulo">Fotos guardadas</span>
+            <span class="metrica-sub" id="kpi-fotos-sub">—</span>
+          </div>
         </div>
-        <button type="submit" class="secundario">Criar usuário</button>
-      </form>
-    </section>
 
-    <section class="cartao" id="sec-saude" aria-label="Saúde da plataforma" hidden>
-      <h2>Saúde da plataforma</h2>
-      <p id="admin-saude" role="status">Verificando…</p>
-      <button type="button" id="btn-saude" class="secundario">Verificar saúde</button>
-    </section>
+        <section class="cartao" aria-label="Provedores e uso">
+          <h3>Provedores e uso</h3>
+          <ul id="dash-provedores" class="admin-lista"></ul>
+        </section>
+      </section>
 
-    <footer class="rodape">Área exclusiva do administrador da plataforma — a operação diária fica no painel do tenant.</footer>
+      <!-- ============ PROVEDORES ============ -->
+      <section id="sec-provedores" aria-label="Provedores" hidden>
+        <div class="secao-topo">
+          <div>
+            <h2>Provedores</h2>
+            <p class="chamado-meta" id="provedores-meta">—</p>
+          </div>
+          <button type="button" class="botao-gradiente" id="btn-novo-provedor">+ Novo provedor</button>
+        </div>
+
+        <ul id="admin-lista-tenants" class="admin-lista"></ul>
+
+        <section class="cartao" id="wrap-tenant-novo" hidden>
+          <form id="form-tenant-novo">
+            <div class="admin-form-cabecalho">
+              <h3>Cadastrar provedor</h3>
+              <button type="button" class="secundario" id="btn-cancelar-novo-provedor">Cancelar</button>
+            </div>
+            <label class="campo">Nome do provedor
+              <input type="text" id="tn-nome" required maxlength="80" autocomplete="off">
+            </label>
+            <label class="campo">ASN(s)
+              <input type="text" id="tn-asn" maxlength="60" autocomplete="off" placeholder="0 = não medido">
+            </label>
+            <label class="campo">WhatsApp (DDI+DDD+número)
+              <input type="text" id="tn-whats" maxlength="20" autocomplete="off" placeholder="5516999999999">
+            </label>
+            <label class="campo">Primeiro administrador: nome
+              <input type="text" id="tn-admin-nome" required maxlength="80" autocomplete="off">
+            </label>
+            <label class="campo">Primeiro administrador: e-mail
+              <input type="email" id="tn-admin-email" required maxlength="120" autocomplete="off">
+            </label>
+            <label class="campo">Primeiro administrador: senha (mín. 8)
+              <input type="password" id="tn-admin-senha" required minlength="8" autocomplete="new-password">
+            </label>
+            <div class="admin-acoes-form">
+              <button type="submit" class="botao-gradiente">Criar provedor</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="cartao" id="wrap-tenant-config" hidden>
+          <form id="form-tenant-config">
+            <div class="admin-form-cabecalho">
+              <h3 id="cfg-titulo">Configurar provedor</h3>
+              <button type="button" class="secundario" id="btn-cancelar-config">Cancelar</button>
+            </div>
+            <input type="hidden" id="adm-id">
+            <label class="campo">Nome do provedor
+              <input type="text" id="adm-nome" required maxlength="80" autocomplete="off">
+            </label>
+            <label class="campo">ASN(s) (separados por vírgula; 0 = não medido)
+              <input type="text" id="adm-asn" maxlength="60" autocomplete="off" placeholder="Ex.: 12345">
+            </label>
+            <label class="campo">WhatsApp (DDI+DDD+número)
+              <input type="text" id="adm-whatsapp" maxlength="20" autocomplete="off" placeholder="5516999999999">
+            </label>
+            <label class="campo">Webhook URL (alertas)
+              <input type="text" id="adm-webhook" maxlength="300" autocomplete="off">
+            </label>
+            <label class="campo">URL de medição (vazia = este portal)
+              <input type="text" id="adm-medicao" maxlength="300" autocomplete="off">
+            </label>
+            <label class="campo">E-mail de alertas
+              <input type="email" id="adm-alerta-email" maxlength="120" autocomplete="off">
+            </label>
+            <label class="campo">WhatsApp de alertas (DDI+DDD+número)
+              <input type="text" id="adm-alerta-whats" maxlength="20" autocomplete="off">
+            </label>
+            <div class="coleta-form">
+              <label class="campo">Início do SLA
+                <input type="time" id="adm-sla-inicio">
+              </label>
+              <label class="campo">Fim do SLA
+                <input type="time" id="adm-sla-fim">
+              </label>
+              <label class="campo">Dias do SLA (0=dom..6=sáb)
+                <input type="text" id="adm-sla-dias" maxlength="30" autocomplete="off" placeholder="1,2,3,4,5">
+              </label>
+              <label class="campo">Fuso
+                <select id="adm-sla-fuso">
+                  <option value="America/Sao_Paulo">America/Sao_Paulo (-03)</option>
+                  <option value="UTC">UTC</option>
+                  <option value="UTC-03:00">UTC-03:00</option>
+                  <option value="UTC-04:00">UTC-04:00</option>
+                  <option value="UTC-05:00">UTC-05:00</option>
+                </select>
+              </label>
+            </div>
+            <label class="campo"><input type="checkbox" id="adm-access"> Access opcional ativo</label>
+            <label class="campo"><input type="checkbox" id="adm-google"> Google: permitir auto-cadastro de atendente</label>
+            <label class="campo">Segredo do coletor (vazio = manter o atual)
+              <input type="password" id="adm-segredo" autocomplete="new-password">
+            </label>
+            <div class="admin-acoes-form">
+              <button type="submit" class="botao-gradiente">Salvar configuração</button>
+            </div>
+          </form>
+        </section>
+      </section>
+
+      <!-- ============ COBRANÇA ============ -->
+      <section id="sec-cobranca" aria-label="Cobrança e bloqueio" hidden>
+        <div class="secao-topo">
+          <div>
+            <h2>Cobrança e acesso</h2>
+            <p class="chamado-meta">Escolha um provedor da lista para ajustar plano, mensalidade ou bloquear o acesso.</p>
+          </div>
+        </div>
+
+        <ul id="cob-lista" class="admin-lista"></ul>
+
+        <section class="cartao" id="wrap-cobranca" hidden>
+          <form id="form-cobranca">
+            <div class="admin-form-cabecalho">
+              <h3 id="cob-titulo">Cobrança</h3>
+              <button type="button" class="secundario" id="btn-cancelar-cobranca">Cancelar</button>
+            </div>
+            <input type="hidden" id="cob-id">
+            <label class="campo">Plano
+              <input type="text" id="cob-plano" maxlength="40" autocomplete="off" placeholder="basico">
+            </label>
+            <label class="campo">Status da assinatura
+              <select id="cob-status">
+                <option value="trial">trial</option>
+                <option value="ativa">ativa</option>
+                <option value="past_due">past_due (em atraso)</option>
+                <option value="bloqueada">bloqueada</option>
+                <option value="cancelada">cancelada</option>
+              </select>
+            </label>
+            <label class="campo">Expira em (vazio = sem expiração)
+              <input type="datetime-local" id="cob-expira">
+            </label>
+            <div class="admin-acoes-form">
+              <button type="submit" class="botao-gradiente">Salvar cobrança</button>
+              <button type="button" id="cob-bloquear" class="secundario">Bloquear acesso</button>
+              <button type="button" id="cob-desbloquear" class="secundario">Desbloquear</button>
+              <button type="button" id="cob-trial" class="secundario">Trial 14 dias</button>
+            </div>
+          </form>
+        </section>
+      </section>
+
+      <!-- ============ USUÁRIOS ADMIN ============ -->
+      <section id="sec-usuarios" aria-label="Usuários dos provedores" hidden>
+        <div class="secao-topo">
+          <div>
+            <h2>Usuários dos provedores</h2>
+            <p class="chamado-meta" id="usuarios-meta">Selecione um provedor para ver quem já tem acesso.</p>
+          </div>
+          <button type="button" class="botao-gradiente" id="btn-novo-usuario">+ Novo usuário</button>
+        </div>
+
+        <label class="campo">Provedor
+          <select id="usr-provedor"></select>
+        </label>
+
+        <ul id="usr-lista" class="admin-lista"></ul>
+
+        <section class="cartao" id="wrap-usuario-novo" hidden>
+          <form id="form-usuario-novo">
+            <div class="admin-form-cabecalho">
+              <h3 id="usr-form-titulo">Novo usuário neste provedor</h3>
+              <button type="button" class="secundario" id="btn-cancelar-novo-usuario">Cancelar</button>
+            </div>
+            <label class="campo">Nome
+              <input type="text" id="usr-nome" required maxlength="80" autocomplete="off">
+            </label>
+            <label class="campo">E-mail
+              <input type="email" id="usr-email" required maxlength="120" autocomplete="off">
+            </label>
+            <label class="campo">Senha (mín. 8)
+              <input type="password" id="usr-senha" required minlength="8" autocomplete="new-password">
+            </label>
+            <div class="coleta-form">
+              <label class="campo">Papel
+                <select id="usr-papel">
+                  <option value="admin">admin</option>
+                  <option value="atendente" selected>atendente</option>
+                </select>
+              </label>
+              <label class="campo">Função
+                <select id="usr-funcao">
+                  <option value="" selected>—</option>
+                  <option value="tecnico">tecnico</option>
+                  <option value="financeiro">financeiro</option>
+                  <option value="visualizador">visualizador</option>
+                </select>
+              </label>
+              <label class="campo">ID do grupo (opcional)
+                <input type="number" id="usr-grupo" min="1">
+              </label>
+            </div>
+            <div class="admin-acoes-form">
+              <button type="submit" class="botao-gradiente">Criar usuário</button>
+            </div>
+          </form>
+        </section>
+      </section>
+
+      <!-- ============ SAÚDE ============ -->
+      <section id="sec-saude" aria-label="Saúde da plataforma" hidden>
+        <div class="secao-topo">
+          <div>
+            <h2>Saúde da plataforma</h2>
+            <p class="chamado-meta">Banco de dados e provedores ativos agora.</p>
+          </div>
+          <button type="button" id="btn-saude" class="secundario">Verificar saúde</button>
+        </div>
+        <section class="cartao">
+          <p id="admin-saude" role="status">Verificando…</p>
+        </section>
+      </section>
+    </div>
   </main>
   <script type="module" src="/admin.js"></script>
 </body>

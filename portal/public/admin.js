@@ -1,6 +1,8 @@
-// Portal de administração da plataforma: dashboard, provedores,
-// cobrança/bloqueios, usuários dos provedores e saúde. Separado do
-// painel operacional do tenant de propósito.
+// Portal de administração da plataforma: mesmo layout do painel
+// (menu lateral + barra superior de status), com Dashboard, Provedores,
+// Cobrança, Usuários admin e Saúde. As telas de cadastro mostram primeiro
+// a lista do que já existe; o formulário só abre ao clicar em "Novo"
+// (ou em "Configurar"/"Gerenciar" num item da lista).
 
 const $ = (id) => document.getElementById(id);
 
@@ -27,110 +29,304 @@ function formatarBytes(n) {
   return `${(v / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-// ---- menu ----
-document.querySelectorAll("[data-alvo]").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    document.querySelectorAll("#sec-dashboard,#sec-provedores,#sec-cobranca,#sec-usuarios,#sec-saude")
-      .forEach((s) => { s.hidden = s.id !== btn.dataset.alvo; });
-    erroAdmin(""); okAdmin("");
+function iniciais(nome) {
+  const partes = String(nome || "?").trim().split(/\s+/).filter(Boolean);
+  if (!partes.length) return "?";
+  if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
+  return (partes[0][0] + partes[partes.length - 1][0]).toUpperCase();
+}
+
+const STATUS_LABEL = {
+  ativa: "Em dia",
+  past_due: "Em atraso",
+  bloqueada: "Bloqueado",
+  cancelada: "Cancelado",
+  trial: "Trial",
+};
+
+function badgeAssinatura(status) {
+  const span = document.createElement("span");
+  span.className = `badge badge-admin-${status || "trial"}`;
+  span.textContent = STATUS_LABEL[status] || status || "—";
+  return span;
+}
+
+function avatar(nome) {
+  const span = document.createElement("span");
+  span.className = "usuario-avatar usuario-avatar-mini";
+  span.setAttribute("aria-hidden", "true");
+  span.textContent = iniciais(nome);
+  return span;
+}
+
+function botaoSecundario(texto, aoClicar) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "secundario";
+  btn.textContent = texto;
+  btn.addEventListener("click", aoClicar);
+  return btn;
+}
+
+function itemVazio(texto) {
+  const li = document.createElement("li");
+  li.className = "admin-item";
+  const p = document.createElement("p");
+  p.className = "chamado-meta";
+  p.style.margin = "0";
+  p.textContent = texto;
+  li.appendChild(p);
+  return li;
+}
+
+// ---- menu lateral + drawer (celular) ----
+function fecharDrawer() {
+  $("sidebar").classList.remove("aberta");
+  $("app-overlay").hidden = true;
+  $("btn-menu").setAttribute("aria-expanded", "false");
+}
+
+function mostrarSecao(alvo) {
+  document.querySelectorAll("#sec-dashboard,#sec-provedores,#sec-cobranca,#sec-usuarios,#sec-saude")
+    .forEach((s) => { s.hidden = s.id !== alvo; });
+  document.querySelectorAll("[data-alvo]").forEach((btn) => {
+    const ativa = btn.dataset.alvo === alvo;
+    btn.classList.toggle("ativa", ativa);
+    if (ativa) btn.setAttribute("aria-current", "page");
+    else btn.removeAttribute("aria-current");
   });
+  const btn = document.querySelector(`[data-alvo="${alvo}"]`);
+  if (btn && btn.dataset.titulo) $("titulo-tela").textContent = btn.dataset.titulo;
+  fecharDrawer();
+  erroAdmin(""); okAdmin("");
+}
+
+document.querySelectorAll("[data-alvo]").forEach((btn) => {
+  btn.addEventListener("click", () => mostrarSecao(btn.dataset.alvo));
 });
 
-// ---- saúde ----
+$("btn-menu").addEventListener("click", () => {
+  const aberta = !$("sidebar").classList.contains("aberta");
+  $("sidebar").classList.toggle("aberta", aberta);
+  $("app-overlay").hidden = !aberta;
+  $("btn-menu").setAttribute("aria-expanded", String(aberta));
+});
+$("btn-sidebar-fechar").addEventListener("click", fecharDrawer);
+$("app-overlay").addEventListener("click", fecharDrawer);
+
+$("admin-sair").addEventListener("click", async () => {
+  try { await fetch("/api/auth/logout", { method: "POST" }); } catch { /* ignora */ }
+  window.location.href = "/login";
+});
+$("btn-atualizar").addEventListener("click", async () => {
+  await Promise.all([carregarSaude(), carregarDashboard(), carregarTenants()]);
+});
+
+// ---- usuário atual (rodapé da lateral) ----
+async function carregarUsuarioAtual() {
+  try {
+    const corpo = await lerJson(await fetch("/api/auth/eu"));
+    const u = corpo.usuario;
+    $("usuario-nome").textContent = u.nome || u.email;
+    $("usuario-iniciais").textContent = iniciais(u.nome || u.email);
+    $("usuario-atual").hidden = false;
+  } catch { /* sem usuário: o guard de rota já redirecionou */ }
+}
+
+// ---- saúde + barra de status ----
 async function carregarSaude() {
   try {
     const d = await lerJson(await fetch("/api/admin/saude"));
     $("admin-saude").textContent =
       `Banco: ${d.db} · tenants ativos: ${d.tenantsAtivos} · gerado em ${new Date(d.geradoEm).toLocaleString("pt-BR")}`;
+    const badge = $("status-db");
+    badge.textContent = `Banco ${d.db}`;
+    badge.className = `badge ${d.db === "ok" ? "badge-admin-ativa" : "badge-admin-bloqueada"}`;
   } catch (e) {
-    if (e.message) $("admin-saude").textContent = `Saúde indisponível: ${e.message}`;
+    $("admin-saude").textContent = `Saúde indisponível: ${e.message || ""}`;
+    const badge = $("status-db");
+    badge.textContent = "Banco erro";
+    badge.className = "badge badge-admin-bloqueada";
   }
 }
+$("btn-saude").addEventListener("click", carregarSaude);
 
 // ---- dashboard ----
 async function carregarDashboard() {
   try {
     const d = await lerJson(await fetch("/api/admin/dashboard"));
-    const kpis = [
-      ["Provedores", d.totalProvedores],
-      ["Ativos", d.ativos],
-      ["Em dia", d.emDia],
-      ["Em atraso", d.emAtraso],
-      ["Bloqueados", d.bloqueados],
-      ["Em trial", d.emTrial],
-      ["Chamados", d.totalChamados],
-      ["Usuários", d.totalUsuarios],
-      ["Fotos", `${d.totalFotos} (${formatarBytes(d.bytesFotos)})`],
-    ];
-    $("kpis").innerHTML = "";
-    for (const [rotulo, valor] of kpis) {
-      const p = document.createElement("p");
-      p.className = "chamado-meta";
-      p.textContent = `${rotulo}: `;
-      const strong = document.createElement("strong");
-      strong.textContent = String(valor);
-      p.appendChild(strong);
-      $("kpis").appendChild(p);
-    }
+    $("kpi-total").textContent = d.totalProvedores;
+    $("kpi-ativos-sub").textContent = `${d.ativos} ativos agora`;
+    $("kpi-emdia").textContent = d.emDia;
+    $("kpi-atraso").textContent = d.emAtraso;
+    $("kpi-bloqueados").textContent = d.bloqueados;
+    $("kpi-trial").textContent = d.emTrial;
+    $("kpi-chamados").textContent = d.totalChamados;
+    $("kpi-chamados-sub").textContent = "em todos os provedores";
+    $("kpi-usuarios").textContent = d.totalUsuarios;
+    $("kpi-fotos").textContent = d.totalFotos;
+    $("kpi-fotos-sub").textContent = formatarBytes(d.bytesFotos);
+
+    // barra de status + badges do menu
+    $("status-resumo").textContent =
+      `${d.totalProvedores} provedores · ${d.emAtraso} em atraso · ${d.bloqueados} bloqueados`;
+    const bProv = $("badge-provedores");
+    bProv.textContent = String(d.totalProvedores);
+    bProv.hidden = d.totalProvedores === 0;
+    const bCob = $("badge-cobranca");
+    bCob.textContent = String(d.emAtraso);
+    bCob.hidden = d.emAtraso === 0;
+
     const ul = $("dash-provedores");
     ul.innerHTML = "";
+    if (!(d.provedores || []).length) {
+      ul.appendChild(itemVazio("Nenhum provedor cadastrado ainda. Use Provedores → Novo provedor."));
+    }
     for (const t of d.provedores || []) {
       const li = document.createElement("li");
-      li.textContent =
-        `${t.nome} · ASN ${t.asn} · plano ${t.plano || "—"} · ${t.assinaturaStatus}` +
-        ` · chamados ${t.uso.chamados} · usuários ${t.uso.usuarios} · fotos ${t.uso.fotos} (${formatarBytes(t.uso.bytesFotos)}) · coletas ${t.uso.coletas}`;
+      li.className = "admin-item";
+      const main = document.createElement("div");
+      main.className = "admin-item-main";
+      const titulo = document.createElement("div");
+      titulo.className = "admin-item-titulo";
+      const nomeSpan = document.createElement("span");
+      nomeSpan.textContent = t.nome;
+      titulo.append(nomeSpan, badgeAssinatura(t.assinaturaStatus));
+      if (t.plano) {
+        const plano = document.createElement("span");
+        plano.className = "badge";
+        plano.textContent = t.plano;
+        titulo.appendChild(plano);
+      }
+      const meta = document.createElement("div");
+      meta.className = "admin-item-meta";
+      meta.textContent =
+        `ASN ${t.asn} · chamados ${t.uso.chamados} · usuários ${t.uso.usuarios}` +
+        ` · fotos ${t.uso.fotos} (${formatarBytes(t.uso.bytesFotos)}) · coletas ${t.uso.coletas}` +
+        (t.assinaturaExpiraEm ? ` · expira ${new Date(t.assinaturaExpiraEm).toLocaleDateString("pt-BR")}` : "");
+      main.append(titulo, meta);
+      const acoes = document.createElement("div");
+      acoes.className = "admin-item-acoes";
       const linkExport = document.createElement("a");
+      linkExport.className = "secundario";
       linkExport.href = `/api/admin/tenants/${t.id}/exportar`;
-      linkExport.textContent = " Exportar dados (JSON)";
-      li.appendChild(linkExport);
+      linkExport.textContent = "Exportar dados";
+      acoes.appendChild(linkExport);
+      li.append(avatar(t.nome), main, acoes);
       ul.appendChild(li);
     }
-    preencherSelects(d.provedores || []);
   } catch (e) {
     if (e.message) erroAdmin(e.message);
   }
 }
 
+// ---- provedores: lista primeiro, formulário ao clicar ----
 let tenantsCache = [];
-function preencherSelects(lista) {
-  tenantsCache = lista;
-  for (const id of ["cob-provedor", "usr-provedor"]) {
-    const sel = $(id);
-    const atual = sel.value;
-    sel.innerHTML = "";
-    for (const t of lista) {
-      const opt = document.createElement("option");
-      opt.value = String(t.id);
-      opt.textContent = `${t.nome} (${t.assinaturaStatus})`;
-      sel.appendChild(opt);
-    }
-    if (atual) sel.value = atual;
+
+function renderizarCobLista() {
+  const ul = $("cob-lista");
+  ul.innerHTML = "";
+  if (!tenantsCache.length) {
+    ul.appendChild(itemVazio("Nenhum provedor cadastrado ainda."));
+    return;
   }
-  sincronizarCobranca();
+  const selecionado = $("cob-id").value;
+  for (const t of tenantsCache) {
+    const li = document.createElement("li");
+    li.className = `admin-item${String(t.id) === selecionado ? " selecionado" : ""}`;
+    const main = document.createElement("div");
+    main.className = "admin-item-main";
+    const titulo = document.createElement("div");
+    titulo.className = "admin-item-titulo";
+    const nomeSpan = document.createElement("span");
+    nomeSpan.textContent = t.nome;
+    titulo.append(nomeSpan, badgeAssinatura(t.assinaturaStatus));
+    if (t.plano) {
+      const plano = document.createElement("span");
+      plano.className = "badge";
+      plano.textContent = t.plano;
+      titulo.appendChild(plano);
+    }
+    const meta = document.createElement("div");
+    meta.className = "admin-item-meta";
+    meta.textContent =
+      `ASN ${t.asn}` +
+      (t.assinaturaExpiraEm ? ` · vence ${new Date(t.assinaturaExpiraEm).toLocaleString("pt-BR")}` : " · sem expiração") +
+      (t.trialTerminaEm ? ` · trial até ${new Date(t.trialTerminaEm).toLocaleDateString("pt-BR")}` : "");
+    main.append(titulo, meta);
+    const acoes = document.createElement("div");
+    acoes.className = "admin-item-acoes";
+    acoes.appendChild(botaoSecundario("Gerenciar", () => selecionarCobranca(t.id)));
+    li.append(avatar(t.nome), main, acoes);
+    ul.appendChild(li);
+  }
 }
 
-// ---- lista de provedores (seção Provedores) ----
+function preencherSelectUsuarios() {
+  const sel = $("usr-provedor");
+  const atual = sel.value;
+  sel.innerHTML = "";
+  for (const t of tenantsCache) {
+    const opt = document.createElement("option");
+    opt.value = String(t.id);
+    opt.textContent = `${t.nome} (${STATUS_LABEL[t.assinaturaStatus] || t.assinaturaStatus})`;
+    sel.appendChild(opt);
+  }
+  if (atual && tenantsCache.some((t) => String(t.id) === atual)) sel.value = atual;
+}
+
 async function carregarTenants() {
   const ul = $("admin-lista-tenants");
   try {
     const dados = await lerJson(await fetch("/api/admin/tenants"));
+    tenantsCache = dados.tenants || [];
+    $("provedores-meta").textContent = tenantsCache.length
+      ? `${tenantsCache.length} provedor(es) cadastrado(s).`
+      : "Nenhum provedor ainda — clique em Novo provedor.";
     ul.innerHTML = "";
-    for (const tnt of dados.tenants || []) {
+    if (!tenantsCache.length) {
+      ul.appendChild(itemVazio("Nenhum provedor cadastrado ainda."));
+    }
+    for (const tnt of tenantsCache) {
       const li = document.createElement("li");
-      const rot = document.createElement("span");
-      rot.textContent = `${tnt.nome} · ASN ${tnt.asn} · ${tnt.assinaturaStatus} `;
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "secundario";
-      btn.textContent = "Configurar";
-      btn.addEventListener("click", () => abrirConfig(tnt));
+      li.className = "admin-item";
+      const main = document.createElement("div");
+      main.className = "admin-item-main";
+      const titulo = document.createElement("div");
+      titulo.className = "admin-item-titulo";
+      const nomeSpan = document.createElement("span");
+      nomeSpan.textContent = tnt.nome;
+      titulo.append(nomeSpan, badgeAssinatura(tnt.assinaturaStatus));
+      if (tnt.plano) {
+        const plano = document.createElement("span");
+        plano.className = "badge";
+        plano.textContent = tnt.plano;
+        titulo.appendChild(plano);
+      }
+      const meta = document.createElement("div");
+      meta.className = "admin-item-meta";
+      meta.textContent =
+        `ASN ${tnt.asn} · desde ${new Date(tnt.criadoEm).toLocaleDateString("pt-BR")}` +
+        (tnt.whatsappNumber ? ` · WhatsApp ${tnt.whatsappNumber}` : "");
+      main.append(titulo, meta);
+      const acoes = document.createElement("div");
+      acoes.className = "admin-item-acoes";
+      acoes.appendChild(botaoSecundario("Configurar", () => abrirConfig(tnt)));
+      acoes.appendChild(botaoSecundario("Cobrança", () => {
+        mostrarSecao("sec-cobranca");
+        selecionarCobranca(tnt.id);
+      }));
       const linkExport = document.createElement("a");
+      linkExport.className = "secundario";
       linkExport.href = `/api/admin/tenants/${tnt.id}/exportar`;
-      linkExport.textContent = " Exportar dados (JSON)";
-      li.append(rot, btn, linkExport);
+      linkExport.textContent = "Exportar dados";
+      acoes.appendChild(linkExport);
+      li.append(avatar(tnt.nome), main, acoes);
       ul.appendChild(li);
     }
-    if (!tenantsCache.length) preencherSelects(dados.tenants || []);
+    preencherSelectUsuarios();
+    renderizarCobLista();
+    await carregarUsuariosDoProvedor();
   } catch (e) {
     if (e.message) erroAdmin(e.message);
   }
@@ -138,6 +334,7 @@ async function carregarTenants() {
 
 function abrirConfig(tnt) {
   $("adm-id").value = String(tnt.id);
+  $("cfg-titulo").textContent = `Configurar — ${tnt.nome}`;
   $("adm-nome").value = tnt.nome || "";
   $("adm-asn").value = tnt.asn || "";
   $("adm-whatsapp").value = tnt.whatsappNumber || "";
@@ -152,16 +349,22 @@ function abrirConfig(tnt) {
   $("adm-access").checked = !!tnt.accessAtivo;
   $("adm-google").checked = !!tnt.googlePermitirCadastro;
   $("adm-segredo").value = "";
-  $("form-tenant-config").hidden = false;
+  $("wrap-tenant-config").hidden = false;
+  $("wrap-tenant-novo").hidden = true;
   $("adm-nome").focus();
 }
 
-$("admin-sair").addEventListener("click", async () => {
-  try { await fetch("/api/auth/logout", { method: "POST" }); } catch { /* ignora */ }
-  window.location.href = "/login";
+$("btn-novo-provedor").addEventListener("click", () => {
+  $("wrap-tenant-novo").hidden = false;
+  $("wrap-tenant-config").hidden = true;
+  $("tn-nome").focus();
 });
-$("btn-saude").addEventListener("click", carregarSaude);
-$("btn-dashboard").addEventListener("click", carregarDashboard);
+$("btn-cancelar-novo-provedor").addEventListener("click", () => {
+  $("wrap-tenant-novo").hidden = true;
+});
+$("btn-cancelar-config").addEventListener("click", () => {
+  $("wrap-tenant-config").hidden = true;
+});
 
 $("form-tenant-config").addEventListener("submit", async (evento) => {
   evento.preventDefault();
@@ -190,6 +393,7 @@ $("form-tenant-config").addEventListener("submit", async (evento) => {
     }));
     okAdmin("Configuração salva.");
     $("adm-segredo").value = "";
+    $("wrap-tenant-config").hidden = true;
     await carregarTenants();
     await carregarDashboard();
   } catch (e) { erroAdmin(e.message); }
@@ -215,27 +419,30 @@ $("form-tenant-novo").addEventListener("submit", async (evento) => {
     }));
     okAdmin("Provedor criado com o primeiro administrador.");
     $("form-tenant-novo").reset();
+    $("wrap-tenant-novo").hidden = true;
     await carregarTenants();
     await carregarDashboard();
   } catch (e) { erroAdmin(e.message); }
 });
 
-// ---- cobrança ----
-function tenantSelecionadoCob() {
-  const id = Number($("cob-provedor").value);
-  return tenantsCache.find((t) => t.id === id) || null;
-}
-function sincronizarCobranca() {
-  const t = tenantSelecionadoCob();
+// ---- cobrança: lista de provedores, formulário ao selecionar ----
+function selecionarCobranca(id) {
+  const t = tenantsCache.find((x) => x.id === Number(id));
   if (!t) return;
+  $("cob-id").value = String(t.id);
+  $("cob-titulo").textContent = `Cobrança — ${t.nome}`;
   $("cob-plano").value = t.plano || "";
   $("cob-status").value = t.assinaturaStatus || "trial";
   $("cob-expira").value = t.assinaturaExpiraEm ? t.assinaturaExpiraEm.slice(0, 16) : "";
-  $("cob-resumo").textContent =
-    `${t.nome}: plano ${t.plano || "—"}, status ${t.assinaturaStatus}` +
-    (t.assinaturaExpiraEm ? `, expira ${new Date(t.assinaturaExpiraEm).toLocaleString("pt-BR")}` : ", sem expiração");
+  $("wrap-cobranca").hidden = false;
+  renderizarCobLista();
 }
-$("cob-provedor").addEventListener("change", sincronizarCobranca);
+
+$("btn-cancelar-cobranca").addEventListener("click", () => {
+  $("wrap-cobranca").hidden = true;
+  $("cob-id").value = "";
+  renderizarCobLista();
+});
 
 async function acaoCobranca(url, corpo, mensagem) {
   erroAdmin("");
@@ -246,14 +453,15 @@ async function acaoCobranca(url, corpo, mensagem) {
       body: JSON.stringify(corpo || {}),
     }));
     okAdmin(mensagem);
-    await carregarDashboard();
     await carregarTenants();
+    await carregarDashboard();
+    if ($("cob-id").value) selecionarCobranca(Number($("cob-id").value));
   } catch (e) { erroAdmin(e.message); }
 }
 
 $("form-cobranca").addEventListener("submit", async (evento) => {
   evento.preventDefault();
-  const id = $("cob-provedor").value;
+  const id = $("cob-id").value;
   const expira = $("cob-expira").value;
   await acaoCobranca(`/api/admin/tenants/${id}/cobranca`, {
     plano: $("cob-plano").value.trim(),
@@ -262,30 +470,56 @@ $("form-cobranca").addEventListener("submit", async (evento) => {
   }, "Cobrança salva.");
 });
 $("cob-bloquear").addEventListener("click", () =>
-  acaoCobranca(`/api/admin/tenants/${$("cob-provedor").value}/bloquear`, {}, "Acesso bloqueado."));
+  acaoCobranca(`/api/admin/tenants/${$("cob-id").value}/bloquear`, {}, "Acesso bloqueado."));
 $("cob-desbloquear").addEventListener("click", () =>
-  acaoCobranca(`/api/admin/tenants/${$("cob-provedor").value}/desbloquear`, {}, "Acesso desbloqueado."));
+  acaoCobranca(`/api/admin/tenants/${$("cob-id").value}/desbloquear`, {}, "Acesso desbloqueado."));
 $("cob-trial").addEventListener("click", () =>
-  acaoCobranca(`/api/admin/tenants/${$("cob-provedor").value}/trial`, { dias: 14 }, "Trial de 14 dias aberto."));
+  acaoCobranca(`/api/admin/tenants/${$("cob-id").value}/trial`, { dias: 14 }, "Trial de 14 dias aberto."));
 
-// ---- usuários dos provedores ----
+// ---- usuários dos provedores: lista primeiro, formulário ao clicar ----
 async function carregarUsuariosDoProvedor() {
   const ul = $("usr-lista");
   const id = $("usr-provedor").value;
   ul.innerHTML = "";
-  if (!id) return;
+  if (!id) {
+    $("usuarios-meta").textContent = "Nenhum provedor para listar usuários.";
+    ul.appendChild(itemVazio("Cadastre um provedor primeiro (aba Provedores)."));
+    return;
+  }
+  const provedor = tenantsCache.find((t) => String(t.id) === id);
   try {
     const dados = await lerJson(await fetch(`/api/admin/tenants/${id}/usuarios`));
-    for (const u of dados.usuarios || []) {
+    const lista = dados.usuarios || [];
+    $("usuarios-meta").textContent =
+      `${lista.length} usuário(s)${provedor ? ` em ${provedor.nome}` : ""}.`;
+    if (!lista.length) {
+      ul.appendChild(itemVazio("Nenhum usuário neste provedor ainda."));
+    }
+    for (const u of lista) {
       const li = document.createElement("li");
-      li.textContent =
-        `${u.nome} · ${u.email} · ${u.papel}${u.funcao ? `/${u.funcao}` : ""}` +
-        `${u.grupoId ? ` · grupo ${u.grupoId}` : ""} · ${u.ativo ? "ativo" : "inativo"} `;
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "secundario";
-      btn.textContent = u.ativo ? "Desativar" : "Ativar";
-      btn.addEventListener("click", async () => {
+      li.className = "admin-item";
+      const main = document.createElement("div");
+      main.className = "admin-item-main";
+      const titulo = document.createElement("div");
+      titulo.className = "admin-item-titulo";
+      const nomeSpan = document.createElement("span");
+      nomeSpan.textContent = u.nome;
+      titulo.appendChild(nomeSpan);
+      const papel = document.createElement("span");
+      papel.className = "badge";
+      papel.textContent = u.funcao ? `${u.papel}/${u.funcao}` : u.papel;
+      titulo.appendChild(papel);
+      const ativoBadge = document.createElement("span");
+      ativoBadge.className = `badge ${u.ativo ? "badge-admin-ativa" : "badge-admin-bloqueada"}`;
+      ativoBadge.textContent = u.ativo ? "Ativo" : "Inativo";
+      titulo.appendChild(ativoBadge);
+      const meta = document.createElement("div");
+      meta.className = "admin-item-meta";
+      meta.textContent = `${u.email}${u.grupoId ? ` · grupo ${u.grupoId}` : ""}`;
+      main.append(titulo, meta);
+      const acoes = document.createElement("div");
+      acoes.className = "admin-item-acoes";
+      acoes.appendChild(botaoSecundario(u.ativo ? "Desativar" : "Ativar", async () => {
         erroAdmin("");
         try {
           await lerJson(await fetch(
@@ -295,13 +529,8 @@ async function carregarUsuariosDoProvedor() {
           okAdmin(u.ativo ? "Usuário desativado." : "Usuário ativado.");
           await carregarUsuariosDoProvedor();
         } catch (e) { erroAdmin(e.message); }
-      });
-      li.appendChild(btn);
-      ul.appendChild(li);
-    }
-    if (!dados.usuarios || !dados.usuarios.length) {
-      const li = document.createElement("li");
-      li.textContent = "Nenhum usuário neste provedor.";
+      }));
+      li.append(avatar(u.nome), main, acoes);
       ul.appendChild(li);
     }
   } catch (e) {
@@ -310,10 +539,27 @@ async function carregarUsuariosDoProvedor() {
 }
 $("usr-provedor").addEventListener("change", carregarUsuariosDoProvedor);
 
+$("btn-novo-usuario").addEventListener("click", () => {
+  const sel = $("usr-provedor");
+  const provedor = tenantsCache.find((t) => String(t.id) === sel.value);
+  $("usr-form-titulo").textContent = provedor
+    ? `Novo usuário — ${provedor.nome}`
+    : "Novo usuário neste provedor";
+  $("wrap-usuario-novo").hidden = false;
+  $("usr-nome").focus();
+});
+$("btn-cancelar-novo-usuario").addEventListener("click", () => {
+  $("wrap-usuario-novo").hidden = true;
+});
+
 $("form-usuario-novo").addEventListener("submit", async (evento) => {
   evento.preventDefault();
   erroAdmin("");
   const id = $("usr-provedor").value;
+  if (!id) {
+    erroAdmin("Selecione um provedor antes de criar o usuário.");
+    return;
+  }
   const grupoValor = $("usr-grupo").value.trim();
   try {
     await lerJson(await fetch(`/api/admin/tenants/${id}/usuarios`, {
@@ -331,12 +577,13 @@ $("form-usuario-novo").addEventListener("submit", async (evento) => {
     okAdmin("Usuário criado neste provedor.");
     $("form-usuario-novo").reset();
     $("usr-papel").value = "atendente";
+    $("wrap-usuario-novo").hidden = true;
     await carregarUsuariosDoProvedor();
     await carregarDashboard();
   } catch (e) { erroAdmin(e.message); }
 });
 
+carregarUsuarioAtual();
 carregarSaude();
 carregarDashboard();
 carregarTenants();
-carregarUsuariosDoProvedor();
