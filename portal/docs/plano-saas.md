@@ -316,6 +316,8 @@ descartado: criaria histórico falso e arriscado para ganho nulo.
 
 | 2026-12-15 | Pós-F (Sprint 5) | ✅ Portal `/admin` separado (provedores/config/export LGPD/health só do admin da plataforma), KB no portal do cliente, exportação completa sem segredos; 188/188 testes, deploy workers.dev |
 
+| 2026-12-15 | Pós-F (Sprint 6) | ✅ Portal `/admin` com menu (Dashboard KPIs/uso, Provedores, Cobrança/bloqueio/trial, Usuários por provedor, Saúde); 194/194 testes, smoke local 14/14, deploy workers.dev |
+
 Comandos de conferência (em `portal/`): `npm test`,
 `npm run typecheck`, `npm run build:client`, `./iniciar.sh` (smoke local),
 `./parar.sh`. Após editar `public/` com servidor antigo no ar: reiniciar.

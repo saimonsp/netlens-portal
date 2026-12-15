@@ -66,6 +66,13 @@ Baseline pré-refactor (checkpoint sobre a 0.1.0; ainda sem bump de versão).
   chamados e abre problema novo) e telemetria externa por segredo
   (ACS/ERP empurra dados técnicos concluídos).
 
+- **Portal admin com menu próprio (`/admin`):** Dashboard da plataforma
+  (provedores cadastrados/ativos, mensalidades em dia, em atraso,
+  bloqueados e em trial; uso de chamados, usuários, fotos e coletas por
+  provedor), Cobrança (plano, status da assinatura, expiração, bloquear/
+  desbloquear acesso e abrir trial) e Usuários admin por provedor
+  (criar, ativar/desativar).
+
 - **Portal de administração separado (`/admin`):** provedores, configuração
   do tenant, exportação completa (LGPD, sem segredos) e saúde detalhada —
   fora do painel operacional do tenant. KB também no portal do cliente.
