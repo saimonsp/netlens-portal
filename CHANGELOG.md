@@ -7,6 +7,18 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.8.1] - 2026-12-15
+
+### Corrigido
+
+- **Admin bloqueado como "visualizador" ao reagendar:** a guarda de
+  função do painel bloqueava qualquer usuário com
+  `funcao='visualizador'` em ações de escrita, inclusive com papel
+  admin (o admin do tenant padrão estava exatamente nesse estado).
+  Agora papel admin tem acesso total no painel, função operacional só
+  vale para atendente, e criar/editar usuário normaliza
+  `funcao=''` para admins (inclusive ao promover atendente → admin).
+
 ## [0.8.0] - 2026-12-15
 
 ### Alterado

@@ -61,7 +61,8 @@ export async function criarUsuario(
   if (!(FUNCOES_VALIDAS as readonly string[]).includes(funcaoBruta as string)) {
     return falha(400, "Função inválida (tecnico, financeiro ou visualizador).");
   }
-  const funcao = funcaoBruta as string;
+  // Função operacional só vale para atendente; admin sempre sem função.
+  const funcao = papel === "admin" ? "" : (funcaoBruta as string);
   let grupoId: number | null = null;
   if (corpo.grupoId !== undefined && corpo.grupoId !== null && corpo.grupoId !== "") {
     const gid = Number(corpo.grupoId);
@@ -135,10 +136,12 @@ export async function atualizarUsuario(
     campos.push("email = ?");
     valores.push(email);
   }
+  let papelEfetivo = atual.papel;
   if ("papel" in corpo) {
     if (!(PAPEIS as readonly string[]).includes(corpo.papel as string)) {
       return falha(400, "Papel deve ser admin ou atendente.");
     }
+    papelEfetivo = corpo.papel as string;
     campos.push("papel = ?");
     valores.push(corpo.papel);
   }
@@ -153,7 +156,11 @@ export async function atualizarUsuario(
       return falha(400, "Função inválida (tecnico, financeiro ou visualizador).");
     }
     campos.push("funcao = ?");
-    valores.push(corpo.funcao as string);
+    valores.push(papelEfetivo === "admin" ? "" : (corpo.funcao as string));
+  } else if ("papel" in corpo && papelEfetivo === "admin") {
+    // Promoveu a admin: limpa função operacional herdada.
+    campos.push("funcao = ?");
+    valores.push("");
   }
   if ("grupoId" in corpo) {
     if (corpo.grupoId === null || corpo.grupoId === "") {

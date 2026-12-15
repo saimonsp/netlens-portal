@@ -670,7 +670,8 @@ export async function criarUsuarioDoTenant(
       email,
       senhaHash: await hashSenha(senha),
       papel: papel as string,
-      funcao: funcao as string,
+      // Função operacional só vale para atendente; admin sempre sem função.
+      funcao: papel === "admin" ? "" : (funcao as string),
       grupoId,
       tenantId,
       agora,
@@ -685,7 +686,7 @@ export async function criarUsuarioDoTenant(
             nome,
             email,
             papel: papel as string,
-            funcao: funcao as string,
+            funcao: papel === "admin" ? "" : (funcao as string),
             grupoId,
             ativo: true,
             criadoEm: agora,

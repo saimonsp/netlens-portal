@@ -110,6 +110,23 @@ describe("criarUsuario (application)", () => {
     const dup = await criarUsuario(dbFalso({ insertFalha: true }).db, ADMIN, corpoOk);
     expect(dup).toMatchObject({ ok: false, status: 409 });
   });
+
+  it("admin nunca nasce com função operacional (visualizador forçado vira '')", async () => {
+    const r = await criarUsuario(dbFalso().db, ADMIN, {
+      corpoValido: true,
+      corpo: {
+        nome: "Admin2",
+        email: "admin2@provedor.ex",
+        senha: "segredo123",
+        papel: "admin",
+        funcao: "visualizador",
+      },
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.usuario.papel).toBe("admin");
+    expect(r.usuario.funcao).toBe("");
+  });
 });
 
 describe("atualizarUsuario (application)", () => {
@@ -151,5 +168,27 @@ describe("atualizarUsuario (application)", () => {
       corpo: { email: "outro@provedor.ex" },
     });
     expect(dup).toMatchObject({ ok: false, status: 409 });
+  });
+
+  it("promover a admin limpa a função; admin com função no corpo é normalizada", async () => {
+    const fake1 = dbFalso({ atual: { ...LINHA, funcao: "tecnico" } });
+    const r1 = await atualizarUsuario(fake1.db, ADMIN, 9, {
+      corpoValido: true,
+      corpo: { papel: "admin" },
+    });
+    expect(r1.ok).toBe(true);
+    const upd1 = fake1.stmts.find((s) => s.sql.includes("UPDATE usuarios SET"));
+    expect(upd1?.sql).toContain("funcao = ?");
+    expect(upd1?.binds).toContain("");
+
+    const fake2 = dbFalso({ atual: { ...LINHA, papel: "admin", funcao: "" } });
+    const r2 = await atualizarUsuario(fake2.db, ADMIN, 9, {
+      corpoValido: true,
+      corpo: { funcao: "visualizador" },
+    });
+    expect(r2.ok).toBe(true);
+    const upd2 = fake2.stmts.find((s) => s.sql.includes("UPDATE usuarios SET"));
+    expect(upd2?.binds).toContain("");
+    expect(upd2?.binds).not.toContain("visualizador");
   });
 });
