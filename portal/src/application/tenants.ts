@@ -1,11 +1,25 @@
 import {
   atualizarConfigTenant as atualizarConfigTenantRepo,
+  atualizarCobrancaTenant as atualizarCobrancaTenantRepo,
+  atualizarStatusAssinatura,
+  atualizarTrialTenant,
   buscarTenantPorId,
+  contarTenants,
   criarTenant as criarTenantRepo,
   listarTenantsAtivos,
+  listarTenantsComUso,
   resolverTenantPadraoId,
   type TenantRow,
 } from "../infra/tenant-repository";
+import { STATUS_VALIDOS } from "./assinatura";
+import {
+  apagarSessoesDoUsuario,
+  atualizarAtivoUsuario,
+  buscarUsuarioPorId,
+  listarUsuarios as listarUsuariosRepo,
+  resumoUsuario,
+} from "../infra/usuario-repository";
+import { buscarGrupo } from "../infra/operacao-repository";
 import { exportarDadosDoTenant as exportarDadosDoTenantRepo } from "../infra/export-repository";
 import { inserirUsuario } from "../infra/usuario-repository";
 import { agoraIso, hashSenha } from "../util";
@@ -32,6 +46,7 @@ export interface TenantPublico {
   googlePermitirCadastro: boolean;
   ativo: boolean;
   criadoEm: string;
+  plano: string;
   assinaturaStatus: string;
   trialTerminaEm: string | null;
   assinaturaExpiraEm: string | null;
@@ -68,6 +83,7 @@ function resumoTenant(t: TenantRow): TenantPublico {
     googlePermitirCadastro: t.google_permitir_cadastro === 1,
     ativo: t.ativo === 1,
     criadoEm: t.criado_em,
+    plano: t.plano,
     assinaturaStatus: t.assinatura_status,
     trialTerminaEm: t.trial_termina_em,
     assinaturaExpiraEm: t.assinatura_expira_em,
@@ -224,6 +240,7 @@ export async function criarTenant(
       googlePermitirCadastro,
       ativo: true,
       criadoEm: agora,
+      plano: "basico",
       assinaturaStatus: "trial",
       trialTerminaEm,
       assinaturaExpiraEm: null,
@@ -432,4 +449,269 @@ export async function exportarDadosDoTenant(
     });
   }
   return { ok: true, geradoEm: agoraIso(), tenantId, dados };
+}
+
+// ---- Dashboard da plataforma, cobrança e usuários por provedor ----
+
+export interface ProvedorComUso extends TenantPublico {
+  uso: { chamados: number; usuarios: number; fotos: number; bytesFotos: number; coletas: number };
+}
+
+export async function resumoPlataforma(
+  db: D1Database,
+  identidade: Identidade | null,
+): Promise<
+  | {
+      ok: true;
+      totalProvedores: number;
+      ativos: number;
+      emDia: number;
+      emAtraso: number;
+      bloqueados: number;
+      emTrial: number;
+      totalChamados: number;
+      totalUsuarios: number;
+      totalFotos: number;
+      bytesFotos: number;
+      provedores: ProvedorComUso[];
+    }
+  | Falha
+> {
+  const negado = await negarSeNaoAdminDaPlataforma(db, identidade);
+  if (negado) return negado;
+  const tenants = await listarTenantsComUso(db);
+  const agora = Date.now();
+  let emDia = 0;
+  let emAtraso = 0;
+  let bloqueados = 0;
+  let emTrial = 0;
+  let totalChamados = 0;
+  let totalUsuarios = 0;
+  let totalFotos = 0;
+  let bytesFotos = 0;
+  const provedores: ProvedorComUso[] = tenants.map((t) => {
+    totalChamados += t.total_chamados;
+    totalUsuarios += t.total_usuarios;
+    totalFotos += t.total_fotos;
+    bytesFotos += t.bytes_fotos;
+    if (t.assinatura_status === "trial") emTrial++;
+    else if (t.assinatura_status === "past_due") emAtraso++;
+    else if (t.assinatura_status === "bloqueada" || t.assinatura_status === "cancelada") bloqueados++;
+    else if (
+      t.assinatura_status === "ativa" &&
+      (!t.assinatura_expira_em || new Date(t.assinatura_expira_em).getTime() > agora)
+    ) {
+      emDia++;
+    }
+    return {
+      ...resumoTenant(t),
+      uso: {
+        chamados: t.total_chamados,
+        usuarios: t.total_usuarios,
+        fotos: t.total_fotos,
+        bytesFotos: t.bytes_fotos,
+        coletas: t.total_coletas,
+      },
+    };
+  });
+  return {
+    ok: true,
+    totalProvedores: await contarTenants(db),
+    ativos: tenants.length - bloqueados,
+    emDia,
+    emAtraso,
+    bloqueados,
+    emTrial,
+    totalChamados,
+    totalUsuarios,
+    totalFotos,
+    bytesFotos,
+    provedores,
+  };
+}
+
+export async function atualizarCobrancaDoTenant(
+  db: D1Database,
+  identidade: Identidade | null,
+  tenantId: number,
+  entrada: { corpoValido: boolean; corpo?: Record<string, unknown> },
+): Promise<{ ok: true; tenant: TenantPublico } | Falha> {
+  const negado = await negarSeNaoAdminDaPlataforma(db, identidade);
+  if (negado) return negado;
+  const atual = await buscarTenantPorId(db, tenantId);
+  if (!atual) return falha(404, "Tenant não encontrado.");
+  if (!entrada.corpoValido) return falha(400, "Corpo inválido: esperado JSON.");
+  const corpo = entrada.corpo as Record<string, unknown>;
+
+  let plano = atual.plano;
+  if ("plano" in corpo) {
+    const lido = lerTextoOpcional(corpo.plano, 40);
+    if (!lido) return falha(400, "Informe o plano (até 40 caracteres).");
+    plano = lido;
+  }
+  let status = atual.assinatura_status;
+  if ("status" in corpo) {
+    if (!(STATUS_VALIDOS as readonly string[]).includes(corpo.status as string)) {
+      return falha(400, "Status de assinatura inválido.");
+    }
+    status = corpo.status as string;
+  }
+  let expiraEm = atual.assinatura_expira_em;
+  if ("expiraEm" in corpo) {
+    if (corpo.expiraEm === null || corpo.expiraEm === "") expiraEm = null;
+    else {
+      const d = typeof corpo.expiraEm === "string" ? new Date(corpo.expiraEm) : new Date("");
+      if (Number.isNaN(d.getTime())) return falha(400, "Data de expiração inválida.");
+      expiraEm = d.toISOString();
+    }
+  }
+  const agora = agoraIso();
+  await atualizarCobrancaTenantRepo(db, tenantId, { plano, status, expiraEm, agora });
+  return {
+    ok: true,
+    tenant: resumoTenant({
+      ...atual,
+      plano,
+      assinatura_status: status,
+      assinatura_expira_em: expiraEm,
+      atualizado_em: agora,
+    }),
+  };
+}
+
+export async function definirStatusAssinatura(
+  db: D1Database,
+  identidade: Identidade | null,
+  tenantId: number,
+  status: "bloqueada" | "ativa",
+): Promise<{ ok: true; tenantId: number; status: string } | Falha> {
+  const negado = await negarSeNaoAdminDaPlataforma(db, identidade);
+  if (negado) return negado;
+  const atual = await buscarTenantPorId(db, tenantId);
+  if (!atual) return falha(404, "Tenant não encontrado.");
+  await atualizarStatusAssinatura(db, tenantId, status);
+  return { ok: true, tenantId, status };
+}
+
+export async function estenderTrial(
+  db: D1Database,
+  identidade: Identidade | null,
+  tenantId: number,
+  entrada: { corpoValido: boolean; corpo?: Record<string, unknown> },
+): Promise<{ ok: true; tenantId: number; trialTerminaEm: string } | Falha> {
+  const negado = await negarSeNaoAdminDaPlataforma(db, identidade);
+  if (negado) return negado;
+  const atual = await buscarTenantPorId(db, tenantId);
+  if (!atual) return falha(404, "Tenant não encontrado.");
+  if (!entrada.corpoValido) return falha(400, "Corpo inválido: esperado JSON.");
+  const corpo = entrada.corpo as Record<string, unknown>;
+  const dias = corpo.dias === undefined ? 14 : Number(corpo.dias);
+  if (!Number.isInteger(dias) || dias < 1 || dias > 90) {
+    return falha(400, "Período de trial inválido (1 a 90 dias).");
+  }
+  const trialTerminaEm = new Date(Date.now() + dias * 86_400_000).toISOString();
+  await atualizarTrialTenant(db, tenantId, { trialTerminaEm, agora: agoraIso() });
+  return { ok: true, tenantId, trialTerminaEm };
+}
+
+export async function listarUsuariosDoTenant(
+  db: D1Database,
+  identidade: Identidade | null,
+  tenantId: number,
+): Promise<{ ok: true; usuarios: ReturnType<typeof resumoUsuario>[] } | Falha> {
+  const negado = await negarSeNaoAdminDaPlataforma(db, identidade);
+  if (negado) return negado;
+  const tenant = await buscarTenantPorId(db, tenantId);
+  if (!tenant) return falha(404, "Tenant não encontrado.");
+  const lista = await listarUsuariosRepo(db, tenantId);
+  return { ok: true, usuarios: lista.map(resumoUsuario) };
+}
+
+const FUNCOES_USUARIO = ["", "tecnico", "financeiro", "visualizador"] as const;
+
+export async function criarUsuarioDoTenant(
+  db: D1Database,
+  identidade: Identidade | null,
+  tenantId: number,
+  entrada: { corpoValido: boolean; corpo?: Record<string, unknown> },
+): Promise<{ ok: true; usuario: ReturnType<typeof resumoUsuario> } | Falha> {
+  const negado = await negarSeNaoAdminDaPlataforma(db, identidade);
+  if (negado) return negado;
+  const tenant = await buscarTenantPorId(db, tenantId);
+  if (!tenant) return falha(404, "Tenant não encontrado.");
+  if (!entrada.corpoValido) return falha(400, "Corpo inválido: esperado JSON.");
+  const corpo = entrada.corpo as Record<string, unknown>;
+  const nome = lerNome(corpo.nome);
+  if (!nome) return falha(400, "Informe o nome (até 80 caracteres).");
+  const email = normalizarEmail(corpo.email);
+  if (!email) return falha(400, "Informe um e-mail válido.");
+  const senha = typeof corpo.senha === "string" ? corpo.senha : "";
+  if (senha.length < 8) return falha(400, "A senha precisa de ao menos 8 caracteres.");
+  const papel = corpo.papel === undefined || corpo.papel === "" ? "atendente" : corpo.papel;
+  if (papel !== "admin" && papel !== "atendente") {
+    return falha(400, "Papel deve ser admin ou atendente.");
+  }
+  const funcao = corpo.funcao === undefined || corpo.funcao === null ? "" : corpo.funcao;
+  if (!(FUNCOES_USUARIO as readonly string[]).includes(funcao as string)) {
+    return falha(400, "Função inválida (tecnico, financeiro ou visualizador).");
+  }
+  let grupoId: number | null = null;
+  if (corpo.grupoId !== undefined && corpo.grupoId !== null && corpo.grupoId !== "") {
+    const gid = Number(corpo.grupoId);
+    if (!Number.isInteger(gid) || gid < 1) return falha(400, "Grupo inválido.");
+    const grupo = await buscarGrupo(db, gid, tenantId);
+    if (!grupo) return falha(404, "Grupo não encontrado.");
+    grupoId = gid;
+  }
+  const agora = agoraIso();
+  try {
+    const id = await inserirUsuario(db, {
+      nome,
+      email,
+      senhaHash: await hashSenha(senha),
+      papel: papel as string,
+      funcao: funcao as string,
+      grupoId,
+      tenantId,
+      agora,
+    });
+    const criado = await buscarUsuarioPorId(db, id, tenantId);
+    return {
+      ok: true,
+      usuario: criado
+        ? resumoUsuario(criado)
+        : {
+            id,
+            nome,
+            email,
+            papel: papel as string,
+            funcao: funcao as string,
+            grupoId,
+            ativo: true,
+            criadoEm: agora,
+          },
+    };
+  } catch {
+    return falha(409, "Já existe um usuário com este e-mail neste provedor.");
+  }
+}
+
+export async function definirAtivoUsuarioDoTenant(
+  db: D1Database,
+  identidade: Identidade | null,
+  tenantId: number,
+  usuarioId: number,
+  ativo: boolean,
+): Promise<{ ok: true; id: number; ativo: boolean } | Falha> {
+  const negado = await negarSeNaoAdminDaPlataforma(db, identidade);
+  if (negado) return negado;
+  const tenant = await buscarTenantPorId(db, tenantId);
+  if (!tenant) return falha(404, "Tenant não encontrado.");
+  const usuario = await buscarUsuarioPorId(db, usuarioId, tenantId);
+  if (!usuario) return falha(404, "Usuário não encontrado.");
+  await atualizarAtivoUsuario(db, usuarioId, tenantId, ativo, agoraIso());
+  if (!ativo) {
+    await apagarSessoesDoUsuario(db, usuarioId, tenantId).catch(() => undefined);
+  }
+  return { ok: true, id: usuarioId, ativo };
 }

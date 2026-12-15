@@ -2,14 +2,31 @@ import type { Env } from "../env";
 import { identidadeAtendente } from "./auth";
 import {
   atualizarConfigTenant as atualizarConfigTenantApp,
+  atualizarCobrancaDoTenant,
   criarTenant as criarTenantApp,
+  criarUsuarioDoTenant as criarUsuarioDoTenantApp,
+  definirAtivoUsuarioDoTenant,
+  definirStatusAssinatura,
+  estenderTrial,
   exportarDadosDoTenant as exportarDadosDoTenantApp,
   listarTenants as listarTenantsApp,
+  listarUsuariosDoTenant as listarUsuariosDoTenantApp,
+  resumoPlataforma,
 } from "../application/tenants";
 import { resolverTenantPadraoId } from "../infra/tenant-repository";
 import { listarTenantsAtivos } from "../infra/tenant-repository";
 import { servirAsset } from "./assets";
 import { erro, json } from "../util";
+
+async function corpoJsonOpcional(
+  request: Request,
+): Promise<{ corpoValido: boolean; corpo?: Record<string, unknown> }> {
+  try {
+    return { corpoValido: true, corpo: (await request.json()) as Record<string, unknown> };
+  } catch {
+    return { corpoValido: false };
+  }
+}
 
 /** GET /api/admin/tenants (só admin do tenant padrão) */
 export async function listarTenants(request: Request, env: Env): Promise<Response> {
@@ -113,4 +130,101 @@ export async function exportarTenant(
     `attachment; filename="netlens-export-tenant-${tenantId}.json"`,
   );
   return resp;
+}
+
+/** GET /api/admin/dashboard — KPIs da plataforma (provedores, assinatura, uso). */
+export async function dashboardPlataforma(request: Request, env: Env): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await resumoPlataforma(env.DB, identidade);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json(r);
+}
+
+/** POST /api/admin/tenants/:id/cobranca — plano/status/expiração da assinatura. */
+export async function atualizarCobranca(
+  request: Request,
+  env: Env,
+  tenantId: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const entrada = await corpoJsonOpcional(request);
+  const r = await atualizarCobrancaDoTenant(env.DB, identidade, tenantId, entrada);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ tenant: r.tenant });
+}
+
+/** POST /api/admin/tenants/:id/bloquear|desbloquear — bloqueio manual de acesso. */
+export async function definirBloqueio(
+  request: Request,
+  env: Env,
+  tenantId: number,
+  acao: "bloquear" | "desbloquear",
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await definirStatusAssinatura(
+    env.DB,
+    identidade,
+    tenantId,
+    acao === "bloquear" ? "bloqueada" : "ativa",
+  );
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ tenantId: r.tenantId, status: r.status });
+}
+
+/** POST /api/admin/tenants/:id/trial — (re)abre trial de N dias. */
+export async function trialDoTenant(
+  request: Request,
+  env: Env,
+  tenantId: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const entrada = await corpoJsonOpcional(request);
+  const r = await estenderTrial(env.DB, identidade, tenantId, entrada);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ tenantId: r.tenantId, trialTerminaEm: r.trialTerminaEm });
+}
+
+/** GET /api/admin/tenants/:id/usuarios */
+export async function listarUsuariosDoTenant(
+  request: Request,
+  env: Env,
+  tenantId: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await listarUsuariosDoTenantApp(env.DB, identidade, tenantId);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ usuarios: r.usuarios });
+}
+
+/** POST /api/admin/tenants/:id/usuarios — cria usuário no provedor. */
+export async function criarUsuarioDoTenant(
+  request: Request,
+  env: Env,
+  tenantId: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const entrada = await corpoJsonOpcional(request);
+  const r = await criarUsuarioDoTenantApp(env.DB, identidade, tenantId, entrada);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ usuario: r.usuario }, 201);
+}
+
+/** POST /api/admin/tenants/:id/usuarios/:uid/ativar|desativar */
+export async function definirAtivoUsuario(
+  request: Request,
+  env: Env,
+  tenantId: number,
+  usuarioId: number,
+  acao: "ativar" | "desativar",
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await definirAtivoUsuarioDoTenant(
+    env.DB,
+    identidade,
+    tenantId,
+    usuarioId,
+    acao === "ativar",
+  );
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ id: r.id, ativo: r.ativo });
 }

@@ -221,3 +221,58 @@ export async function atualizarConfigTenant(
     )
     .run();
 }
+
+export interface TenantComUso extends TenantRow {
+  total_chamados: number;
+  total_usuarios: number;
+  total_fotos: number;
+  bytes_fotos: number;
+  total_coletas: number;
+}
+
+/** Tenants ativos com contadores de uso (dashboard da plataforma). */
+export async function listarTenantsComUso(db: D1Database): Promise<TenantComUso[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT t.*,
+              (SELECT COUNT(*) FROM chamados c WHERE c.tenant_id = t.id) AS total_chamados,
+              (SELECT COUNT(*) FROM usuarios u WHERE u.tenant_id = t.id) AS total_usuarios,
+              (SELECT COUNT(*) FROM fotos f WHERE f.tenant_id = t.id) AS total_fotos,
+              (SELECT COALESCE(SUM(tamanho_bytes), 0) FROM fotos f WHERE f.tenant_id = t.id) AS bytes_fotos,
+              (SELECT COUNT(*) FROM coletas_tecnicas ct WHERE ct.tenant_id = t.id) AS total_coletas
+         FROM tenants t WHERE t.ativo = 1 ORDER BY t.id`,
+    )
+    .all<TenantComUso>();
+  return results;
+}
+
+export async function contarTenants(db: D1Database): Promise<number> {
+  const row = await db.prepare("SELECT COUNT(*) AS n FROM tenants").first<{ n: number }>();
+  return row?.n ?? 0;
+}
+
+export async function atualizarCobrancaTenant(
+  db: D1Database,
+  id: number,
+  dados: { plano: string; status: string; expiraEm: string | null; agora: string },
+): Promise<void> {
+  await db
+    .prepare(
+      "UPDATE tenants SET plano = ?, assinatura_status = ?, assinatura_expira_em = ?, atualizado_em = ? WHERE id = ?",
+    )
+    .bind(dados.plano, dados.status, dados.expiraEm, dados.agora, id)
+    .run();
+}
+
+export async function atualizarTrialTenant(
+  db: D1Database,
+  id: number,
+  dados: { trialTerminaEm: string; agora: string },
+): Promise<void> {
+  await db
+    .prepare(
+      "UPDATE tenants SET assinatura_status = 'trial', trial_termina_em = ?, assinatura_expira_em = NULL, atualizado_em = ? WHERE id = ?",
+    )
+    .bind(dados.trialTerminaEm, dados.agora, id)
+    .run();
+}

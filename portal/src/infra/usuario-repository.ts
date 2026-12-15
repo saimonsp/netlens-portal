@@ -343,3 +343,16 @@ export async function limparSessoesETokensVencidos(
     .bind(corteTokensRecuperacao)
     .run();
 }
+
+export async function atualizarAtivoUsuario(
+  db: D1Database,
+  id: number,
+  tenantId: number,
+  ativo: boolean,
+  agora: string,
+): Promise<void> {
+  await db
+    .prepare("UPDATE usuarios SET ativo = ?, atualizado_em = ? WHERE id = ? AND tenant_id = ?")
+    .bind(ativo ? 1 : 0, agora, id, tenantId)
+    .run();
+}

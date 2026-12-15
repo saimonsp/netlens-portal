@@ -10,21 +10,30 @@
   <main class="container">
     <header class="topo">
       <h1>Administração NetLens</h1>
-      <p class="subtitulo">Provedores, administradores deles, exportação e saúde da plataforma.</p>
+      <p class="subtitulo">Plataforma: provedores, cobrança, bloqueios e administradores — sem misturar com a operação do tenant.</p>
       <p><a href="/">← Voltar ao painel</a> · <button type="button" id="admin-sair" class="secundario">Sair</button></p>
-    </header>
-
-    <section class="cartao">
-      <h2>Saúde da plataforma</h2>
-      <p id="admin-saude" role="status">Verificando…</p>
-      <button type="button" id="btn-saude" class="secundario">Verificar saúde</button>
-    </section>
-
-    <section class="cartao" aria-label="Provedores">
-      <h2>Provedores (tenants)</h2>
-      <ul id="admin-lista-tenants" class="coletas-lista"></ul>
+      <nav aria-label="Menu de administração">
+        <button type="button" class="secundario" data-alvo="sec-dashboard">Dashboard</button>
+        <button type="button" class="secundario" data-alvo="sec-provedores">Provedores</button>
+        <button type="button" class="secundario" data-alvo="sec-cobranca">Cobrança</button>
+        <button type="button" class="secundario" data-alvo="sec-usuarios">Usuários admin</button>
+        <button type="button" class="secundario" data-alvo="sec-saude">Saúde</button>
+      </nav>
       <p class="mensagem-erro" id="admin-erro" role="alert"></p>
       <p class="mensagem-ok" id="admin-ok" role="status"></p>
+    </header>
+
+    <section class="cartao" id="sec-dashboard" aria-label="Dashboard da plataforma">
+      <h2>Dashboard</h2>
+      <div id="kpis" class="coleta-form"></div>
+      <h3>Provedores e uso</h3>
+      <ul id="dash-provedores" class="coletas-lista"></ul>
+      <button type="button" id="btn-dashboard" class="secundario">Atualizar dashboard</button>
+    </section>
+
+    <section class="cartao" id="sec-provedores" aria-label="Provedores" hidden>
+      <h2>Provedores (tenants)</h2>
+      <ul id="admin-lista-tenants" class="coletas-lista"></ul>
 
       <form id="form-tenant-config" hidden>
         <h3>Configurar provedor</h3>
@@ -100,6 +109,84 @@
         </label>
         <button type="submit" class="secundario">Criar provedor</button>
       </form>
+    </section>
+
+    <section class="cartao" id="sec-cobranca" aria-label="Cobrança e bloqueio" hidden>
+      <h2>Cobrança e acesso</h2>
+      <label class="campo">Provedor
+        <select id="cob-provedor"></select>
+      </label>
+      <form id="form-cobranca">
+        <label class="campo">Plano
+          <input type="text" id="cob-plano" maxlength="40" autocomplete="off" placeholder="basico">
+        </label>
+        <label class="campo">Status da assinatura
+          <select id="cob-status">
+            <option value="trial">trial</option>
+            <option value="ativa">ativa</option>
+            <option value="past_due">past_due (em atraso)</option>
+            <option value="bloqueada">bloqueada</option>
+            <option value="cancelada">cancelada</option>
+          </select>
+        </label>
+        <label class="campo">Expira em (vazio = sem expiração)
+          <input type="datetime-local" id="cob-expira">
+        </label>
+        <button type="submit" class="botao-gradiente">Salvar cobrança</button>
+      </form>
+      <p>
+        <button type="button" id="cob-bloquear" class="secundario">Bloquear acesso</button>
+        <button type="button" id="cob-desbloquear" class="secundario">Desbloquear</button>
+        <button type="button" id="cob-trial" class="secundario">Trial 14 dias</button>
+      </p>
+      <p class="chamado-meta" id="cob-resumo"></p>
+    </section>
+
+    <section class="cartao" id="sec-usuarios" aria-label="Usuários dos provedores" hidden>
+      <h2>Usuários dos provedores</h2>
+      <label class="campo">Provedor
+        <select id="usr-provedor"></select>
+      </label>
+      <ul id="usr-lista" class="coletas-lista"></ul>
+
+      <form id="form-usuario-novo">
+        <h3>Novo usuário neste provedor</h3>
+        <label class="campo">Nome
+          <input type="text" id="usr-nome" required maxlength="80" autocomplete="off">
+        </label>
+        <label class="campo">E-mail
+          <input type="email" id="usr-email" required maxlength="120" autocomplete="off">
+        </label>
+        <label class="campo">Senha (mín. 8)
+          <input type="password" id="usr-senha" required minlength="8" autocomplete="new-password">
+        </label>
+        <div class="coleta-form">
+          <label class="campo">Papel
+            <select id="usr-papel">
+              <option value="admin">admin</option>
+              <option value="atendente" selected>atendente</option>
+            </select>
+          </label>
+          <label class="campo">Função
+            <select id="usr-funcao">
+              <option value="" selected>—</option>
+              <option value="tecnico">tecnico</option>
+              <option value="financeiro">financeiro</option>
+              <option value="visualizador">visualizador</option>
+            </select>
+          </label>
+          <label class="campo">ID do grupo (opcional)
+            <input type="number" id="usr-grupo" min="1">
+          </label>
+        </div>
+        <button type="submit" class="secundario">Criar usuário</button>
+      </form>
+    </section>
+
+    <section class="cartao" id="sec-saude" aria-label="Saúde da plataforma" hidden>
+      <h2>Saúde da plataforma</h2>
+      <p id="admin-saude" role="status">Verificando…</p>
+      <button type="button" id="btn-saude" class="secundario">Verificar saúde</button>
     </section>
 
     <footer class="rodape">Área exclusiva do administrador da plataforma — a operação diária fica no painel do tenant.</footer>

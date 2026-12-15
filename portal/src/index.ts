@@ -51,11 +51,18 @@ import { erro, json } from "./util";
 import { paginaLinkInvalido, servirAsset } from "./http/assets";
 import {
   atualizarConfigTenant,
+  atualizarCobranca,
   criarTenant,
+  criarUsuarioDoTenant,
+  dashboardPlataforma,
+  definirAtivoUsuario,
+  definirBloqueio,
   exportarTenant,
   listarTenants,
+  listarUsuariosDoTenant,
   paginaAdmin,
   saudeDetalhada,
+  trialDoTenant,
 } from "./http/admin";
 import {
   cadastrarEquipamento,
@@ -378,6 +385,49 @@ export default {
     }
     if (pathname === "/api/admin/tenants" && request.method === "POST") {
       return criarTenant(request, env);
+    }
+    if (pathname === "/api/admin/dashboard" && request.method === "GET") {
+      return dashboardPlataforma(request, env);
+    }
+    const cobrancaMatch = pathname.match(/^\/api\/admin\/tenants\/(\d+)\/cobranca$/);
+    if (cobrancaMatch && request.method === "POST") {
+      return atualizarCobranca(request, env, Number(cobrancaMatch[1]));
+    }
+    const bloqueioMatch = pathname.match(
+      /^\/api\/admin\/tenants\/(\d+)\/(bloquear|desbloquear)$/,
+    );
+    if (bloqueioMatch && request.method === "POST") {
+      return definirBloqueio(
+        request,
+        env,
+        Number(bloqueioMatch[1]),
+        bloqueioMatch[2] as "bloquear" | "desbloquear",
+      );
+    }
+    const trialMatch = pathname.match(/^\/api\/admin\/tenants\/(\d+)\/trial$/);
+    if (trialMatch && request.method === "POST") {
+      return trialDoTenant(request, env, Number(trialMatch[1]));
+    }
+    const usuariosTenantMatch = pathname.match(
+      /^\/api\/admin\/tenants\/(\d+)\/usuarios$/,
+    );
+    if (usuariosTenantMatch && request.method === "GET") {
+      return listarUsuariosDoTenant(request, env, Number(usuariosTenantMatch[1]));
+    }
+    if (usuariosTenantMatch && request.method === "POST") {
+      return criarUsuarioDoTenant(request, env, Number(usuariosTenantMatch[1]));
+    }
+    const ativoUsuarioMatch = pathname.match(
+      /^\/api\/admin\/tenants\/(\d+)\/usuarios\/(\d+)\/(ativar|desativar)$/,
+    );
+    if (ativoUsuarioMatch && request.method === "POST") {
+      return definirAtivoUsuario(
+        request,
+        env,
+        Number(ativoUsuarioMatch[1]),
+        Number(ativoUsuarioMatch[2]),
+        ativoUsuarioMatch[3] as "ativar" | "desativar",
+      );
     }
     const configTenant = pathname.match(/^\/api\/admin\/tenants\/(\d+)\/config$/);
     if (configTenant && request.method === "POST") {
