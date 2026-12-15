@@ -2073,114 +2073,6 @@ $("form-equipamento").addEventListener("submit", async (evento) => {
   }
 });
 
-let tenantsCache = [];
-
-async function carregarTenants() {
-  const ul = $("lista-tenants");
-  if (!ul) return;
-  try {
-    const dados = await lerJson(await fetch("/api/admin/tenants"));
-    tenantsCache = dados.tenants || [];
-    ul.innerHTML = "";
-    for (const tnt of tenantsCache) {
-      const li = document.createElement("li");
-      const rot = document.createElement("span");
-      rot.textContent = `${tnt.nome} · ASN ${tnt.asn} · ${tnt.assinaturaStatus}`;
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "secundario";
-      btn.textContent = "Configurar";
-      btn.addEventListener("click", () => {
-        $("cfg-id").value = String(tnt.id);
-        $("cfg-nome").value = tnt.nome || "";
-        $("cfg-asn").value = tnt.asn || "";
-        $("cfg-whatsapp").value = tnt.whatsappNumber || "";
-        $("cfg-webhook").value = tnt.webhookUrl || "";
-        $("cfg-medicao").value = tnt.medicaoUrl || "";
-        $("cfg-alerta-email").value = tnt.alertaEmailPara || "";
-        $("cfg-alerta-whats").value = tnt.alertaWhatsappPara || "";
-        $("cfg-sla-inicio").value = tnt.slaHorarioInicio || "";
-        $("cfg-sla-fim").value = tnt.slaHorarioFim || "";
-        $("cfg-sla-dias").value = tnt.slaDias || "";
-        $("cfg-sla-fuso").value = tnt.slaFuso || "America/Sao_Paulo";
-        $("cfg-access").checked = !!tnt.accessAtivo;
-        $("cfg-google").checked = !!tnt.googlePermitirCadastro;
-        $("cfg-segredo").value = "";
-        $("form-tenant-config").hidden = false;
-      });
-      li.append(rot, " ", btn);
-      ul.appendChild(li);
-    }
-  } catch {
-    // tenants é complementar (admin do tenant padrão)
-  }
-}
-
-$("form-tenant-config").addEventListener("submit", async (evento) => {
-  evento.preventDefault();
-  $("cfg-erro").textContent = "";
-  $("cfg-ok").textContent = "";
-  const segredoValor = $("cfg-segredo").value.trim();
-  try {
-    await lerJson(
-      await fetch(`/api/admin/tenants/${$("cfg-id").value}/config`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          nome: $("cfg-nome").value,
-          asn: $("cfg-asn").value,
-          whatsappNumber: $("cfg-whatsapp").value.trim() || null,
-          webhookUrl: $("cfg-webhook").value.trim() || null,
-          medicaoUrl: $("cfg-medicao").value.trim() || null,
-          alertaEmailTo: $("cfg-alerta-email").value.trim() || null,
-          alertaWhatsappTo: $("cfg-alerta-whats").value.trim() || null,
-          slaHorarioInicio: $("cfg-sla-inicio").value || null,
-          slaHorarioFim: $("cfg-sla-fim").value || null,
-          slaDias: $("cfg-sla-dias").value.trim() || null,
-          slaFuso: $("cfg-sla-fuso").value,
-          accessAtivo: $("cfg-access").checked,
-          googlePermitirCadastro: $("cfg-google").checked,
-          ...(segredoValor ? { equipamentosSecret: segredoValor } : {}),
-        }),
-      }),
-    );
-    $("cfg-ok").textContent = "Configuração salva.";
-    $("cfg-segredo").value = "";
-    await carregarTenants();
-  } catch (e) {
-    $("cfg-erro").textContent = e.message;
-  }
-});
-
-$("form-tenant-novo").addEventListener("submit", async (evento) => {
-  evento.preventDefault();
-  $("tn-erro").textContent = "";
-  $("tn-ok").textContent = "";
-  try {
-    await lerJson(
-      await fetch("/api/admin/tenants", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          nome: $("tn-nome").value,
-          asn: $("tn-asn").value.trim() || "0",
-          whatsappNumber: $("tn-whats").value.trim() || null,
-          primeiroAdmin: {
-            nome: $("tn-admin-nome").value,
-            email: $("tn-admin-email").value,
-            senha: $("tn-admin-senha").value,
-          },
-        }),
-      }),
-    );
-    $("tn-ok").textContent = "Provedor criado com o primeiro administrador.";
-    $("form-tenant-novo").reset();
-    await carregarTenants();
-  } catch (e) {
-    $("tn-erro").textContent = e.message;
-  }
-});
-
 async function carregarRegras() {
   const ul = $("lista-regras");
   if (!ul) return;
@@ -2748,7 +2640,6 @@ void carregarGrupos();
 void carregarListaGrupos();
 void carregarRegras();
 void carregarTokens();
-void carregarTenants();
 
 async function carregarUsuarioAtual() {
   try {

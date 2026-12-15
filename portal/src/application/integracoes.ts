@@ -1,5 +1,6 @@
 import { CONSENTIMENTO_VERSAO } from "../config";
 import { criarChamado as criarChamadoApp } from "./criar-chamado";
+import { listarArtigos } from "../infra/kb-repository";
 import { enviarSubmissao as enviarSubmissaoApp, type ChamadoDoLink, type PortasEnvio } from "./enviar-submissao";
 import {
   buscarApiTokenPorHash,
@@ -297,5 +298,24 @@ export async function listarChamadosDoPortalDb(
       sintoma: r.sintoma,
       diagnosticoCodigo,
     };
+  });
+}
+
+/** Artigos da KB do tenant para o portal do cliente (busca simples). */
+export async function listarArtigosDoPortal(
+  db: D1Database,
+  portal: PortalResolvido,
+  busca: string | null,
+): Promise<{ id: number; titulo: string; conteudo: string; tags: string[] }[]> {
+  const lista = await listarArtigos(db, portal.tenantId, busca?.trim().slice(0, 80) || null);
+  return lista.map((a) => {
+    let tags: string[] = [];
+    try {
+      const parsed = JSON.parse(a.tags) as unknown;
+      if (Array.isArray(parsed)) tags = parsed.filter((x): x is string => typeof x === "string");
+    } catch {
+      tags = [];
+    }
+    return { id: a.id, titulo: a.titulo, conteudo: a.conteudo, tags };
   });
 }

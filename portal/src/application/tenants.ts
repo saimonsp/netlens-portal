@@ -6,6 +6,7 @@ import {
   resolverTenantPadraoId,
   type TenantRow,
 } from "../infra/tenant-repository";
+import { exportarDadosDoTenant as exportarDadosDoTenantRepo } from "../infra/export-repository";
 import { inserirUsuario } from "../infra/usuario-repository";
 import { agoraIso, hashSenha } from "../util";
 import { semearRegrasPadrao } from "./automacoes";
@@ -400,4 +401,35 @@ export async function atualizarConfigTenant(
       atualizado_em: agora,
     }),
   };
+}
+
+const CAMPOS_SENSIVEIS = ["senha_hash", "token_hash", "equipamentos_secret"];
+
+/**
+ * Exportação completa do tenant (LGPD/portabilidade) para o admin do
+ * tenant padrão. Nunca inclui hashes de senha/token nem o segredo do
+ * coletor — as queries já não os selecionam e removemos por nome aqui
+ * também, por defesa em profundidade.
+ */
+export async function exportarDadosDoTenant(
+  db: D1Database,
+  identidade: Identidade | null,
+  tenantId: number,
+): Promise<{ ok: true; geradoEm: string; tenantId: number; dados: Record<string, unknown> } | Falha> {
+  const negado = await negarSeNaoAdminDaPlataforma(db, identidade);
+  if (negado) return negado;
+  const tenant = await buscarTenantPorId(db, tenantId);
+  if (!tenant) return falha(404, "Tenant não encontrado.");
+  const bruto = await exportarDadosDoTenantRepo(db, tenantId);
+  const dados: Record<string, unknown> = {};
+  for (const [tabela, linhas] of Object.entries(bruto)) {
+    dados[tabela] = linhas.map((linha) => {
+      const limpa: Record<string, unknown> = {};
+      for (const [chave, valor] of Object.entries(linha)) {
+        if (!CAMPOS_SENSIVEIS.includes(chave)) limpa[chave] = valor;
+      }
+      return limpa;
+    });
+  }
+  return { ok: true, geradoEm: agoraIso(), tenantId, dados };
 }

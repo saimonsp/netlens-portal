@@ -49,7 +49,14 @@ import {
 } from "./http/submissao";
 import { erro, json } from "./util";
 import { paginaLinkInvalido, servirAsset } from "./http/assets";
-import { atualizarConfigTenant, criarTenant, listarTenants } from "./http/admin";
+import {
+  atualizarConfigTenant,
+  criarTenant,
+  exportarTenant,
+  listarTenants,
+  paginaAdmin,
+  saudeDetalhada,
+} from "./http/admin";
 import {
   cadastrarEquipamento,
   coletorConcluir,
@@ -85,7 +92,7 @@ import {
   coletorTelemetria,
   revogarToken,
 } from "./http/servicedesk";
-import { criarChamadoPortal, obterPortal } from "./http/portal";
+import { criarChamadoPortal, listarKbPortal, obterPortal } from "./http/portal";
 import { webhookAssinatura } from "./http/assinatura";
 import { decidirCampo, listarPendentes, registrarCampo } from "./http/campo";
 import { bloquearSeAssinaturaVencida, tenantBloqueado } from "./http/bloqueio";
@@ -356,6 +363,16 @@ export default {
     }
 
     // ---- Administração de tenants (só admin do tenant padrão) ----
+    if (pathname === "/admin") {
+      return paginaAdmin(request, env);
+    }
+    if (pathname === "/api/admin/saude" && request.method === "GET") {
+      return saudeDetalhada(request, env);
+    }
+    const exportarMatch = pathname.match(/^\/api\/admin\/tenants\/(\d+)\/exportar$/);
+    if (exportarMatch && request.method === "GET") {
+      return exportarTenant(request, env, Number(exportarMatch[1]));
+    }
     if (pathname === "/api/admin/tenants" && request.method === "GET") {
       return listarTenants(request, env);
     }
@@ -379,6 +396,10 @@ export default {
     const paginaPortal = pathname.match(/^\/portal\/([^/]+)$/);
     if (paginaPortal) {
       return servirAsset(env, new URL("/portal.html", url.origin));
+    }
+    const portalKb = pathname.match(/^\/api\/portal\/([^/]+)\/kb$/);
+    if (portalKb && request.method === "GET") {
+      return listarKbPortal(request, env, decodeURIComponent(portalKb[1]));
     }
     const portalApi = pathname.match(/^\/api\/portal\/([^/]+)(?:\/chamados)?$/);
     if (portalApi && request.method === "GET") {

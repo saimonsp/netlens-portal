@@ -58,4 +58,40 @@ $("form-portal").addEventListener("submit", async (evento) => {
   }
 });
 
+async function carregarKb(busca) {
+  const lista = $("portal-kb-lista");
+  lista.innerHTML = "";
+  try {
+    const dados = await lerJson(
+      await fetch(`/api/portal/${encodeURIComponent(token)}/kb?busca=${encodeURIComponent(busca || "")}`),
+    );
+    if (!dados.artigos || !dados.artigos.length) {
+      const pVazio = document.createElement("p");
+      pVazio.className = "chamado-meta";
+      pVazio.textContent = "Nenhum artigo para essa busca.";
+      lista.appendChild(pVazio);
+    }
+    for (const art of dados.artigos || []) {
+      const det = document.createElement("details");
+      const sum = document.createElement("summary");
+      sum.textContent = art.titulo;
+      const corpo = document.createElement("p");
+      corpo.textContent = art.conteudo;
+      det.append(sum, corpo);
+      lista.appendChild(det);
+    }
+  } catch {
+    // KB é complementar à lista de chamados
+  }
+}
+
+$("portal-kb-btn").addEventListener("click", () => carregarKb($("portal-kb-busca").value));
+$("portal-kb-busca").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    carregarKb($("portal-kb-busca").value);
+  }
+});
+
 carregar();
+carregarKb("");

@@ -1,5 +1,6 @@
 import {
   criarProblemaNoPortal,
+  listarArtigosDoPortal,
   listarChamadosDoPortalDb,
   resolverPortalToken,
 } from "../application/integracoes";
@@ -48,4 +49,17 @@ export async function criarChamadoPortal(
   );
   if (!r.ok) return erro(r.status, r.erro);
   return json({ protocolo: r.protocolo, diagnosticoCodigo: r.diagnosticoCodigo }, 201);
+}
+
+/** GET /api/portal/<token>/kb?busca= — artigos da KB do tenant no portal do cliente. */
+export async function listarKbPortal(
+  request: Request,
+  env: Env,
+  token: string,
+): Promise<Response> {
+  const portal = await resolverPortalToken(env.DB, token).catch(() => null);
+  if (!portal) return erro(404, "Link do portal inválido ou expirado.");
+  const url = new URL(request.url);
+  const artigos = await listarArtigosDoPortal(env.DB, portal, url.searchParams.get("busca"));
+  return json({ artigos });
 }
