@@ -19,6 +19,8 @@ export interface Identidade {
   nome: string;
   papel: "admin" | "atendente";
   tenantId: number;
+  funcao: string;
+  grupoId: number | null;
 }
 
 export interface EntradaIdentidade {
@@ -43,6 +45,8 @@ export async function resolverIdentidade(
           nome: row.nome,
           papel: row.papel === "admin" ? "admin" : "atendente",
           tenantId: row.tenant_id ?? 1,
+          funcao: row.funcao ?? "",
+          grupoId: row.grupo_id ?? null,
         };
       }
     } catch {
@@ -57,6 +61,8 @@ export async function resolverIdentidade(
       nome: "Dev local",
       papel: "admin",
       tenantId: await resolverTenantPadraoId(db),
+      funcao: "",
+      grupoId: null,
     };
   }
 
@@ -71,6 +77,8 @@ export async function resolverIdentidade(
           nome: row.nome,
           papel: row.papel === "admin" ? "admin" : "atendente",
           tenantId: row.tenant_id ?? 1,
+          funcao: row.funcao ?? "",
+          grupoId: row.grupo_id ?? null,
         };
       }
     } catch {

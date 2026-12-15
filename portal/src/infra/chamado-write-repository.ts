@@ -148,6 +148,7 @@ export interface AtribuicaoAtual {
   categoria: string | null;
   subcategoria: string | null;
   tags: string[];
+  grupoId: number | null;
 }
 
 /** Linha mínima para atribuir: criado_em é a base do recálculo de SLA. */
@@ -158,7 +159,7 @@ export async function buscarParaAtribuicao(
 ): Promise<AtribuicaoAtual | null> {
   const row = await db
     .prepare(
-      "SELECT id, criado_em, responsavel, prioridade, tipo, categoria, subcategoria, tags FROM chamados WHERE id = ? AND tenant_id = ?",
+      "SELECT id, criado_em, responsavel, prioridade, tipo, categoria, subcategoria, tags, grupo_id FROM chamados WHERE id = ? AND tenant_id = ?",
     )
     .bind(id, tenantId)
     .first<{
@@ -170,6 +171,7 @@ export async function buscarParaAtribuicao(
       categoria: string | null;
       subcategoria: string | null;
       tags: string;
+      grupo_id: number | null;
     }>();
   let tags: string[] = [];
   if (row) {
@@ -190,6 +192,7 @@ export async function buscarParaAtribuicao(
         categoria: row.categoria,
         subcategoria: row.subcategoria,
         tags,
+        grupoId: row.grupo_id ?? null,
       }
     : null;
 }
@@ -206,11 +209,12 @@ export async function atualizarAtribuicao(
     categoria: string | null;
     subcategoria: string | null;
     tagsJson: string;
+    grupoId: number | null;
   },
 ): Promise<void> {
   await db
     .prepare(
-      "UPDATE chamados SET responsavel = ?, prioridade = ?, prazo_atendimento_em = ?, tipo = ?, categoria = ?, subcategoria = ?, tags = ? WHERE id = ? AND tenant_id = ?",
+      "UPDATE chamados SET responsavel = ?, prioridade = ?, prazo_atendimento_em = ?, tipo = ?, categoria = ?, subcategoria = ?, tags = ?, grupo_id = ? WHERE id = ? AND tenant_id = ?",
     )
     .bind(
       dados.responsavel,
@@ -220,6 +224,7 @@ export async function atualizarAtribuicao(
       dados.categoria,
       dados.subcategoria,
       dados.tagsJson,
+      dados.grupoId,
       chamadoId,
       tenantId,
     )
@@ -612,4 +617,48 @@ export async function marcarSLAAvisado(
     .prepare("UPDATE chamados SET sla_avisado_em = ? WHERE id = ? AND tenant_id = ?")
     .bind(agora, chamadoId, tenantId)
     .run();
+}
+
+export interface ResumoSLA {
+  atrasados: number;
+  vencendo4h: number;
+  resolvidos7d: number;
+  backlog: number;
+}
+
+/** Contadores do resumo semanal de SLA (aproximação: prazo cru menos pausados em curso). */
+export async function resumoSLA(
+  db: D1Database,
+  tenantId: number,
+  agora: string,
+  ate4h: string,
+  corte7d: string,
+): Promise<ResumoSLA> {
+  const row = await db
+    .prepare(
+      `SELECT
+         SUM(CASE WHEN status IN ('aguardando','enviado') AND prazo_atendimento_em <= ? AND prazo_atendimento_em IS NOT NULL
+                   AND NOT (sla_pausado_em IS NOT NULL AND confirmacao_em IS NULL AND confirmacao_solicitada_em IS NOT NULL)
+                  THEN 1 ELSE 0 END) AS atrasados,
+         SUM(CASE WHEN status IN ('aguardando','enviado') AND prazo_atendimento_em > ? AND prazo_atendimento_em <= ?
+                   AND sla_avisado_em IS NULL
+                   AND NOT (sla_pausado_em IS NOT NULL AND confirmacao_em IS NULL AND confirmacao_solicitada_em IS NOT NULL)
+                  THEN 1 ELSE 0 END) AS vencendo4h,
+         SUM(CASE WHEN status IN ('aguardando','enviado') THEN 1 ELSE 0 END) AS backlog
+       FROM chamados WHERE tenant_id = ?`,
+    )
+    .bind(agora, agora, ate4h, tenantId)
+    .first<{ atrasados: number | null; vencendo4h: number | null; backlog: number | null }>();
+  const fech = await db
+    .prepare(
+      "SELECT COUNT(*) AS n FROM fechamentos WHERE tenant_id = ? AND fechado_em >= ?",
+    )
+    .bind(tenantId, corte7d)
+    .first<{ n: number }>();
+  return {
+    atrasados: row?.atrasados ?? 0,
+    vencendo4h: row?.vencendo4h ?? 0,
+    resolvidos7d: fech?.n ?? 0,
+    backlog: row?.backlog ?? 0,
+  };
 }

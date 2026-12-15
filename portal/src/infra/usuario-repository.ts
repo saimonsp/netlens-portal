@@ -8,6 +8,8 @@
  */
 
 export interface UsuarioRow {
+  funcao: string;
+  grupo_id: number | null;
   id: number;
   nome: string;
   email: string;
@@ -20,6 +22,8 @@ export interface UsuarioRow {
 }
 
 export interface UsuarioResumo {
+  funcao: string;
+  grupoId: number | null;
   id: number;
   nome: string;
   email: string;
@@ -30,6 +34,8 @@ export interface UsuarioResumo {
 
 export function resumoUsuario(u: UsuarioRow): UsuarioResumo {
   return {
+    funcao: u.funcao ?? "",
+    grupoId: u.grupo_id ?? null,
     id: u.id,
     nome: u.nome,
     email: u.email,
@@ -99,6 +105,8 @@ export interface IdentidadeUsuarioRow {
   email: string;
   papel: string;
   tenant_id: number;
+  funcao: string;
+  grupo_id: number | null;
 }
 
 export async function buscarIdentidadePorEmailAtivo(
@@ -106,7 +114,7 @@ export async function buscarIdentidadePorEmailAtivo(
   email: string,
 ): Promise<IdentidadeUsuarioRow | null> {
   return db
-    .prepare("SELECT id, nome, email, papel, tenant_id FROM usuarios WHERE email = ? AND ativo = 1")
+    .prepare("SELECT id, nome, email, papel, tenant_id, funcao, grupo_id FROM usuarios WHERE email = ? AND ativo = 1")
     .bind(email)
     .first<IdentidadeUsuarioRow>();
 }
@@ -131,15 +139,17 @@ export async function inserirUsuario(
     email: string;
     senhaHash: string;
     papel: string;
+    funcao: string;
+    grupoId: number | null;
     tenantId: number;
     agora: string;
   },
 ): Promise<number> {
   const inserido = await db
     .prepare(
-      "INSERT INTO usuarios (nome, email, senha_hash, papel, ativo, criado_em, atualizado_em, tenant_id) VALUES (?, ?, ?, ?, 1, ?, ?, ?)",
+      "INSERT INTO usuarios (nome, email, senha_hash, papel, ativo, criado_em, atualizado_em, tenant_id, funcao, grupo_id) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?)",
     )
-    .bind(dados.nome, dados.email, dados.senhaHash, dados.papel, dados.agora, dados.agora, dados.tenantId)
+    .bind(dados.nome, dados.email, dados.senhaHash, dados.papel, dados.agora, dados.agora, dados.tenantId, dados.funcao, dados.grupoId)
     .run();
   return Number(inserido.meta.last_row_id);
 }
@@ -192,7 +202,7 @@ export async function buscarIdentidadePorSessao(
 ): Promise<IdentidadeUsuarioRow | null> {
   return db
     .prepare(
-      `SELECT u.id, u.nome, u.email, u.papel, u.tenant_id
+      `SELECT u.id, u.nome, u.email, u.papel, u.tenant_id, u.funcao, u.grupo_id
          FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id
         WHERE s.token_hash = ? AND s.expira_em > ? AND u.ativo = 1`,
     )

@@ -23,13 +23,17 @@ export interface TenantRow {
   gateway_assinatura_id: string | null;
   alerta_email_to: string | null;
   alerta_whatsapp_to: string | null;
+  sla_horario_inicio: string | null;
+  sla_horario_fim: string | null;
+  sla_dias: string | null;
+  sla_fuso: string | null;
   ativo: number;
   criado_em: string;
   atualizado_em: string;
 }
 
 const COLUNAS =
-  "id, nome, slug, asn, whatsapp_number, webhook_url, medicao_url, access_ativo, google_permitir_cadastro, equipamentos_secret, plano, assinatura_status, trial_termina_em, assinatura_expira_em, gateway_assinatura_id, alerta_email_to, alerta_whatsapp_to, ativo, criado_em, atualizado_em";
+  "id, nome, slug, asn, whatsapp_number, webhook_url, medicao_url, access_ativo, google_permitir_cadastro, equipamentos_secret, plano, assinatura_status, trial_termina_em, assinatura_expira_em, gateway_assinatura_id, alerta_email_to, alerta_whatsapp_to, sla_horario_inicio, sla_horario_fim, sla_dias, sla_fuso, ativo, criado_em, atualizado_em";
 
 /** Tenant-semente: primeiro ativo por id (o provedor atual). */
 export async function buscarTenantPadrao(db: D1Database): Promise<TenantRow | null> {
@@ -87,6 +91,10 @@ export async function criarTenant(
     accessAtivo: boolean;
     googlePermitirCadastro: boolean;
     equipamentosSecret: string | null;
+    slaHorarioInicio: string | null;
+    slaHorarioFim: string | null;
+    slaDias: string | null;
+    slaFuso: string | null;
     trialTerminaEm: string;
     agora: string;
   },
@@ -95,8 +103,8 @@ export async function criarTenant(
     .prepare(
       `INSERT INTO tenants
          (nome, slug, asn, whatsapp_number, webhook_url, medicao_url,
-          access_ativo, google_permitir_cadastro, equipamentos_secret, trial_termina_em, ativo, criado_em, atualizado_em)
-       VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+          access_ativo, google_permitir_cadastro, equipamentos_secret, trial_termina_em, sla_horario_inicio, sla_horario_fim, sla_dias, sla_fuso, ativo, criado_em, atualizado_em)
+       VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
     )
     .bind(
       dados.nome,
@@ -108,6 +116,10 @@ export async function criarTenant(
       dados.googlePermitirCadastro ? 1 : 0,
       dados.equipamentosSecret,
       dados.trialTerminaEm,
+      dados.slaHorarioInicio,
+      dados.slaHorarioFim,
+      dados.slaDias,
+      dados.slaFuso,
       dados.agora,
       dados.agora,
     )

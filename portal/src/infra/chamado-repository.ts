@@ -25,6 +25,8 @@ export interface ChamadoResumo {
   tags: string[];
   slaPausadoEm: string | null;
   prazoEfetivoEm: string | null;
+  grupoId: number | null;
+  problemaId: number | null;
   id: number;
   protocolo: string;
   codigoContrato: string;
@@ -70,6 +72,8 @@ interface ChamadoRow {
   subcategoria: string | null;
   tags: string;
   sla_pausado_em: string | null;
+  grupo_id: number | null;
+  problema_id: number | null;
 }
 
 function paraResumo(row: ChamadoRow): ChamadoResumo {
@@ -105,6 +109,8 @@ function paraResumo(row: ChamadoRow): ChamadoResumo {
     subcategoria: row.subcategoria ?? null,
     tags,
     slaPausadoEm: row.sla_pausado_em ?? null,
+    grupoId: row.grupo_id ?? null,
+    problemaId: row.problema_id ?? null,
     prazoEfetivoEm,
     tenantId: row.tenant_id ?? 1,
     id: row.id,
@@ -128,7 +134,7 @@ function paraResumo(row: ChamadoRow): ChamadoResumo {
 const COLUNAS =
   "id, protocolo, codigo_contrato, tecnologia, plano_download_mbps, bairro, responsavel, prioridade, prazo_atendimento_em, status, criado_em, atualizado_em, token_expira_em, " +
   "(SELECT COUNT(*) FROM fotos WHERE fotos.chamado_id = chamados.id) AS fotos_count, " +
-  "confirmacao_solicitada_em, confirmacao_resolvido, confirmacao_comentario, confirmacao_em, confirmacao_expira_em, confirmacao_nota, finalizacao_motivo, tipo, categoria, subcategoria, tags, sla_pausado_em";
+  "confirmacao_solicitada_em, confirmacao_resolvido, confirmacao_comentario, confirmacao_em, confirmacao_expira_em, confirmacao_nota, finalizacao_motivo, tipo, categoria, subcategoria, tags, sla_pausado_em, grupo_id, problema_id";
 
 export interface FiltrosListagemChamados {
   tenantId: number;

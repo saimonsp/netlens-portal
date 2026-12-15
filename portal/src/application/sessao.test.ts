@@ -112,6 +112,8 @@ describe("resolverIdentidade", () => {
       email: "dev@localhost",
       nome: "Dev local",
       papel: "admin",
+      funcao: "",
+      grupoId: null,
       tenantId: 1,
     });
   });
@@ -244,6 +246,8 @@ describe("redefinir/trocar senha", () => {
       nome: "Ana",
       email: "ana@provedor.ex",
       papel: "atendente",
+    funcao: "",
+    grupoId: null,
     };
     expect(
       await trocarMinhaSenha(dbFalso().db, null, "tok", { corpoValido: true, corpo: {} }),

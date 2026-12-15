@@ -116,6 +116,8 @@ export async function primeiroAdmin(
     email,
     senhaHash: hash,
     papel: "admin",
+    funcao: "",
+    grupoId: null,
     tenantId,
     agora,
   });
@@ -334,6 +336,8 @@ export async function entrarComGoogle(
       email: entrada.email,
       senhaHash: await hashSenha(gerarToken()),
       papel: "atendente",
+      funcao: "",
+      grupoId: null,
       tenantId,
       agora,
     });
@@ -347,6 +351,8 @@ export async function entrarComGoogle(
       criado_em: agora,
       atualizado_em: agora,
       tenant_id: tenantId,
+      funcao: "",
+      grupo_id: null,
     };
   }
   if (usuario.ativo !== 1) return { ok: false, erroCodigo: "conta_desativada" };

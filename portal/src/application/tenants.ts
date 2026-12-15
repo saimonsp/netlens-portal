@@ -7,7 +7,7 @@ import {
 import { inserirUsuario } from "../infra/usuario-repository";
 import { agoraIso, hashSenha } from "../util";
 import type { Identidade } from "./identidade";
-import { lerNome, normalizarEmail } from "./validacao";
+import { lerNome, lerTextoOpcional, normalizarEmail } from "./validacao";
 
 /**
  * Administração de tenants (Fase D5, MVP de plataforma): apenas um
@@ -153,7 +153,18 @@ export async function criarTenant(
 
   const agora = agoraIso();
   const trialTerminaEm = new Date(Date.now() + 14 * 86_400_000).toISOString();
+  const slaHorarioInicio = lerTextoOpcional(corpo.slaHorarioInicio, 10);
+  const slaHorarioFim = lerTextoOpcional(corpo.slaHorarioFim, 10);
+  const slaDias = lerTextoOpcional(corpo.slaDias, 30);
+  const slaFuso = lerTextoOpcional(corpo.slaFuso, 40);
+  if (slaHorarioInicio === undefined || slaHorarioFim === undefined || slaDias === undefined || slaFuso === undefined) {
+    return falha(400, "Configuração de SLA inválida.");
+  }
   const tenantId = await criarTenantRepo(db, {
+    slaHorarioInicio,
+    slaHorarioFim,
+    slaDias,
+    slaFuso,
     nome,
     asn,
     whatsappNumber,
@@ -173,6 +184,8 @@ export async function criarTenant(
       email: adminEmail,
       senhaHash: await hashSenha(adminSenha),
       papel: "admin",
+      funcao: "",
+      grupoId: null,
       tenantId,
       agora,
     });

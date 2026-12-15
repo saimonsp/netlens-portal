@@ -219,6 +219,7 @@ describe("atribuirChamado (application)", () => {
       undefined,
       undefined,
       "[]",
+      null,
       4,
       1,
     ]);

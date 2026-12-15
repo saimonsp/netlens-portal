@@ -192,7 +192,11 @@ function abrirZoomFoto(src, alt, legendaTexto) {
   document.body.classList.add("sem-rolagem");
 }
 
-function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamento, analiseOperador, coletas, equipamentosProvedor, timeline, visitas, artigosVinculados) {
+function caixaProblemaClasses(el) {
+  el.className = "cartao-analise";
+}
+
+function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamento, analiseOperador, coletas, equipamentosProvedor, timeline, visitas, artigosVinculados, problema, problemasAbertos, anexos, grupoNome, grupos) {
   chamadoAtualId = chamado.id;
   $("fech-erro").textContent = "";
   $("atrib-erro").textContent = "";
@@ -204,6 +208,7 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
   preencherSubcategorias($("atrib-categoria"), $("atrib-subcategoria"));
   $("atrib-subcategoria").value = chamado.subcategoria || "";
   $("atrib-tags").value = (chamado.tags || []).join(", ");
+  $("atrib-grupo").value = chamado.grupoId ? String(chamado.grupoId) : "";
   if (fechamento) {
     $("fech-causa").value = fechamento.causaReal;
     $("fech-msgs").value = fechamento.numeroMensagens;
@@ -238,6 +243,8 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
     ["Bairro", chamado.bairro || "não informado"],
     ["Responsável", chamado.responsavel || "não atribuído"],
     ["Prioridade", chamado.prioridade || "normal"],
+    ["Grupo", grupoNome || "não atribuído"],
+    ["Problema relacionado", problema ? problema.titulo : "nenhum"],
     ["Prazo de SLA", chamado.prazoAtendimentoEm ? formatarData(chamado.prazoAtendimentoEm) : "—"],
     ["Status", rotuloStatus(statusEfetivo(chamado))],
     ["Criado em", formatarData(chamado.criadoEm)],
@@ -755,6 +762,165 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
     div.appendChild(caixaKb);
   }
 
+  // ---- Problema-mestre relacionado ----
+  {
+    const caixaProb = document.createElement("div");
+    caixaProblemaClasses(caixaProb);
+    const tituloProb = document.createElement("h3");
+    tituloProb.textContent = "Problema relacionado";
+    caixaProb.appendChild(tituloProb);
+    const erroProb = document.createElement("p");
+    erroProb.className = "mensagem-erro";
+    erroProb.setAttribute("role", "alert");
+    const textoProb = document.createElement("p");
+    textoProb.textContent = problema
+      ? `${problema.titulo} (${problema.status} · ${problema.chamadosVinculados} chamado(s) vinculado(s))`
+      : "Nenhum problema-mestre vinculado a este chamado.";
+    caixaProb.appendChild(textoProb);
+    const selProb = document.createElement("select");
+    selProb.setAttribute("aria-label", "Problema-mestre");
+    const opt0 = document.createElement("option");
+    opt0.value = "";
+    opt0.textContent = "Selecionar problema…";
+    selProb.appendChild(opt0);
+    for (const prob of problemasAbertos || []) {
+      const opt = document.createElement("option");
+      opt.value = String(prob.id);
+      opt.textContent = `${prob.titulo} (${prob.chamadosVinculados})`;
+      selProb.appendChild(opt);
+    }
+    const btnVincular = document.createElement("button");
+    btnVincular.type = "button";
+    btnVincular.className = "secundario";
+    btnVincular.textContent = problema ? "Trocar problema" : "Vincular problema";
+    btnVincular.addEventListener("click", async () => {
+      erroProb.textContent = "";
+      try {
+        await lerJson(
+          await fetch(`/atendimento/api/chamados/${chamado.id}/problema`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ problemaId: selProb.value ? Number(selProb.value) : null }),
+          }),
+        );
+        await abrirDetalhe(chamado.id);
+      } catch (e) {
+        erroProb.textContent = e.message;
+      }
+    });
+    const inpNovoProb = document.createElement("input");
+    inpNovoProb.type = "text";
+    inpNovoProb.placeholder = "Título do novo problema (ex.: Rompimento OLT-01)";
+    inpNovoProb.maxLength = 160;
+    inpNovoProb.setAttribute("aria-label", "Título do novo problema");
+    const btnCriarProb = document.createElement("button");
+    btnCriarProb.type = "button";
+    btnCriarProb.className = "secundario";
+    btnCriarProb.textContent = "Criar e vincular problema";
+    btnCriarProb.addEventListener("click", async () => {
+      erroProb.textContent = "";
+      try {
+        const corpo = await lerJson(
+          await fetch("/atendimento/api/problemas", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ titulo: inpNovoProb.value }),
+          }),
+        );
+        await lerJson(
+          await fetch(`/atendimento/api/chamados/${chamado.id}/problema`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ problemaId: corpo.problema.id }),
+          }),
+        );
+        await abrirDetalhe(chamado.id);
+      } catch (e) {
+        erroProb.textContent = e.message;
+      }
+    });
+    caixaProb.append(selProb, btnVincular, inpNovoProb, btnCriarProb, erroProb);
+    if (problema && problema.status === "aberta") {
+      const btnResolverProb = document.createElement("button");
+      btnResolverProb.type = "button";
+      btnResolverProb.className = "secundario";
+      btnResolverProb.textContent = "Resolver problema";
+      btnResolverProb.addEventListener("click", async () => {
+        try {
+          await lerJson(await fetch(`/atendimento/api/problemas/${problema.id}/resolver`, { method: "POST" }));
+          await abrirDetalhe(chamado.id);
+        } catch (e) {
+          erroProb.textContent = e.message;
+        }
+      });
+      caixaProb.appendChild(btnResolverProb);
+    }
+    div.appendChild(caixaProb);
+  }
+
+  // ---- Anexos do chamado ----
+  {
+    const caixaAnexo = document.createElement("div");
+    caixaAnexo.className = "cartao-analise";
+    const tituloAnexo = document.createElement("h3");
+    tituloAnexo.textContent = "Anexos";
+    caixaAnexo.appendChild(tituloAnexo);
+    const inputArquivo = document.createElement("input");
+    inputArquivo.type = "file";
+    inputArquivo.accept = ".jpg,.jpeg,.png,.pdf";
+    inputArquivo.setAttribute("aria-label", "Arquivo do anexo (JPEG, PNG ou PDF)");
+    const btnAnexar = document.createElement("button");
+    btnAnexar.type = "button";
+    btnAnexar.className = "secundario";
+    btnAnexar.textContent = "Anexar arquivo";
+    const erroAnexo = document.createElement("p");
+    erroAnexo.className = "mensagem-erro";
+    erroAnexo.setAttribute("role", "alert");
+    btnAnexar.addEventListener("click", async () => {
+      erroAnexo.textContent = "";
+      const arquivo = inputArquivo.files && inputArquivo.files[0];
+      if (!arquivo) {
+        erroAnexo.textContent = "Escolha um arquivo (JPEG, PNG ou PDF).";
+        return;
+      }
+      try {
+        const form = new FormData();
+        form.append("arquivo", arquivo);
+        await lerJson(
+          await fetch(`/atendimento/api/chamados/${chamado.id}/anexos`, { method: "POST", body: form }),
+        );
+        await abrirDetalhe(chamado.id);
+      } catch (e) {
+        erroAnexo.textContent = e.message;
+      }
+    });
+    caixaAnexo.append(inputArquivo, btnAnexar, erroAnexo);
+    if (anexos && anexos.length) {
+      const ul = document.createElement("ul");
+      ul.className = "coletas-lista";
+      for (const an of anexos) {
+        const li = document.createElement("li");
+        const link = document.createElement("a");
+        link.href = `/atendimento/api/chamados/${chamado.id}/anexos/${an.id}`;
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.textContent = an.nome;
+        const meta = document.createElement("span");
+        meta.className = "chamado-meta";
+        meta.textContent = ` · ${Math.round(an.tamanhoBytes / 1024)} KB · ${an.enviadoPor} · ${formatarData(an.criadoEm)}`;
+        li.append(link, meta);
+        ul.appendChild(li);
+      }
+      caixaAnexo.appendChild(ul);
+    } else {
+      const pVazio = document.createElement("p");
+      pVazia.className = "chamado-meta";
+      pVazia.textContent = "Nenhum anexo além das fotos da triagem.";
+      caixaAnexo.appendChild(pVazio);
+    }
+    div.appendChild(caixaAnexo);
+  }
+
   // ---- Confirmação do cliente antes de finalizar ----
   if (chamado.status === "enviado" || chamado.status === "fechado") {
     const caixaConf = document.createElement("div");
@@ -1069,7 +1235,7 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
 async function abrirDetalhe(id) {
   try {
     const corpo = await lerJson(await fetch(`/atendimento/api/chamados/${id}`));
-    mostrarDetalhe(corpo.chamado, corpo.submissao, corpo.fotos, corpo.testes, corpo.fechamento, corpo.equipamento, corpo.analiseOperador, corpo.coletas, corpo.equipamentosProvedor, corpo.timeline, corpo.visitas, corpo.artigosVinculados);
+    mostrarDetalhe(corpo.chamado, corpo.submissao, corpo.fotos, corpo.testes, corpo.fechamento, corpo.equipamento, corpo.analiseOperador, corpo.coletas, corpo.equipamentosProvedor, corpo.timeline, corpo.visitas, corpo.artigosVinculados, corpo.problema, corpo.problemasAbertos, corpo.anexos, corpo.grupoNome, corpo.grupos);
     renderizarLista();
   } catch (e) {
     $("area-lista").hidden = false;
@@ -1809,6 +1975,7 @@ $("form-atribuicao").addEventListener("submit", async (evento) => {
         body: JSON.stringify({
           responsavel: $("atrib-responsavel").value.trim() || null,
           prioridade: $("atrib-prioridade").value,
+          grupoId: $("atrib-grupo").value ? Number($("atrib-grupo").value) : null,
           tipo: $("atrib-tipo").value,
         categoria: $("atrib-categoria").value || null,
         subcategoria: $("atrib-subcategoria").value || null,
@@ -1895,7 +2062,7 @@ $("form-fechamento").addEventListener("submit", async (evento) => {
     const corpo = await lerJson(
       await fetch(`/atendimento/api/chamados/${chamadoAtualId}`),
     );
-    mostrarDetalhe(corpo.chamado, corpo.submissao, corpo.fotos, corpo.testes, corpo.fechamento, corpo.equipamento, corpo.analiseOperador, corpo.coletas, corpo.equipamentosProvedor, corpo.timeline, corpo.visitas, corpo.artigosVinculados);
+    mostrarDetalhe(corpo.chamado, corpo.submissao, corpo.fotos, corpo.testes, corpo.fechamento, corpo.equipamento, corpo.analiseOperador, corpo.coletas, corpo.equipamentosProvedor, corpo.timeline, corpo.visitas, corpo.artigosVinculados, corpo.problema, corpo.problemasAbertos, corpo.anexos, corpo.grupoNome, corpo.grupos);
     await carregarLista();
   } catch (e) {
     $("fech-erro").textContent = e.message;
@@ -2274,7 +2441,36 @@ document.addEventListener("visibilitychange", () => {
 // ---- Usuário atual, menu de configurações (engrenagem) e usuários ----
 let papelAtual = "atendente";
 
+let gruposCache = [];
+
+async function carregarGrupos() {
+  try {
+    const dados = await lerJson(await fetch("/atendimento/api/grupos"));
+    gruposCache = dados.grupos || [];
+  } catch {
+    gruposCache = [];
+  }
+  for (const idSelect of ["atrib-grupo", "usuario-grupo-novo"]) {
+    const sel = $(idSelect);
+    if (!sel) continue;
+    const atual = sel.value;
+    sel.innerHTML = "";
+    const opt0 = document.createElement("option");
+    opt0.value = "";
+    opt0.textContent = "Sem grupo";
+    sel.appendChild(opt0);
+    for (const g of gruposCache) {
+      const opt = document.createElement("option");
+      opt.value = String(g.id);
+      opt.textContent = g.nome;
+      sel.appendChild(opt);
+    }
+    sel.value = atual;
+  }
+}
+
 void carregarCategorias();
+void carregarGrupos();
 
 async function carregarUsuarioAtual() {
   try {
@@ -2533,7 +2729,62 @@ function renderizarUsuarios() {
       if (aberto) painelSenha.querySelector("input").focus();
     });
 
-    li.append(avatar, identidade, papelCampo, switchBtn, acoes, painelEdicao, painelSenha);
+    const funcaoRotulos = {
+      tecnico: "Técnico de campo",
+      financeiro: "Financeiro",
+      visualizador: "Visualizador",
+    };
+    if (u.funcao) {
+      const funcaoEl = document.createElement("span");
+      funcaoEl.className = "chamado-meta";
+      const grupoDaLista = (gruposCache || []).find((g) => g.id === u.grupoId);
+      funcaoEl.textContent = `${funcaoRotulos[u.funcao] || u.funcao}${grupoDaLista ? ` · ${grupoDaLista.nome}` : ""}`;
+      identidade.appendChild(funcaoEl);
+    }
+    const funcaoCampo = document.createElement("label");
+    funcaoCampo.className = "usuario-papel-campo";
+    funcaoCampo.textContent = "Função";
+    const funcaoSelect = document.createElement("select");
+    funcaoSelect.className = "usuario-papel-select";
+    for (const [valor, rotulo] of [
+      ["", "Atendente"],
+      ["tecnico", "Técnico de campo"],
+      ["financeiro", "Financeiro"],
+      ["visualizador", "Visualizador"],
+    ]) {
+      const opt = document.createElement("option");
+      opt.value = valor;
+      opt.textContent = rotulo;
+      opt.selected = (u.funcao || "") === valor;
+      funcaoSelect.appendChild(opt);
+    }
+    funcaoSelect.addEventListener("change", () =>
+      atualizarUsuario(u.id, { funcao: funcaoSelect.value }),
+    );
+    funcaoCampo.appendChild(funcaoSelect);
+
+    const grupoCampo = document.createElement("label");
+    grupoCampo.className = "usuario-papel-campo";
+    grupoCampo.textContent = "Grupo";
+    const grupoSelect = document.createElement("select");
+    grupoSelect.className = "usuario-papel-select";
+    const optSemGrupo = document.createElement("option");
+    optSemGrupo.value = "";
+    optSemGrupo.textContent = "Sem grupo";
+    grupoSelect.appendChild(optSemGrupo);
+    for (const g of gruposCache || []) {
+      const opt = document.createElement("option");
+      opt.value = String(g.id);
+      opt.textContent = g.nome;
+      opt.selected = u.grupoId === g.id;
+      grupoSelect.appendChild(opt);
+    }
+    grupoSelect.addEventListener("change", () =>
+      atualizarUsuario(u.id, { grupoId: grupoSelect.value ? Number(grupoSelect.value) : null }),
+    );
+    grupoCampo.appendChild(grupoSelect);
+
+    li.append(avatar, identidade, papelCampo, funcaoCampo, grupoCampo, switchBtn, acoes, painelEdicao, painelSenha);
     lista.appendChild(li);
   }
 }
@@ -2579,6 +2830,8 @@ $("form-usuario").addEventListener("submit", async (evento) => {
           email: $("usuario-email-novo").value.trim(),
           senha: $("usuario-senha-nova").value,
           papel: $("usuario-papel-novo").value,
+          funcao: $("usuario-funcao-novo").value,
+          grupoId: $("usuario-grupo-novo").value ? Number($("usuario-grupo-novo").value) : null,
         }),
       }),
     );

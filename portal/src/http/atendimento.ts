@@ -22,9 +22,11 @@ import {
 } from "../infra/chamado-repository";
 import {
   buscarTenantPadrao,
+  buscarTenantPorId,
   buscarTenantPorSegredoEquipamentos,
   resolverTenantPadraoId,
 } from "../infra/tenant-repository";
+import { configSlaDoTenant } from "../application/sla";
 import { criarChamado as criarChamadoApp } from "../application/criar-chamado";
 import { fecharChamado as fecharChamadoApp } from "../application/fechar-chamado";
 import { atribuirChamado as atribuirChamadoApp } from "../application/atribuir-chamado";
@@ -35,6 +37,13 @@ import {
   listarEquipamentosProvedor,
 } from "../infra/equipamento-repository";
 import { resumoColeta } from "../application/equipamentos";
+import {
+  listarAnexosDoChamado as listarAnexosRepo,
+  listarGrupos,
+  listarProblemas,
+  buscarGrupo,
+} from "../infra/operacao-repository";
+import { resumoAnexo, resumoProblema } from "../application/operacao";
 import { resumoArtigo, resumoVisita } from "../application/servicedesk";
 import { listarArtigosDoChamado } from "../infra/kb-repository";
 import { listarVisitasDoChamado as listarVisitasDoChamadoRepo } from "../infra/visita-repository";
@@ -120,11 +129,13 @@ export async function criarChamado(
 
   const identidade = await identidadeAtendente(request, env);
   const tenantId = identidade?.tenantId ?? (await resolverTenantPadraoId(env.DB));
+  const tenantRow = await buscarTenantPorId(env.DB, tenantId).catch(() => null);
   const r = await criarChamadoApp(
     env.DB,
     corpo,
     async () => identidade?.email ?? null,
     tenantId,
+    configSlaDoTenant(tenantRow),
   );
   if (!r.ok) return erro(r.status, r.erro);
 
@@ -257,6 +268,15 @@ export async function detalharChamado(
       : null,
   });
 
+  const problemasRowsAll = await listarProblemas(env.DB, tenantId);
+  const problemaAtual = chamado.problemaId
+    ? (problemasRowsAll.find((x) => x.id === chamado.problemaId) ?? null)
+    : null;
+  const anexosRowsAll = await listarAnexosRepo(env.DB, id, tenantId);
+  const gruposRowsAll = await listarGrupos(env.DB, tenantId);
+  const grupoAtualRow = chamado.grupoId
+    ? await buscarGrupo(env.DB, chamado.grupoId, tenantId).catch(() => null)
+    : null;
   const coletasRows = await listarColetasDoChamadoRepo(env.DB, id, tenantId);
   const provedoresRows = await listarEquipamentosProvedor(env.DB, tenantId);
 
@@ -267,6 +287,11 @@ export async function detalharChamado(
     timeline: (await listarEventos(env.DB, id, tenantId)).map(resumoEvento),
     visitas: (await listarVisitasDoChamadoRepo(env.DB, id, tenantId)).map(resumoVisita),
     artigosVinculados: (await listarArtigosDoChamado(env.DB, id, tenantId)).map(resumoArtigo),
+    problema: problemaAtual ? resumoProblema(problemaAtual) : null,
+    problemasAbertos: problemasRowsAll.filter((x) => x.status === "aberta").map(resumoProblema),
+    anexos: anexosRowsAll.map(resumoAnexo),
+    grupoNome: grupoAtualRow?.nome ?? null,
+    grupos: gruposRowsAll.map((g) => ({ id: g.id, nome: g.nome })),
     equipamentosProvedor: provedoresRows.map((e) => ({
       id: e.id,
       identificacao: e.identificacao,
@@ -408,7 +433,14 @@ export async function atribuirChamado(
     corpoValido = false;
   }
 
-  const r = await atribuirChamadoApp(env.DB, chamadoId, { corpoValido, corpo }, tenantId);
+  const tenantRowAtrib = await buscarTenantPorId(env.DB, tenantId).catch(() => null);
+  const r = await atribuirChamadoApp(
+    env.DB,
+    chamadoId,
+    { corpoValido, corpo },
+    tenantId,
+    configSlaDoTenant(tenantRowAtrib),
+  );
   if (!r.ok) return erro(r.status, r.erro);
 
   await registrarAuditoria(env, request, "atribuir", chamadoId, r.prioridade);
@@ -417,6 +449,11 @@ export async function atribuirChamado(
     responsavel: r.responsavel,
     prioridade: r.prioridade,
     prazoAtendimentoEm: r.prazoAtendimentoEm,
+    tipo: r.tipo,
+    categoria: r.categoria,
+    subcategoria: r.subcategoria,
+    tags: r.tags,
+    grupoId: r.grupoId,
   });
 }
 

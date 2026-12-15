@@ -2,7 +2,9 @@ import {
   atualizarAtribuicao,
   buscarParaAtribuicao,
 } from "../infra/chamado-write-repository";
-import { PRIORIDADES, prazoSlaIso } from "../util";
+import { PRIORIDADES, horasPorPrioridade, prazoSlaIso } from "../util";
+import { buscarGrupo } from "../infra/operacao-repository";
+import { prazoComHorarioComercial, type ConfigSla } from "./sla";
 import { TIPOS_CHAMADO, lerTextoOpcional, normalizarTags } from "./validacao";
 
 /** Caso de uso: atualizar responsável/prioridade (e o prazo de SLA da criação). */
@@ -17,6 +19,7 @@ export type ResultadoAtribuirChamado =
       categoria: string | null;
       subcategoria: string | null;
       tags: string[];
+      grupoId: number | null;
     }
   | { ok: false; status: 400 | 404; erro: string };
 
@@ -34,6 +37,7 @@ export async function atribuirChamado(
   chamadoId: number,
   entrada: { corpoValido: boolean; corpo?: Record<string, unknown> },
   tenantId: number,
+  slaConfig: ConfigSla | null = null,
 ): Promise<ResultadoAtribuirChamado> {
   const atual = await buscarParaAtribuicao(db, chamadoId, tenantId);
   if (!atual) return falha(404, "Chamado não encontrado.");
@@ -91,11 +95,27 @@ export async function atribuirChamado(
     tags = lidas;
   }
 
-  if (!temResponsavel && !temPrioridade && !temTipo && !temCategoria && !temSubcategoria && !temTags) {
+  let grupoId = atual.grupoId;
+  const temGrupo = "grupoId" in corpoJson;
+  if (temGrupo) {
+    if (corpoJson.grupoId === null || corpoJson.grupoId === "") {
+      grupoId = null;
+    } else {
+      const gid = Number(corpoJson.grupoId);
+      if (!Number.isInteger(gid) || gid < 1) return falha(400, "Grupo inválido.");
+      const grupo = await buscarGrupo(db, gid, tenantId);
+      if (!grupo) return falha(404, "Grupo não encontrado.");
+      grupoId = gid;
+    }
+  }
+
+  if (!temResponsavel && !temPrioridade && !temTipo && !temCategoria && !temSubcategoria && !temTags && !temGrupo) {
     return falha(400, "Informe o responsável ou a prioridade.");
   }
 
-  const prazoAtendimentoEm = prazoSlaIso(atual.criadoEm, prioridade);
+  const prazoAtendimentoEm = slaConfig
+    ? prazoComHorarioComercial(atual.criadoEm, horasPorPrioridade(prioridade), slaConfig)
+    : prazoSlaIso(atual.criadoEm, prioridade);
   await atualizarAtribuicao(db, chamadoId, tenantId, {
     responsavel: responsavelLido,
     prioridade,
@@ -104,6 +124,7 @@ export async function atribuirChamado(
     categoria,
     subcategoria,
     tagsJson: JSON.stringify(tags),
+    grupoId,
   });
 
   return {
@@ -116,5 +137,6 @@ export async function atribuirChamado(
     categoria,
     subcategoria,
     tags,
+    grupoId,
   };
 }

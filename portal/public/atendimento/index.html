@@ -288,6 +288,9 @@
           <label class="campo">Tags (separadas por vírgula)
             <input type="text" id="atrib-tags" maxlength="300" autocomplete="off">
           </label>
+          <label class="campo">Grupo/fila
+            <select id="atrib-grupo"><option value="">Sem grupo</option></select>
+          </label>
           <button type="submit" class="secundario">Atualizar atribuição</button>
           <p class="mensagem-ok" id="atrib-ok" role="status"></p>
           <p class="mensagem-erro" id="atrib-erro" role="alert"></p>
@@ -539,6 +542,17 @@
                 <option value="atendente">Atendente</option>
                 <option value="admin">Administrador</option>
               </select>
+            </label>
+            <label class="campo">Função operacional
+              <select id="usuario-funcao-novo">
+                <option value="">Atendente (padrão)</option>
+                <option value="tecnico">Técnico de campo</option>
+                <option value="financeiro">Financeiro</option>
+                <option value="visualizador">Visualizador (somente leitura)</option>
+              </select>
+            </label>
+            <label class="campo">Grupo/fila
+              <select id="usuario-grupo-novo"><option value="">Sem grupo</option></select>
             </label>
             <div class="form-acoes">
               <button type="submit" class="botao-gradiente">Adicionar usuário</button>

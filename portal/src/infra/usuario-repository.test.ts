@@ -49,11 +49,15 @@ const ROW: UsuarioRow = {
   criado_em: "2026-12-14T10:00:00.000Z",
   atualizado_em: "2026-12-14T10:00:00.000Z",
   tenant_id: 1,
+  funcao: "",
+  grupo_id: null,
 };
 
 describe("usuario-repository", () => {
   it("resumoUsuario mapeia ativo p/ boolean e criado_em p/ criadoEm", () => {
     expect(resumoUsuario(ROW)).toEqual({
+      funcao: "",
+      grupoId: null,
       id: 3,
       nome: "Ana",
       email: "ana@provedor.ex",
@@ -80,6 +84,8 @@ describe("usuario-repository", () => {
       email: "beto@provedor.ex",
       senhaHash: "h",
       papel: "atendente",
+      funcao: "",
+      grupoId: null,
       tenantId: 1,
       agora: "2026-12-14T11:00:00.000Z",
     });
@@ -92,6 +98,8 @@ describe("usuario-repository", () => {
       "2026-12-14T11:00:00.000Z",
       "2026-12-14T11:00:00.000Z",
       1,
+      "",
+      null,
     ]);
   });
 

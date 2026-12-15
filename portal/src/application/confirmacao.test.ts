@@ -89,6 +89,8 @@ function resumo(parcial: Partial<ChamadoResumo> = {}): ChamadoResumo {
     tags: [],
     slaPausadoEm: null,
     prazoEfetivoEm: null,
+    grupoId: null,
+    problemaId: null,
     id: 31,
     protocolo: "NL-T",
     codigoContrato: "C-1",

@@ -8,6 +8,8 @@ const IDENT: Identidade = {
   nome: "Técnico",
   email: "tecnico@provedor.ex",
   papel: "atendente",
+funcao: "",
+grupoId: null,
 };
 
 function dbFalso(

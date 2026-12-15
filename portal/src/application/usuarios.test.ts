@@ -7,6 +7,8 @@ const ADMIN: Identidade = {
   nome: "Admin",
   email: "admin@provedor.ex",
   papel: "admin",
+  funcao: "",
+  grupoId: null,
   tenantId: 1,
 };
 const ATENDENTE: Identidade = {
@@ -14,6 +16,8 @@ const ATENDENTE: Identidade = {
   nome: "Atendente",
   email: "at@provedor.ex",
   papel: "atendente",
+  funcao: "",
+  grupoId: null,
   tenantId: 1,
 };
 

@@ -95,7 +95,7 @@ describe("executarCron", () => {
     const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     const { env, batches } = envFalso({ alertaTo: "dono@provedor.ex" });
-    const r = await executarCron(env, new Date("2026-12-14T03:00:00.000Z"));
+    const r = await executarCron(env, new Date("2026-12-15T03:00:00.000Z"));
     expect(r.sessoesOk).toBe(true);
     expect(r.metricasDias).toBe(1);
     expect(r.limpeza).toEqual({ chamadosRemovidos: 0, fotosRemovidas: 0 });

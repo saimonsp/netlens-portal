@@ -12,9 +12,11 @@ import {
   listarSLAVencendo,
   marcarConfirmacaoAvisada,
   marcarSLAAvisado,
+  resumoSLA,
 } from "./chamado-write-repository";
 import {
   avisarConfirmacaoPendente,
+  avisarResumoSLA,
   avisarSLAVencendo,
   enviarEmailTexto,
   montarTextoRelatorio,
@@ -106,6 +108,20 @@ export async function executarCron(env: Env, agora: Date): Promise<ResultadoCron
     }
   } catch (e) {
     console.error("cron confirmacoes lembrete: erro", e);
+  }
+
+  if (agora.getUTCDay() === 1) {
+    try {
+      const ate4h = new Date(agora.getTime() + 4 * 3600_000).toISOString();
+      const corte7d = new Date(agora.getTime() - 7 * 86_400_000).toISOString();
+      for (const tenant of tenants) {
+        const resumo = await resumoSLA(env.DB, tenant.id, agora.toISOString(), ate4h, corte7d);
+        await avisarResumoSLA(env, { tenantId: tenant.id, resumo });
+      }
+      console.log("cron sla: resumo semanal enviado");
+    } catch (e) {
+      console.error("cron sla resumo: erro", e);
+    }
   }
 
   try {

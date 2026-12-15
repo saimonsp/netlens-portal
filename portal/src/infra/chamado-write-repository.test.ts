@@ -164,6 +164,7 @@ describe("atribuicao e novo link", () => {
         categoria: "Financeiro",
         subcategoria: null,
         tags: '["boleto"]',
+        grupo_id: null,
       },
     });
     expect(await buscarParaAtribuicao(db, 4, 1)).toEqual({
@@ -175,6 +176,7 @@ describe("atribuicao e novo link", () => {
       categoria: "Financeiro",
       subcategoria: null,
       tags: ["boleto"],
+      grupoId: null,
     });
     expect(await buscarParaAtribuicao(dbFalso({ linha: null }).db, 4, 1)).toBeNull();
   });
@@ -189,6 +191,7 @@ describe("atribuicao e novo link", () => {
       categoria: null,
       subcategoria: null,
       tagsJson: "[]",
+      grupoId: null,
     });
     expect(stmts[0].binds).toEqual([
       "bob@provedor.ex",
@@ -198,6 +201,7 @@ describe("atribuicao e novo link", () => {
       null,
       null,
       "[]",
+      null,
       4,
       1,
     ]);

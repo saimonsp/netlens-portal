@@ -60,13 +60,23 @@ import {
 } from "./http/equipamentos";
 import {
   agendarVisita,
+  anexarArquivo,
   atualizarVisita,
+  baixarAnexo,
   criarArtigo,
   criarCategoria,
+  criarGrupo,
+  criarProblema,
+  guardarFuncao,
   listarAgenda,
+  listarAnexosDoChamado,
   listarArtigos,
   listarCategorias,
+  listarGrupos,
+  listarProblemas,
   listarVisitasDoChamado,
+  resolverProblema,
+  vincularProblema,
 } from "./http/servicedesk";
 import { webhookAssinatura } from "./http/assinatura";
 import { decidirCampo, listarPendentes, registrarCampo } from "./http/campo";
@@ -84,6 +94,8 @@ export default {
       if (await tenantBloqueado(request, env)) {
         return erro(403, "Assinatura bloqueada. Regularize o pagamento para continuar.");
       }
+      const negadoFuncao = await guardarFuncao(request, env);
+      if (negadoFuncao) return negadoFuncao;
 
       const acaoChamado = pathname.match(
         /^\/atendimento\/api\/chamados\/(\d+)\/(mensagens|notas|reabrir)$/,
@@ -114,6 +126,41 @@ export default {
       }
       if (coletasDoChamado && request.method === "POST") {
         return solicitarColeta(request, env, Number(coletasDoChamado[1]));
+      }
+      if (pathname === "/atendimento/api/grupos" && request.method === "GET") {
+        return listarGrupos(request, env);
+      }
+      if (pathname === "/atendimento/api/grupos" && request.method === "POST") {
+        return criarGrupo(request, env);
+      }
+      if (pathname === "/atendimento/api/problemas" && request.method === "GET") {
+        return listarProblemas(request, env);
+      }
+      if (pathname === "/atendimento/api/problemas" && request.method === "POST") {
+        return criarProblema(request, env);
+      }
+      const resolverProblemaMatch = pathname.match(
+        /^\/atendimento\/api\/problemas\/(\d+)\/resolver$/,
+      );
+      if (resolverProblemaMatch && request.method === "POST") {
+        return resolverProblema(request, env, Number(resolverProblemaMatch[1]));
+      }
+      const vincularProblemaMatch = pathname.match(
+        /^\/atendimento\/api\/chamados\/(\d+)\/problema$/,
+      );
+      if (vincularProblemaMatch && request.method === "POST") {
+        return vincularProblema(request, env, Number(vincularProblemaMatch[1]));
+      }
+      const anexosChamado = pathname.match(
+        /^\/atendimento\/api\/chamados\/(\d+)\/anexos(?:\/(\d+))?$/,
+      );
+      if (anexosChamado && request.method === "POST" && !anexosChamado[2]) {
+        return anexarArquivo(request, env, Number(anexosChamado[1]));
+      }
+      if (anexosChamado && request.method === "GET") {
+        return anexosChamado[2]
+          ? baixarAnexo(request, env, Number(anexosChamado[1]), Number(anexosChamado[2]))
+          : listarAnexosDoChamado(request, env, Number(anexosChamado[1]));
       }
       if (pathname === "/atendimento/api/categorias" && request.method === "GET") {
         return listarCategorias(request, env);

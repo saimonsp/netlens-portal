@@ -199,3 +199,35 @@ export async function avisarSLAVencendo(
   }
   await Promise.allSettled(promessas);
 }
+
+/** Resumo semanal de SLA ao provedor (segundas-feiras no Cron). */
+export async function avisarResumoSLA(
+  env: Env,
+  aviso: {
+    tenantId: number;
+    resumo: { atrasados: number; vencendo4h: number; resolvidos7d: number; backlog: number };
+  },
+): Promise<void> {
+  const tenant = await buscarTenantPorId(env.DB, aviso.tenantId).catch(() => null);
+  const r = aviso.resumo;
+  const texto =
+    `Resumo semanal de SLA do NetLens:
+` +
+    `- Em atraso: ${r.atrasados}
+- Vencendo nas próximas 4h: ${r.vencendo4h}
+` +
+    `- Resolvidos (fechamentos) nos últimos 7 dias: ${r.resolvidos7d}
+- Backlog aberto: ${r.backlog}`;
+  const promessas: Promise<void>[] = [];
+  const webhookUrl = tenant?.webhook_url?.trim() || env.WEBHOOK_URL;
+  if (webhookUrl) {
+    promessas.push(postJson(webhookUrl, { tipo: "resumo_sla_semanal", tenantId: aviso.tenantId, ...r }));
+  }
+  const emailPara = tenant?.alerta_email_to?.trim() || undefined;
+  if (emailConfigurado(env, emailPara)) {
+    promessas.push(
+      enviarEmailTexto(env, "NetLens: resumo semanal de SLA", texto, emailPara),
+    );
+  }
+  await Promise.allSettled(promessas);
+}

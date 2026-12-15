@@ -8,6 +8,7 @@ import {
   type UsuarioResumo,
 } from "../infra/usuario-repository";
 import { agoraIso, hashSenha } from "../util";
+import { buscarGrupo } from "../infra/operacao-repository";
 import type { Identidade } from "./identidade";
 import { PAPEIS, lerNome, normalizarEmail } from "./validacao";
 
@@ -54,6 +55,21 @@ export async function criarUsuario(
   const email = normalizarEmail(corpo.email);
   const senha = typeof corpo.senha === "string" ? corpo.senha : "";
   const papel = corpo.papel === undefined || corpo.papel === "" ? "atendente" : corpo.papel;
+  const FUNCOES_VALIDAS = ["", "tecnico", "financeiro", "visualizador"] as const;
+  const funcaoBruta =
+    corpo.funcao === undefined || corpo.funcao === null ? "" : corpo.funcao;
+  if (!(FUNCOES_VALIDAS as readonly string[]).includes(funcaoBruta as string)) {
+    return falha(400, "Função inválida (tecnico, financeiro ou visualizador).");
+  }
+  const funcao = funcaoBruta as string;
+  let grupoId: number | null = null;
+  if (corpo.grupoId !== undefined && corpo.grupoId !== null && corpo.grupoId !== "") {
+    const gid = Number(corpo.grupoId);
+    if (!Number.isInteger(gid) || gid < 1) return falha(400, "Grupo inválido.");
+    const grupo = await buscarGrupo(db, gid, (identidade as Identidade).tenantId);
+    if (!grupo) return falha(404, "Grupo não encontrado.");
+    grupoId = gid;
+  }
   if (!nome) return falha(400, "Informe o nome (até 80 caracteres).");
   if (!email) return falha(400, "Informe um e-mail válido.");
   if (senha.length < 8) return falha(400, "A senha precisa de ao menos 8 caracteres.");
@@ -68,12 +84,23 @@ export async function criarUsuario(
       email,
       senhaHash: await hashSenha(senha),
       papel: papel as string,
+      funcao,
+      grupoId,
       tenantId: (identidade as Identidade).tenantId,
       agora,
     });
     return {
       ok: true,
-      usuario: { id, nome, email, papel: papel as string, ativo: true, criadoEm: agora },
+      usuario: {
+        id,
+        nome,
+        email,
+        papel: papel as string,
+        funcao,
+        grupoId,
+        ativo: true,
+        criadoEm: agora,
+      },
     };
   } catch {
     return falha(409, "Já existe um usuário com este e-mail.");
@@ -119,6 +146,27 @@ export async function atualizarUsuario(
     if (typeof corpo.ativo !== "boolean") return falha(400, "ativo deve ser true ou false.");
     campos.push("ativo = ?");
     valores.push(corpo.ativo ? 1 : 0);
+  }
+  if ("funcao" in corpo) {
+    const FUNCOES_VALIDAS = ["", "tecnico", "financeiro", "visualizador"] as const;
+    if (!(FUNCOES_VALIDAS as readonly string[]).includes(corpo.funcao as string)) {
+      return falha(400, "Função inválida (tecnico, financeiro ou visualizador).");
+    }
+    campos.push("funcao = ?");
+    valores.push(corpo.funcao as string);
+  }
+  if ("grupoId" in corpo) {
+    if (corpo.grupoId === null || corpo.grupoId === "") {
+      campos.push("grupo_id = ?");
+      valores.push(null);
+    } else {
+      const gid = Number(corpo.grupoId);
+      if (!Number.isInteger(gid) || gid < 1) return falha(400, "Grupo inválido.");
+      const grupo = await buscarGrupo(db, gid, tenantId);
+      if (!grupo) return falha(404, "Grupo não encontrado.");
+      campos.push("grupo_id = ?");
+      valores.push(gid);
+    }
   }
   if ("senha" in corpo && corpo.senha !== undefined && corpo.senha !== "") {
     if (typeof corpo.senha !== "string" || corpo.senha.length < 8) {

@@ -8,6 +8,17 @@ import {
   listarCategoriasDoTenant,
   listarVisitas as listarVisitasApp,
 } from "../application/servicedesk";
+import {
+  anexarArquivo as anexarArquivoApp,
+  buscarAnexoPorId,
+  criarGrupo as criarGrupoApp,
+  criarProblema as criarProblemaApp,
+  listarAnexos as listarAnexosApp,
+  listarGruposDoTenant,
+  listarProblemasDoTenant,
+  resolverProblemaMestre,
+  vincularProblema as vincularProblemaApp,
+} from "../application/operacao";
 import type { Env } from "../env";
 import { erro, json } from "../util";
 import { identidadeAtendente } from "./auth";
@@ -110,4 +121,155 @@ export async function criarArtigo(request: Request, env: Env): Promise<Response>
   const r = await criarArtigoApp(env.DB, identidade, entrada);
   if (!r.ok) return erro(r.status, r.erro);
   return json({ artigo: r.artigo }, 201);
+}
+
+/** GET /atendimento/api/grupos */
+export async function listarGrupos(request: Request, env: Env): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await listarGruposDoTenant(env.DB, identidade);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ grupos: r.grupos });
+}
+
+/** POST /atendimento/api/grupos */
+export async function criarGrupo(request: Request, env: Env): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const entrada = await corpoJsonOpcional(request);
+  const r = await criarGrupoApp(env.DB, identidade, entrada);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ grupo: r.grupo }, 201);
+}
+
+/** GET /atendimento/api/problemas */
+export async function listarProblemas(request: Request, env: Env): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await listarProblemasDoTenant(env.DB, identidade);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ problemas: r.problemas });
+}
+
+/** POST /atendimento/api/problemas */
+export async function criarProblema(request: Request, env: Env): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const entrada = await corpoJsonOpcional(request);
+  const r = await criarProblemaApp(env.DB, identidade, entrada);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ problema: r.problema }, 201);
+}
+
+/** POST /atendimento/api/chamados/:id/problema — vincula/desvincula o problema-mestre. */
+export async function vincularProblema(
+  request: Request,
+  env: Env,
+  chamadoId: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const entrada = await corpoJsonOpcional(request);
+  const r = await vincularProblemaApp(env.DB, identidade, chamadoId, entrada);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ chamadoId: r.chamadoId, problemaId: r.problemaId });
+}
+
+/** POST /atendimento/api/problemas/:id/resolver */
+export async function resolverProblema(
+  request: Request,
+  env: Env,
+  problemaId: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await resolverProblemaMestre(env.DB, identidade, problemaId);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ id: r.id, status: r.status });
+}
+
+/** POST /atendimento/api/chamados/:id/anexos (multipart, campo "arquivo"). */
+export async function anexarArquivo(
+  request: Request,
+  env: Env,
+  chamadoId: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  let form: FormData;
+  try {
+    form = await request.formData();
+  } catch {
+    return erro(400, "Envio inválido (multipart).");
+  }
+  const bruto = form.get("arquivo");
+  if (!bruto || typeof bruto === "string") return erro(400, "Informe o arquivo (campo arquivo).");
+  const arquivo = bruto as unknown as File;
+  if (typeof arquivo.size !== "number" || typeof arquivo.arrayBuffer !== "function") {
+    return erro(400, "Arquivo inválido.");
+  }
+  const r = await anexarArquivoApp(
+    env.DB,
+    identidade,
+    chamadoId,
+    { nome: arquivo.name || "arquivo", bytes: await arquivo.arrayBuffer() },
+    env.PHOTOS,
+  );
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ anexo: r.anexo }, 201);
+}
+
+/** GET /atendimento/api/chamados/:id/anexos/:anexoId — abre/baixa o anexo no painel. */
+export async function baixarAnexo(
+  request: Request,
+  env: Env,
+  chamadoId: number,
+  anexoId: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await buscarAnexoPorId(env.DB, identidade, anexoId);
+  if (!r.ok) return erro(r.status, r.erro);
+  if (r.anexo.chamado_id !== chamadoId) return erro(404, "Anexo não encontrado.");
+  const objeto = await env.PHOTOS.get(r.anexo.r2_key);
+  if (!objeto) return erro(404, "Arquivo não encontrado no armazenamento.");
+  const headers = new Headers();
+  objeto.writeHttpMetadata(headers);
+  headers.set("content-type", r.anexo.content_type);
+  headers.set("cache-control", "private, no-store");
+  headers.set("content-disposition", `inline; filename*=UTF-8''${encodeURIComponent(r.anexo.nome)}`);
+  return new Response(objeto.body, { headers });
+}
+
+/** GET /atendimento/api/chamados/:id/anexos */
+export async function listarAnexosDoChamado(
+  request: Request,
+  env: Env,
+  chamadoId: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await listarAnexosApp(env.DB, identidade, chamadoId);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ anexos: r.anexos });
+}
+
+/**
+ * Guarda por função operacional (Sprint 3): visualizador é somente
+ * leitura; financeiro não altera chamados; técnico de campo só atua em
+ * visitas/coletas/mensagens. Retorna Response de erro ou null (libera).
+ */
+export async function guardarFuncao(request: Request, env: Env): Promise<Response | null> {
+  const identidade = await identidadeAtendente(request, env).catch(() => null);
+  if (!identidade) return null;
+  const funcao = identidade.funcao || "";
+  const metodo = request.method.toUpperCase();
+  const caminho = new URL(request.url).pathname;
+  if (funcao === "visualizador" && metodo !== "GET") {
+    return erro(403, "Perfil somente leitura: visualizador não altera chamados.");
+  }
+  if (funcao === "financeiro" && metodo !== "GET") {
+    return erro(403, "Perfil financeiro: acesso somente leitura ao painel de chamados.");
+  }
+  if (funcao === "tecnico" && metodo !== "GET") {
+    const permitido =
+      /^\/atendimento\/api\/visitas\/\d+\/(concluir|cancelar)$/.test(caminho) ||
+      /^\/atendimento\/api\/chamados\/\d+\/visitas$/.test(caminho) ||
+      /^\/atendimento\/api\/chamados\/\d+\/(coletas|mensagens|notas)$/.test(caminho);
+    if (!permitido) {
+      return erro(403, "Perfil técnico de campo: ação não permitida para este perfil.");
+    }
+  }
+  return null;
 }

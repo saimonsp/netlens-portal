@@ -6,6 +6,7 @@ import {
 import {
   PRIORIDADES,
   agoraIso,
+  horasPorPrioridade,
   gerarProtocolo,
   gerarToken,
   hashToken,
@@ -20,6 +21,7 @@ import {
   normalizarTags,
 } from "./validacao";
 import { listarCategorias } from "../infra/categoria-repository";
+import { prazoComHorarioComercial, type ConfigSla } from "./sla";
 
 /**
  * Caso de uso: criar chamado (link do cliente).
@@ -61,6 +63,7 @@ export async function criarChamado(
   entrada: unknown,
   resolverEmailResponsavel: () => Promise<string | null>,
   tenantId: number,
+  slaConfig: ConfigSla | null = null,
 ): Promise<ResultadoCriarChamado> {
   const dados = entrada as Record<string, unknown>;
   const codigoContrato = String(dados.codigoContrato ?? "").trim();
@@ -153,7 +156,9 @@ export async function criarChamado(
   // Protocolo aleatório: em colisão (raríssima), tenta de novo.
   for (let tentativa = 0; tentativa < 5; tentativa++) {
     const protocolo = gerarProtocolo();
-    const prazoAtendimentoEm = prazoSlaIso(agora, prioridade);
+    const prazoAtendimentoEm = slaConfig
+      ? prazoComHorarioComercial(agora, horasPorPrioridade(prioridade), slaConfig)
+      : prazoSlaIso(agora, prioridade);
     const idNovo = await inserirChamado(db, {
       tenantId,
       tipo,

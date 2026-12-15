@@ -57,6 +57,10 @@ describe("tenant-repository", () => {
       accessAtivo: false,
       googlePermitirCadastro: true,
       equipamentosSecret: "seg-b",
+      slaHorarioInicio: null,
+      slaHorarioFim: null,
+      slaDias: null,
+      slaFuso: null,
       trialTerminaEm: "2026-12-28T10:00:00.000Z",
       agora: "2026-12-14T10:00:00.000Z",
     });
@@ -71,6 +75,10 @@ describe("tenant-repository", () => {
       1,
       "seg-b",
       "2026-12-28T10:00:00.000Z",
+      null,
+      null,
+      null,
+      null,
       "2026-12-14T10:00:00.000Z",
       "2026-12-14T10:00:00.000Z",
     ]);

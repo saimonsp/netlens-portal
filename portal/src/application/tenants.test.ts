@@ -39,6 +39,8 @@ const ADMIN_PADRAO: Identidade = {
   nome: "Dono",
   email: "dono@provedor.ex",
   papel: "admin",
+funcao: "",
+grupoId: null,
 };
 const ADMIN_OUTRO_TENANT: Identidade = { ...ADMIN_PADRAO, tenantId: 9 };
 const ATENDENTE: Identidade = { ...ADMIN_PADRAO, usuarioId: 2, papel: "atendente" };
@@ -120,7 +122,7 @@ describe("criarTenant (application)", () => {
     });
     expect(r.primeiroAdmin).toMatchObject({ id: 55, papel: "admin", email: "beto@provedorb.ex" });
     const insertUsuario = stmts.find((s) => s.sql.includes("INSERT INTO usuarios"));
-    expect(insertUsuario?.binds[insertUsuario.binds.length - 1]).toBe(9);
+    expect(insertUsuario?.binds).toContain(9);
   });
 
   it("falha ao criar o admin -> 409", async () => {
