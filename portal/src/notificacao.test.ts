@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "./env";
 import {
   avisarVisitasPrecisando,
+  emitirEventoTenant,
   montarPayloadWebhook,
   montarTextoAviso,
   montarTextoRelatorio,
@@ -115,5 +116,59 @@ describe("avisarVisitasPrecisando (alerta diário de agenda)", () => {
       itens: [],
     });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("emitirEventoTenant (webhooks de ciclo de vida)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const envBase = {
+    DB: {
+      prepare: () => ({
+        bind: () => ({ first: async () => null }),
+        first: async () => null,
+      }),
+    },
+  };
+
+  it("sem webhook configurado: retorna false e não chama a rede", async () => {
+    const fetchMock = vi.fn(async () => new Response("{}"));
+    vi.stubGlobal("fetch", fetchMock);
+    const env = { ...envBase, WEBHOOK_URL: "" } as unknown as Env;
+    const ok = await emitirEventoTenant(env, {
+      tenantId: 1,
+      tipo: "chamado_fechado",
+      dados: { chamadoId: 7 },
+    });
+    expect(ok).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("com WEBHOOK_URL: posta {tipo, tenantId, ocorridoEm, dados} e retorna true", async () => {
+    const chamadas: { url: string; corpo: Record<string, unknown> }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: { body?: string }) => {
+        chamadas.push({ url, corpo: JSON.parse(init?.body ?? "{}") as Record<string, unknown> });
+        return new Response("{}");
+      }),
+    );
+    const env = { ...envBase, WEBHOOK_URL: "https://erp.ex/hook" } as unknown as Env;
+    const ok = await emitirEventoTenant(env, {
+      tenantId: 1,
+      tipo: "visita_reagendada",
+      dados: { visitaId: 12, visitaAnteriorId: 9 },
+    });
+    expect(ok).toBe(true);
+    expect(chamadas).toHaveLength(1);
+    expect(chamadas[0].url).toBe("https://erp.ex/hook");
+    expect(chamadas[0].corpo).toMatchObject({
+      tipo: "visita_reagendada",
+      tenantId: 1,
+      dados: { visitaId: 12, visitaAnteriorId: 9 },
+    });
+    expect(typeof chamadas[0].corpo.ocorridoEm).toBe("string");
   });
 });

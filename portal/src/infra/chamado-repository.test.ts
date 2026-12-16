@@ -111,6 +111,47 @@ describe("listarChamados (repositório)", () => {
     expect(chamadas[1].sql).toContain("token_expira_em <=");
   });
 
+  it("ordenacao criticos: pontuação SQL com binds de janela (agora/+4h/+24h) e fechados por último", async () => {
+    const agora = "2026-12-14T12:00:00.000Z";
+    const { db, chamadas } = dbFalso({ linhas: [], total: 0 });
+    const r = await listarChamados(db, { tenantId: 1,
+      ordenacao: "criticos",
+      agora,
+      limite: 5,
+      deslocamento: 0,
+    });
+    expect(r.ok).toBe(true);
+    const sql = chamadas[1].sql;
+    expect(sql).toContain("THEN -1000");
+    expect(sql).toContain("token_expira_em <=");
+    expect(sql).toContain("confirmacao_expira_em <=");
+    expect(chamadas[1].binds).toEqual([
+      1,
+      agora,
+      agora,
+      "2026-12-14T16:00:00.000Z",
+      agora,
+      "2026-12-15T12:00:00.000Z",
+      agora,
+      "2026-12-14T16:00:00.000Z",
+      agora,
+      5,
+      0,
+    ]);
+  });
+
+  it("ordenação inválida -> erro sem tocar o banco", async () => {
+    const { db, chamadas } = dbFalso({});
+    const r = await listarChamados(db, { tenantId: 1,
+      ordenacao: "aleatorio",
+      agora: "2026-12-14T12:00:00.000Z",
+      limite: 5,
+      deslocamento: 0,
+    });
+    expect(r.ok).toBe(false);
+    expect(chamadas).toHaveLength(0);
+  });
+
   it("busca vira dois LIKEs com %termo%", async () => {
     const { db, chamadas } = dbFalso({ linhas: [], total: 0 });
     await listarChamados(db, { tenantId: 1,

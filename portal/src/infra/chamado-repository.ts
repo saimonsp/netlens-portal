@@ -146,6 +146,8 @@ export interface FiltrosListagemChamados {
   status?: string | null;
   /** Instante de referência para os filtros de status (aguardando/expirado). */
   agora: string;
+  /** recentes (padrão) | antigos | sla | prioridade | criticos */
+  ordenacao?: string | null;
   limite: number;
   deslocamento: number;
 }
@@ -213,16 +215,77 @@ export async function listarChamados(
     }
   }
 
+  // Ordenação: padrão mantém recentes primeiro (compatível). "Criticos"
+  // é uma pontuação SQL: SLA vencido/vencendo, prioridade, link ou
+  // confirmação expirando, dias de espera e reincidência do contrato;
+  // fechados vão para o fim (-1000).
+  const agoraMs = new Date(filtros.agora).getTime();
+  const mais4h = new Date(agoraMs + 4 * 3600_000).toISOString();
+  const mais24h = new Date(agoraMs + 24 * 3600_000).toISOString();
+  const ORDENS: Record<string, { sql: string; binds: string[] }> = {
+    recentes: { sql: "criado_em DESC", binds: [] },
+    antigos: { sql: "criado_em ASC", binds: [] },
+    sla: {
+      sql: "(status = 'fechado') ASC, (prazo_atendimento_em IS NULL) ASC, prazo_atendimento_em ASC, criado_em ASC",
+      binds: [],
+    },
+    prioridade: {
+      sql: `(status = 'fechado') ASC,
+            CASE prioridade WHEN 'urgente' THEN 0 WHEN 'alta' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END ASC,
+            (prazo_atendimento_em IS NULL) ASC, prazo_atendimento_em ASC, criado_em ASC`,
+      binds: [],
+    },
+    criticos: {
+      sql: `(
+        CASE WHEN status = 'fechado' THEN -1000 ELSE 0 END
+        + CASE WHEN status <> 'fechado' AND prazo_atendimento_em IS NOT NULL AND prazo_atendimento_em < ? THEN 100 ELSE 0 END
+        + CASE WHEN status <> 'fechado' AND prazo_atendimento_em >= ? AND prazo_atendimento_em < ? THEN 50 ELSE 0 END
+        + CASE prioridade WHEN 'urgente' THEN 30 WHEN 'alta' THEN 15 ELSE 0 END
+        + CASE
+            WHEN status = 'aguardando' AND token_expira_em <= ? THEN 40
+            WHEN status = 'aguardando' AND token_expira_em <= ? THEN 10
+            ELSE 0
+          END
+        + CASE
+            WHEN status = 'enviado' AND confirmacao_solicitada_em IS NOT NULL AND confirmacao_resolvido IS NULL AND confirmacao_expira_em <= ? THEN 40
+            WHEN status = 'enviado' AND confirmacao_solicitada_em IS NOT NULL AND confirmacao_resolvido IS NULL AND confirmacao_expira_em <= ? THEN 20
+            ELSE 0
+          END
+        + MIN(20, MAX(0, CAST(julianday(?) - julianday(criado_em) AS INTEGER)))
+        + MAX(0, (SELECT COUNT(*) FROM chamados c2 WHERE c2.tenant_id = chamados.tenant_id AND c2.codigo_contrato = chamados.codigo_contrato) - 1) * 3
+      ) DESC,
+      (prazo_atendimento_em IS NULL) ASC, prazo_atendimento_em ASC, criado_em ASC`,
+      binds: [
+        filtros.agora,
+        filtros.agora,
+        mais4h,
+        filtros.agora,
+        mais24h,
+        filtros.agora,
+        mais4h,
+        filtros.agora,
+      ],
+    },
+  };
+  const ordenacao = filtros.ordenacao || "recentes";
+  const ordem = ORDENS[ordenacao];
+  if (!ordem) {
+    return {
+      ok: false,
+      erro: "Ordenação inválida (use recentes, antigos, sla, prioridade ou criticos).",
+    };
+  }
   const onde = condicoes.length ? `WHERE ${condicoes.join(" AND ")}` : "";
   const totalRow = await db
     .prepare(`SELECT COUNT(*) AS n FROM chamados ${onde}`)
     .bind(...binds)
     .first<{ n: number }>();
+
   const { results } = await db
     .prepare(
-      `SELECT ${COLUNAS} FROM chamados ${onde} ORDER BY criado_em DESC LIMIT ? OFFSET ?`,
+      `SELECT ${COLUNAS} FROM chamados ${onde} ORDER BY ${ordem.sql} LIMIT ? OFFSET ?`,
     )
-    .bind(...binds, filtros.limite, filtros.deslocamento)
+    .bind(...binds, ...ordem.binds, filtros.limite, filtros.deslocamento)
     .all<ChamadoRow>();
   return {
     ok: true,

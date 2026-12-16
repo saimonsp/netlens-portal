@@ -1547,3 +1547,21 @@ ul.lista-chamados li.card-chamado:hover { transform: none; }
 
 .detalhe-info-item { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .agenda-dia { min-height: 96px; }
+
+
+/* ---- Barra de ações fixa do detalhe (acesso rápido sem rolar) ---- */
+.detalhe-acoes {
+  position: sticky; top: 8px; z-index: 40;
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  background: var(--cor-cartao); border: 1px solid var(--cor-borda);
+  border-radius: 12px; padding: 8px 10px; margin: 0 0 14px;
+  box-shadow: var(--sombra);
+}
+.detalhe-acoes-info { font-weight: 700; font-size: 0.9rem; margin-right: auto; }
+.detalhe-acoes .secundario, .detalhe-acoes .botao-gradiente {
+  min-height: var(--btn-altura-peq); padding: 5px 12px; font-size: 0.85rem;
+}
+.destaque-rolagem {
+  outline: 2px solid var(--cor-destaque); outline-offset: 3px;
+  border-radius: 12px; transition: outline-color 0.4s ease;
+}

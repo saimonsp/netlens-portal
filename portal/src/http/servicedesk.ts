@@ -33,6 +33,7 @@ import {
 import { registrarTelemetriaExterna } from "../application/equipamentos";
 import { resolverTenantDoColetor } from "./equipamentos";
 import type { Env } from "../env";
+import { emitirEventoTenant } from "../notificacao";
 import { erro, json } from "../util";
 import { identidadeAtendente } from "./auth";
 
@@ -73,6 +74,19 @@ export async function agendarVisita(
   const entrada = await corpoJsonOpcional(request);
   const r = await agendarVisitaApp(env.DB, identidade, chamadoId, entrada);
   if (!r.ok) return erro(r.status, r.erro);
+  await emitirEventoTenant(env, {
+    tenantId: identidade?.tenantId ?? 1,
+    tipo: "visita_agendada",
+    dados: {
+      visitaId: r.visita.id,
+      chamadoId: r.visita.chamadoId,
+      protocolo: r.visita.protocolo,
+      tecnico: r.visita.tecnico,
+      janelaInicio: r.visita.janelaInicio,
+      janelaFim: r.visita.janelaFim,
+      reagendadaDeId: r.visita.reagendadaDeId,
+    },
+  }).catch(() => undefined);
   return json({ visita: r.visita }, 201);
 }
 
@@ -111,6 +125,20 @@ export async function reagendarVisita(
   const entrada = await corpoJsonOpcional(request);
   const r = await reagendarVisitaApp(env.DB, identidade, visitaId, entrada);
   if (!r.ok) return erro(r.status, r.erro);
+  await emitirEventoTenant(env, {
+    tenantId: identidade?.tenantId ?? 1,
+    tipo: "visita_reagendada",
+    dados: {
+      visitaAnteriorId: r.visitaAnteriorId,
+      visitaId: r.visita.id,
+      chamadoId: r.visita.chamadoId,
+      protocolo: r.visita.protocolo,
+      tecnico: r.visita.tecnico,
+      janelaInicio: r.visita.janelaInicio,
+      janelaFim: r.visita.janelaFim,
+      motivoReagendamento: r.visita.motivoReagendamento,
+    },
+  }).catch(() => undefined);
   return json({ visita: r.visita, visitaAnteriorId: r.visitaAnteriorId }, 201);
 }
 
@@ -129,6 +157,11 @@ export async function atualizarVisita(
     acao === "concluir" ? "concluida" : "cancelada",
   );
   if (!r.ok) return erro(r.status, r.erro);
+  await emitirEventoTenant(env, {
+    tenantId: identidade?.tenantId ?? 1,
+    tipo: acao === "concluir" ? "visita_concluida" : "visita_cancelada",
+    dados: { visitaId: r.id, status: r.status },
+  }).catch(() => undefined);
   return json({ id: r.id, status: r.status });
 }
 
