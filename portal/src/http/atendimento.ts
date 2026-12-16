@@ -37,6 +37,7 @@ import {
   listarEquipamentosProvedor,
 } from "../infra/equipamento-repository";
 import { resumoColeta } from "../application/equipamentos";
+import { emitirEventoTenant } from "../notificacao";
 import {
   listarAnexosDoChamado as listarAnexosRepo,
   listarGrupos,
@@ -192,6 +193,7 @@ export async function listarChamados(
     busca: params?.get("busca")?.trim() || null,
     tecnologia: params?.get("tecnologia"),
     status: params?.get("status"),
+    ordenacao: params?.get("ordenacao"),
     agora: new Date().toISOString(),
     limite,
     deslocamento,
@@ -406,6 +408,21 @@ export async function salvarFechamento(
   if (!r.ok) return erro(r.status, r.erro);
 
   await registrarAuditoria(env, request, "fechar", chamadoId, r.causaReal);
+  const resumoFechado = await buscarChamadoPorId(env.DB, chamadoId, tenantId).catch(() => null);
+  await emitirEventoTenant(env, {
+    tenantId,
+    tipo: "chamado_fechado",
+    dados: {
+      chamadoId: r.chamadoId,
+      protocolo: resumoFechado?.protocolo ?? null,
+      causaReal: r.causaReal,
+      numeroMensagens: r.numeroMensagens,
+      resumoAjudou: r.resumoAjudou,
+      fechadoEm: r.fechadoEm,
+      confirmacaoDoCliente: r.confirmacaoDoCliente,
+      finalizacaoMotivo: r.finalizacaoMotivo,
+    },
+  }).catch(() => undefined);
   return json({
     chamadoId: r.chamadoId,
     causaReal: r.causaReal,
@@ -444,6 +461,19 @@ export async function atribuirChamado(
   if (!r.ok) return erro(r.status, r.erro);
 
   await registrarAuditoria(env, request, "atribuir", chamadoId, r.prioridade);
+  const resumoAtrib = await buscarChamadoPorId(env.DB, chamadoId, tenantId).catch(() => null);
+  await emitirEventoTenant(env, {
+    tenantId,
+    tipo: "chamado_atribuido",
+    dados: {
+      chamadoId: r.chamadoId,
+      protocolo: resumoAtrib?.protocolo ?? null,
+      responsavel: r.responsavel,
+      prioridade: r.prioridade,
+      grupoId: r.grupoId,
+      prazoAtendimentoEm: r.prazoAtendimentoEm,
+    },
+  }).catch(() => undefined);
   return json({
     chamadoId: r.chamadoId,
     responsavel: r.responsavel,

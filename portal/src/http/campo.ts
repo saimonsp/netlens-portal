@@ -9,6 +9,7 @@ import {
 } from "../application/campo";
 import type { Env } from "../env";
 import { erro, json } from "../util";
+import { emitirEventoTenant } from "../notificacao";
 import { identidadeAtendente } from "./auth";
 
 /** POST /api/campo/registros — sincronização do registro coletado offline. */
@@ -47,6 +48,11 @@ export async function decidirCampo(
   const identidade = await identidadeAtendente(request, env);
   const r = await decidirRegistroDeCampo(env.DB, identidade, id, decisao);
   if (!r.ok) return erro(r.status, r.erro);
+  await emitirEventoTenant(env, {
+    tenantId: identidade?.tenantId ?? 1,
+    tipo: "registro_campo_decidido",
+    dados: { registroId: r.id, status: r.status, decisao },
+  }).catch(() => undefined);
   return json({ id: r.id, status: r.status });
 }
 

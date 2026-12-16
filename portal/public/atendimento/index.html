@@ -234,6 +234,21 @@
           <select id="filtro-categoria" aria-label="Filtrar por categoria">
             <option value="todos">Todas as categorias</option>
           </select>
+          <select id="filtro-prazo" aria-label="Filtrar por prazo de SLA">
+            <option value="todos">Todos os prazos</option>
+            <option value="vencidos">SLA vencido</option>
+            <option value="vence4h">Vence em até 4h</option>
+          </select>
+          <select id="filtro-responsavel" aria-label="Filtrar por responsável">
+            <option value="todos">Todos os responsáveis</option>
+          </select>
+          <select id="filtro-ordenacao" aria-label="Ordenar chamados">
+            <option value="criticos" selected>Mais críticos primeiro</option>
+            <option value="recentes">Mais recentes</option>
+            <option value="antigos">Mais antigos</option>
+            <option value="sla">Prazo de SLA (vencendo primeiro)</option>
+            <option value="prioridade">Prioridade</option>
+          </select>
           <button type="button" id="btn-atualizar" class="secundario">Atualizar</button>
         </div>
         <div class="visoes-rapidas" role="group" aria-label="Visões rápidas">
@@ -257,6 +272,15 @@
           <button type="button" id="btn-voltar-lista" class="secundario">‹ Voltar aos chamados</button>
           <h2 id="titulo-detalhe">Detalhe do chamado</h2>
         </div>
+        <nav class="detalhe-acoes" aria-label="Ações do chamado">
+          <span class="detalhe-acoes-info" id="detalhe-acoes-info">Chamado</span>
+          <button type="button" class="secundario" data-acao-detalhe="acao-timeline">Responder</button>
+          <button type="button" class="secundario" data-acao-detalhe="acao-visita">Visita</button>
+          <button type="button" class="secundario" data-acao-detalhe="acao-confirmacao">Confirmação</button>
+          <button type="button" class="secundario" data-acao-detalhe="acao-coleta">Coleta</button>
+          <button type="button" class="secundario" data-acao-detalhe="form-atribuicao">Atribuir</button>
+          <button type="button" class="botao-gradiente" data-acao-detalhe="form-fechamento">Finalizar</button>
+        </nav>
         <div class="detalhe-grade">
           <div id="detalhe"></div>
 

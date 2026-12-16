@@ -291,6 +291,14 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
     dl.appendChild(item);
   }
   const efetivo = statusEfetivo(chamado);
+  const infoBarra = $("detalhe-acoes-info");
+  if (infoBarra) {
+    infoBarra.textContent =
+      `${chamado.protocolo} · ${rotuloStatus(efetivo)}` +
+      (chamado.prazoAtendimentoEm && efetivo !== "fechado"
+        ? ` · SLA ${formatarData(chamado.prazoAtendimentoEm)}`
+        : "");
+  }
   const chips = document.createElement("div");
   chips.className = "detalhe-chips";
   const textosChips = [
@@ -421,6 +429,7 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
   {
     const caixaColeta = document.createElement("div");
     caixaColeta.className = "cartao-analise";
+    caixaColeta.id = "acao-coleta";
     const tituloColeta = document.createElement("h3");
     tituloColeta.textContent = "Coleta técnica de equipamentos";
     caixaColeta.appendChild(tituloColeta);
@@ -516,6 +525,7 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
   {
     const caixaTl = document.createElement("div");
     caixaTl.className = "cartao-analise";
+    caixaTl.id = "acao-timeline";
     const tituloTl = document.createElement("h3");
     tituloTl.textContent = "Linha do tempo";
     caixaTl.appendChild(tituloTl);
@@ -581,6 +591,7 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
   {
     const caixaVisita = document.createElement("div");
     caixaVisita.className = "cartao-analise";
+    caixaVisita.id = "acao-visita";
     const tituloVisita = document.createElement("h3");
     tituloVisita.textContent = "Visita técnica";
     caixaVisita.appendChild(tituloVisita);
@@ -1021,6 +1032,7 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
   if (chamado.status === "enviado" || chamado.status === "fechado") {
     const caixaConf = document.createElement("div");
     caixaConf.className = "cartao-analise confirmacao-box";
+    caixaConf.id = "acao-confirmacao";
     const tituloConf = document.createElement("h3");
     tituloConf.textContent = "Confirmação do cliente";
     caixaConf.appendChild(tituloConf);
@@ -1344,6 +1356,32 @@ async function abrirDetalhe(id) {
 }
 
 let visaoRapida = "todos";
+let ordenacaoLista = "criticos";
+
+function pontuacaoCritica(c, repeticoes) {
+  if (c.status === "fechado") return 0;
+  const agora = Date.now();
+  const prazo = c.prazoEfetivoEm ? new Date(c.prazoEfetivoEm).getTime() : null;
+  let pts = 0;
+  if (prazo !== null && prazo < agora) pts += 100;
+  else if (prazo !== null && prazo <= agora + 4 * 3600_000) pts += 50;
+  if (c.prioridade === "urgente") pts += 30;
+  else if (c.prioridade === "alta") pts += 15;
+  const tok = c.tokenExpiraEm ? new Date(c.tokenExpiraEm).getTime() : null;
+  if (c.status === "aguardando" && tok !== null) {
+    if (tok <= agora) pts += 40;
+    else if (tok <= agora + 24 * 3600_000) pts += 10;
+  }
+  if (c.status === "enviado" && c.confirmacaoSolicitadaEm && c.confirmacaoResolvido === null) {
+    const exp = c.confirmacaoExpiraEm ? new Date(c.confirmacaoExpiraEm).getTime() : null;
+    if (exp !== null && exp <= agora) pts += 40;
+    else if (exp !== null && exp <= agora + 4 * 3600_000) pts += 20;
+  }
+  const dias = Math.floor((agora - new Date(c.criadoEm).getTime()) / 86_400_000);
+  pts += Math.min(20, Math.max(0, dias));
+  pts += Math.max(0, (repeticoes || 1) - 1) * 3;
+  return pts;
+}
 
 const CATEGORIAS_PADRAO = [
   ["Rede", "Fibra"],
@@ -1760,6 +1798,9 @@ function renderizarLista() {
   const filtroTec = $("filtro-tec").value;
   const filtroTipo = $("filtro-tipo").value;
   const filtroCategoria = $("filtro-categoria").value;
+  const filtroPrazo = $("filtro-prazo")?.value || "todos";
+  const filtroResp = $("filtro-responsavel")?.value || "todos";
+  const agoraMs = Date.now();
   const filtrados = todosChamados.filter((c) => {
     const casaVisao =
       visaoRapida === "todos" ||
@@ -1778,7 +1819,15 @@ function renderizarLista() {
     const casaTipo = filtroTipo === "todos" || (c.tipo || "incidente") === filtroTipo;
     const casaCategoria =
       !filtroCategoria || filtroCategoria === "todos" || c.categoria === filtroCategoria;
-    return casaBusca && casaStatus && casaTec && casaVisao && casaTipo && casaCategoria;
+    const prazoMs = c.prazoEfetivoEm ? new Date(c.prazoEfetivoEm).getTime() : null;
+    const casaPrazo =
+      filtroPrazo === "todos" ||
+      (c.status !== "fechado" &&
+        prazoMs !== null &&
+        ((filtroPrazo === "vencidos" && prazoMs < agoraMs) ||
+          (filtroPrazo === "vence4h" && prazoMs >= agoraMs && prazoMs <= agoraMs + 4 * 3600_000)));
+    const casaResp = filtroResp === "todos" || c.responsavel === filtroResp;
+    return casaBusca && casaStatus && casaTec && casaVisao && casaTipo && casaCategoria && casaPrazo && casaResp;
   });
 
   $("chamados-contador").textContent =
@@ -1863,6 +1912,10 @@ function renderizarLista() {
       metaLinha.append(seloMeta(`prioridade ${c.prioridade}`, `badge badge-prioridade-${c.prioridade}`));
     }
     if (slaAtrasado) metaLinha.append(seloMeta("SLA em atraso", "badge badge-sla"));
+    if (pontuacaoCritica(c, repeticoes) >= 60) {
+      li.classList.add("critico");
+      metaLinha.append(seloMeta("Crítico", "badge badge-sla"));
+    }
     if (repeticoes > 1) metaLinha.append(seloMeta(`reincidente ×${repeticoes}`, "badge badge-reinc"));
 
     const tempo = document.createElement("span");
@@ -2082,10 +2135,25 @@ async function carregarLista(atualizarAutomaticamente) {
     $("erro-lista").textContent = "";
   }
   try {
-    const { chamados } = await lerJson(await fetch("/atendimento/api/chamados"));
+    const { chamados } = await lerJson(
+      await fetch(`/atendimento/api/chamados?ordenacao=${encodeURIComponent(ordenacaoLista)}`),
+    );
     const eventos = baseAlertasDefinida ? detectarNovidades(todosChamados, chamados) : [];
     todosChamados = chamados;
     baseAlertasDefinida = true;
+    const selResp = $("filtro-responsavel");
+    if (selResp) {
+      const atualResp = selResp.value;
+      const distintos = [...new Set(chamados.map((c) => c.responsavel).filter(Boolean))].sort();
+      selResp.innerHTML = '<option value="todos">Todos os responsáveis</option>';
+      for (const r of distintos) {
+        const opt = document.createElement("option");
+        opt.value = r;
+        opt.textContent = r;
+        selResp.appendChild(opt);
+      }
+      if (distintos.includes(atualResp)) selResp.value = atualResp;
+    }
     renderizarDashboard();
     renderizarLista();
     void carregarAnalytics();
@@ -2720,6 +2788,29 @@ $("busca-chamado").addEventListener("input", () => {
 $("filtro-status").addEventListener("change", () => {
   paginaAtual = 1;
   renderizarLista();
+});
+$("filtro-prazo")?.addEventListener("change", () => {
+  paginaAtual = 1;
+  renderizarLista();
+});
+$("filtro-responsavel")?.addEventListener("change", () => {
+  paginaAtual = 1;
+  renderizarLista();
+});
+$("filtro-ordenacao")?.addEventListener("change", (evento) => {
+  ordenacaoLista = evento.target.value || "criticos";
+  paginaAtual = 1;
+  void carregarLista();
+});
+document.querySelectorAll("[data-acao-detalhe]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const alvo = document.getElementById(btn.dataset.acaoDetalhe);
+    if (!alvo) return;
+    if (alvo.tagName === "DETAILS") alvo.open = true;
+    alvo.scrollIntoView({ behavior: "smooth", block: "start" });
+    alvo.classList.add("destaque-rolagem");
+    setTimeout(() => alvo.classList.remove("destaque-rolagem"), 1800);
+  });
 });
 $("filtro-tec").addEventListener("change", () => {
   paginaAtual = 1;

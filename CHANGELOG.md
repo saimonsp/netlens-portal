@@ -7,6 +7,26 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.12.0] - 2026-12-15
+
+### Adicionado
+
+- **Filtros e criticidade na lista de chamados:** ordenação no servidor
+  (mais críticos primeiro — pontuação de SLA vencido/vencendo,
+  prioridade, link/confirmação expirando, dias de espera e reincidência;
+  mais recentes/antigos/prazo de SLA/prioridade), filtros por prazo de
+  SLA (vencidos, vence em até 4h) e por responsável, selo "Crítico" e
+  borda de alerta nos cards que mais precisam de atenção.
+- **Barra de ações fixa no detalhe:** ao rolar o chamado, uma barra
+  sticky com protocolo/status/SLA e atalhos (Responder, Visita,
+  Confirmação, Coleta, Atribuir, Finalizar) leva direto à seção, sem
+  precisar caçar caixas na página.
+- **Webhooks de saída do ciclo de vida:** `chamado_atribuido`,
+  `chamado_fechado`, `visita_agendada`, `visita_reagendada`,
+  `visita_concluida`, `visita_cancelada` e `registro_campo_decidido`
+  para a URL do tenant (precedência) ou `WEBHOOK_URL`, com timeout de 3s
+  e best-effort (falha nunca derruba a ação).
+
 ## [0.11.0] - 2026-12-15
 
 ### Adicionado
