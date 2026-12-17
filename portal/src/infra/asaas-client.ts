@@ -209,3 +209,21 @@ export async function atualizarClienteAsaas(
 ): Promise<void> {
   await requisicao<unknown>(cfg, "PUT", `/customers/${encodeURIComponent(customerId)}`, dados);
 }
+
+export interface PixQrCodeAsaas {
+  encodedImage?: string;
+  payload?: string;
+  expirationDate?: string;
+}
+
+/** QR code + copia-e-cola PIX de uma cobrança (2ª via no painel). */
+export async function obterPixQrCodeAsaas(
+  cfg: AsaasConfig,
+  cobrancaId: string,
+): Promise<PixQrCodeAsaas> {
+  return requisicao<PixQrCodeAsaas>(
+    cfg,
+    "GET",
+    `/payments/${encodeURIComponent(cobrancaId)}/pixQrCode`,
+  );
+}

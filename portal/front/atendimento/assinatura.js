@@ -82,6 +82,31 @@ export async function carregarMinhaAssinatura() {
       } else {
         btn.hidden = true;
       }
+      $("mina-pix").hidden = true;
+      $("mina-pix-status").textContent = "";
+      const btnPix = $("btn-mina-pix");
+      btnPix.onclick = async () => {
+        $("mina-pix-status").textContent = "Consultando o PIX…";
+        try {
+          const pix = await lerJson(
+            await fetch(`/atendimento/api/minha-assinatura/pix?cobrancaId=${encodeURIComponent(aberta.id)}`),
+          );
+          $("mina-pix-codigo").value = pix.payload;
+          const qr = $("mina-pix-qr");
+          if (pix.encodedImage) {
+            qr.src = `data:image/png;base64,${pix.encodedImage}`;
+            qr.hidden = false;
+          } else {
+            qr.hidden = true;
+          }
+          $("mina-pix").hidden = false;
+          $("mina-pix-status").textContent = pix.expirationDate
+            ? `PIX válido até ${formatarData(pix.expirationDate)}.`
+            : "";
+        } catch (e) {
+          $("mina-pix-status").textContent = e.message;
+        }
+      };
     }
 
     const ul = $("minha-assinatura-cobrancas");
@@ -149,6 +174,14 @@ async function cancelarAssinatura() {
 export function iniciarAssinatura({ emailAtual } = {}) {
   if (typeof emailAtual === "function") obterEmail = emailAtual;
   $("btn-cancelar-assinatura")?.addEventListener("click", cancelarAssinatura);
+  $("btn-copiar-pix")?.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText($("mina-pix-codigo").value);
+      $("mina-pix-status").textContent = "Código copiado.";
+    } catch {
+      $("mina-pix-codigo").select();
+    }
+  });
   $("form-minha-assinatura-dados")?.addEventListener("submit", async (evento) => {
     evento.preventDefault();
     $("dados-ok").textContent = "";
