@@ -202,9 +202,11 @@ async function carregarSaude() {
     numServicos.className = `metrica-numero ${
       naoSaudaveis.some((s) => s.estado === "erro") ? "erro" : naoSaudaveis.length ? "aviso" : "ok"
     }`;
-    $("kpi-servicos-ruins").textContent = naoSaudaveis.length
+    const textoServicos = naoSaudaveis.length
       ? `${naoSaudaveis.length} com atenção: ${naoSaudaveis.map((s) => s.nome).join(", ")}`
       : "todos os serviços respondendo";
+    $("kpi-servicos-ruins").textContent = textoServicos;
+    $("kpi-servicos-ruins").title = textoServicos;
   } catch (e) {
     $("admin-saude").textContent = `Saúde indisponível: ${e.message || ""}`;
     const badge = $("status-db");
@@ -286,6 +288,7 @@ async function carregarDashboard() {
       .map((t) => `${t.nome}: ${t.uso.usuarios}`)
       .join(" · ");
     $("kpi-usuarios-sub").textContent = usuariosPorProvedor || "em todos os provedores";
+    $("kpi-usuarios-sub").title = usuariosPorProvedor;
     $("kpi-fotos").textContent = d.totalFotos;
     $("kpi-fotos-sub").textContent = formatarBytes(d.bytesFotos);
 
