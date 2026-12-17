@@ -192,6 +192,19 @@ async function carregarSaude() {
     const badgeSaude = $("badge-saude");
     badgeSaude.hidden = !problemas.length;
     badgeSaude.textContent = String(problemas.length);
+
+    // card de serviços no dashboard (saudáveis × não saudáveis no mesmo card)
+    const servicos = d.servicos || [];
+    const saudaveis = servicos.filter((s) => s.estado === "ok");
+    const naoSaudaveis = servicos.filter((s) => s.estado !== "ok");
+    const numServicos = $("kpi-servicos-ok");
+    numServicos.textContent = String(saudaveis.length);
+    numServicos.className = `metrica-numero ${
+      naoSaudaveis.some((s) => s.estado === "erro") ? "erro" : naoSaudaveis.length ? "aviso" : "ok"
+    }`;
+    $("kpi-servicos-ruins").textContent = naoSaudaveis.length
+      ? `${naoSaudaveis.length} com atenção: ${naoSaudaveis.map((s) => s.nome).join(", ")}`
+      : "todos os serviços respondendo";
   } catch (e) {
     $("admin-saude").textContent = `Saúde indisponível: ${e.message || ""}`;
     const badge = $("status-db");
@@ -268,6 +281,11 @@ async function carregarDashboard() {
     $("kpi-chamados").textContent = d.totalChamados;
     $("kpi-chamados-sub").textContent = "em todos os provedores";
     $("kpi-usuarios").textContent = d.totalUsuarios;
+    const usuariosPorProvedor = (d.provedores || [])
+      .filter((t) => t.uso && t.uso.usuarios > 0)
+      .map((t) => `${t.nome}: ${t.uso.usuarios}`)
+      .join(" · ");
+    $("kpi-usuarios-sub").textContent = usuariosPorProvedor || "em todos os provedores";
     $("kpi-fotos").textContent = d.totalFotos;
     $("kpi-fotos-sub").textContent = formatarBytes(d.bytesFotos);
 
