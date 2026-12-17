@@ -54,6 +54,7 @@ import {
   atualizarCobranca,
   criarAssinaturaNoAsaas,
   criarTenant,
+  historicoPagamentos,
   obterIntegracoes,
   salvarIntegracoes,
   testarIntegracaoAsaas,
@@ -429,6 +430,10 @@ export default {
     const cobrancaMatch = pathname.match(/^\/api\/admin\/tenants\/(\d+)\/cobranca$/);
     if (cobrancaMatch && request.method === "POST") {
       return atualizarCobranca(request, env, Number(cobrancaMatch[1]));
+    }
+    const historicoTenantMatch = pathname.match(/^\/api\/admin\/tenants\/(\d+)\/historico$/);
+    if (historicoTenantMatch && request.method === "GET") {
+      return historicoPagamentos(request, env, Number(historicoTenantMatch[1]));
     }
     const assinaturaTenantMatch = pathname.match(/^\/api\/admin\/tenants\/(\d+)\/assinatura$/);
     if (assinaturaTenantMatch && request.method === "POST") {

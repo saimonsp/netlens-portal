@@ -15,7 +15,7 @@ import {
 } from "../application/tenants";
 import { resolverTenantPadraoId } from "../infra/tenant-repository";
 import { listarTenantsAtivos } from "../infra/tenant-repository";
-import { assinarTenantNoAsaas } from "../application/cobranca-asaas";
+import { assinarTenantNoAsaas, historicoPagamentosDoTenant } from "../application/cobranca-asaas";
 import {
   obterIntegracoesPlataforma,
   salvarIntegracoesPlataforma,
@@ -311,6 +311,26 @@ export async function criarAssinaturaNoAsaas(
     { gatewayAssinaturaId: r.gatewayAssinaturaId, linkPagamento: r.linkPagamento },
     201,
   );
+}
+
+/**
+ * GET /api/admin/tenants/:id/historico — histórico de pagamentos do
+ * provedor (eventos do webhook + cobranças no Asaas), só daquele tenant.
+ */
+export async function historicoPagamentos(
+  request: Request,
+  env: Env,
+  tenantId: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await historicoPagamentosDoTenant(
+    env.DB,
+    await resolverConfigAsaas(env),
+    identidade,
+    tenantId,
+  );
+  if (!r.ok) return erro(r.status, r.erro);
+  return json(r.historico);
 }
 
 /** POST /api/admin/tenants/:id/bloquear|desbloquear — bloqueio manual de acesso. */

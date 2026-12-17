@@ -4,7 +4,12 @@ import {
   criarClienteAsaas,
   listarCobrancasDaAssinatura,
   type AsaasConfig,
+  type CobrancaAsaas,
 } from "../infra/asaas-client";
+import {
+  listarEventosGatewayPorTenant,
+  type EventoGateway,
+} from "../infra/config-repository";
 import {
   atualizarGatewayAssinatura,
   buscarTenantPorId,
@@ -97,4 +102,70 @@ export async function assinarTenantNoAsaas(
     if (e instanceof ErroAsaas) return falha(502, e.message);
     return falha(502, "Falha ao falar com o Asaas.");
   }
+}
+
+export interface HistoricoPagamentos {
+  tenant: {
+    id: number;
+    nome: string;
+    plano: string;
+    status: string;
+    expiraEm: string | null;
+    trialTerminaEm: string | null;
+    gatewayAssinaturaId: string | null;
+  };
+  eventos: EventoGateway[];
+  /** Cobranças reais do Asaas (null quando não foi possível consultar). */
+  cobrancas: CobrancaAsaas[] | null;
+  cobrancasErro: string | null;
+}
+
+/**
+ * Histórico de um provedor na tela Cobrança: eventos do webhook gravados
+ * localmente + cobranças da assinatura consultadas ao vivo no Asaas
+ * (quando há gateway configurado). Sempre escopado ao tenant pedido.
+ */
+export async function historicoPagamentosDoTenant(
+  db: D1Database,
+  cfg: AsaasConfig | null,
+  identidade: Identidade | null,
+  tenantId: number,
+): Promise<{ ok: true; historico: HistoricoPagamentos } | Falha> {
+  const negado = await negarSeNaoAdminDaPlataforma(db, identidade);
+  if (negado) return negado;
+  const tenant = await buscarTenantPorId(db, tenantId);
+  if (!tenant) return falha(404, "Tenant não encontrado.");
+
+  const eventos = await listarEventosGatewayPorTenant(db, tenantId).catch(() => []);
+  let cobrancas: CobrancaAsaas[] | null = null;
+  let cobrancasErro: string | null = null;
+  if (!tenant.gateway_assinatura_id) {
+    cobrancasErro = "Provedor sem assinatura no gateway.";
+  } else if (!cfg) {
+    cobrancasErro = "Asaas não configurado (Admin → Integrações).";
+  } else {
+    try {
+      cobrancas = await listarCobrancasDaAssinatura(cfg, tenant.gateway_assinatura_id);
+    } catch (e) {
+      cobrancasErro = e instanceof ErroAsaas ? e.message : "Falha ao consultar o Asaas.";
+    }
+  }
+
+  return {
+    ok: true,
+    historico: {
+      tenant: {
+        id: tenant.id,
+        nome: tenant.nome,
+        plano: tenant.plano,
+        status: tenant.assinatura_status,
+        expiraEm: tenant.assinatura_expira_em,
+        trialTerminaEm: tenant.trial_termina_em,
+        gatewayAssinaturaId: tenant.gateway_assinatura_id,
+      },
+      eventos,
+      cobrancas,
+      cobrancasErro,
+    },
+  };
 }

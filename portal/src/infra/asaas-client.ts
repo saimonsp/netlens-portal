@@ -147,6 +147,7 @@ export interface CobrancaAsaas {
   status: string;
   dueDate: string;
   paymentDate?: string | null;
+  value?: number;
   invoiceUrl?: string | null;
 }
 

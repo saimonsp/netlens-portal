@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { assinarTenantNoAsaas } from "./cobranca-asaas";
+import { assinarTenantNoAsaas, historicoPagamentosDoTenant } from "./cobranca-asaas";
 import type { Identidade } from "./identidade";
 
 const ADMIN: Identidade = {
@@ -122,6 +122,32 @@ describe("assinarTenantNoAsaas", () => {
         }),
       ).toMatchObject({ ok: false, status: 400 });
     }
+  });
+
+  it("histórico: escopado ao tenant e com cobranças do Asaas", async () => {
+    const { db, stmts } = dbFalso({
+      tenant: { ...TENANT, gateway_assinatura_id: "sub_1", plano: "basico" },
+    });
+    const { impl } = fetchSequencia([
+      {
+        data: [
+          {
+            id: "pay_1",
+            status: "RECEIVED",
+            dueDate: "2026-12-10",
+            paymentDate: "2026-12-10",
+            value: 199,
+            invoiceUrl: "https://asaas/f/1",
+          },
+        ],
+      },
+    ]);
+    const r = await historicoPagamentosDoTenant(db, CFG(impl), ADMIN, 1);
+    if (!r.ok) throw new Error(r.erro);
+    expect(r.historico.tenant.gatewayAssinaturaId).toBe("sub_1");
+    expect(r.historico.cobrancas?.[0]).toMatchObject({ id: "pay_1", value: 199 });
+    const consultaEventos = stmts.find((s) => s.sql.includes("FROM eventos_gateway WHERE tenant_id"));
+    expect(consultaEventos?.binds).toEqual([1, 50]);
   });
 
   it("erro do Asaas vira 502 com a mensagem", async () => {

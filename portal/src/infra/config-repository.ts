@@ -56,6 +56,26 @@ export interface EventoGateway {
   recebidoEm: string;
 }
 
+/** Eventos de gateway de um tenant específico (histórico do provedor). */
+export async function listarEventosGatewayPorTenant(
+  db: D1Database,
+  tenantId: number,
+  limite = 50,
+): Promise<EventoGateway[]> {
+  const { results } = await db
+    .prepare(
+      "SELECT gateway, event_id, tenant_id, recebido_em FROM eventos_gateway WHERE tenant_id = ? ORDER BY id DESC LIMIT ?",
+    )
+    .bind(tenantId, limite)
+    .all<{ gateway: string; event_id: string; tenant_id: number | null; recebido_em: string }>();
+  return results.map((r) => ({
+    gateway: r.gateway,
+    eventId: r.event_id,
+    tenantId: r.tenant_id,
+    recebidoEm: r.recebido_em,
+  }));
+}
+
 /** Últimos eventos recebidos dos gateways (mais recentes primeiro). */
 export async function listarUltimosEventosGateway(
   db: D1Database,

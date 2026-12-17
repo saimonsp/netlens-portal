@@ -559,6 +559,7 @@ function itemCobranca(t) {
   main.append(titulo, meta);
   const acoes = document.createElement("div");
   acoes.className = "admin-item-acoes";
+  acoes.appendChild(botaoSecundario("Histórico", () => abrirHistorico(t)));
   acoes.appendChild(botaoSecundario("Configurar", () => {
     mostrarSecao("sec-provedores");
     abrirConfig(t);
@@ -566,6 +567,92 @@ function itemCobranca(t) {
   li.append(avatar(t.nome), main, acoes);
   return li;
 }
+
+// ---- histórico de pagamentos de UM provedor ----
+function itemHistorico(tituloTexto, dados, badge) {
+  const li = document.createElement("li");
+  li.className = "admin-item";
+  const main = document.createElement("div");
+  main.className = "admin-item-main";
+  const titulo = document.createElement("div");
+  titulo.className = "admin-item-titulo";
+  const nome = document.createElement("span");
+  nome.textContent = tituloTexto;
+  titulo.appendChild(nome);
+  if (badge) {
+    const b = document.createElement("span");
+    b.className = "badge";
+    b.textContent = badge;
+    titulo.appendChild(b);
+  }
+  main.appendChild(titulo);
+  for (const linha of dados) {
+    const meta = document.createElement("div");
+    meta.className = "admin-item-meta";
+    meta.textContent = linha;
+    main.appendChild(meta);
+  }
+  li.appendChild(main);
+  return li;
+}
+
+const dataCurta = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString("pt-BR");
+
+async function abrirHistorico(t) {
+  const wrap = $("wrap-historico");
+  wrap.hidden = false;
+  $("hist-titulo").textContent = `Histórico de pagamentos — ${t.nome}`;
+  $("hist-resumo").textContent = "Carregando…";
+  $("hist-cobrancas").innerHTML = "";
+  $("hist-eventos").innerHTML = "";
+  wrap.scrollIntoView({ behavior: "smooth", block: "start" });
+  try {
+    const d = await lerJson(await fetch(`/api/admin/tenants/${t.id}/historico`));
+    $("hist-resumo").textContent =
+      `Plano ${d.tenant.plano || "—"} · status ${d.tenant.status}` +
+      (d.tenant.expiraEm ? ` · expira ${new Date(d.tenant.expiraEm).toLocaleString("pt-BR")}` : " · sem expiração") +
+      (d.tenant.trialTerminaEm ? ` · trial até ${dataCurta(d.tenant.trialTerminaEm.slice(0, 10))}` : "") +
+      (d.tenant.gatewayAssinaturaId ? ` · gateway ${d.tenant.gatewayAssinaturaId}` : " · sem gateway");
+
+    const ulP = $("hist-cobrancas");
+    if (d.cobrancasErro) ulP.appendChild(itemVazio(d.cobrancasErro));
+    else if (!(d.cobrancas || []).length) ulP.appendChild(itemVazio("Nenhuma cobrança no Asaas."));
+    for (const c of d.cobrancas || []) {
+      const valor = c.value !== undefined ? ` · R$ ${Number(c.value).toFixed(2)}` : "";
+      const li = itemHistorico(
+        `Venc. ${dataCurta(c.dueDate)}${valor}`,
+        [c.paymentDate ? `Pago em ${dataCurta(c.paymentDate)}` : "Em aberto / atraso"],
+        c.status,
+      );
+      if (c.invoiceUrl) {
+        const a = document.createElement("a");
+        a.className = "secundario";
+        a.href = c.invoiceUrl;
+        a.target = "_blank";
+        a.rel = "noopener";
+        a.textContent = "Fatura";
+        li.appendChild(a);
+      }
+      ulP.appendChild(li);
+    }
+
+    const ulE = $("hist-eventos");
+    if (!(d.eventos || []).length) {
+      ulE.appendChild(itemVazio("Nenhum evento recebido para este provedor."));
+    }
+    for (const ev of d.eventos || []) {
+      ulE.appendChild(
+        itemHistorico(ev.eventId, [new Date(ev.recebidoEm).toLocaleString("pt-BR")], ev.gateway),
+      );
+    }
+  } catch (e) {
+    $("hist-resumo").textContent = `Histórico indisponível: ${e.message || ""}`;
+  }
+}
+
+$("btn-fechar-historico").addEventListener("click", () => {
+  $("wrap-historico").hidden = true;
+});
 
 function preencherListaCobranca(idUl, itens, vazio) {
   const ul = $(idUl);
