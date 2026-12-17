@@ -4,6 +4,15 @@
 /* Identidade visual inspirada no padrão "NOC de provedor": navy profundo
    como cor primária, cartões arredondados e pílulas. Dois temas completos
    (claro e escuro), com o do sistema como padrão e alternância manual. */
+/* Rubik (variable, OFL) embarcada localmente: a CSP não permite fontes externas. */
+@font-face {
+  font-family: "Rubik";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/fontes/rubik-variavel.woff2") format("woff2");
+}
+
 :root {
   --cor-texto: #10233f;
   --cor-fundo: #f2f5fa;
@@ -89,7 +98,7 @@
 
 body {
   margin: 0;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: "Rubik", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   background: var(--cor-fundo);
   background-image: radial-gradient(900px 420px at 85% -5%, var(--brilho), transparent 60%);
   color: var(--cor-texto);
