@@ -709,6 +709,37 @@ document.querySelectorAll(".cob-filtro").forEach((botao) => {
   });
 });
 
+// ---- cards do dashboard levam aos dados que mostram ----
+function tornarCardClicavel(el, aoClicar) {
+  if (!el) return;
+  el.classList.add("metrica-clicavel");
+  el.setAttribute("role", "button");
+  el.tabIndex = 0;
+  el.addEventListener("click", aoClicar);
+  el.addEventListener("keydown", (evento) => {
+    if (evento.key === "Enter" || evento.key === " ") {
+      evento.preventDefault();
+      aoClicar();
+    }
+  });
+}
+
+function irParaCobranca(filtro) {
+  filtroCobranca = filtro;
+  // mostrarSecao already renders the Cobrança screen with the chosen filter.
+  mostrarSecao("sec-cobranca");
+}
+
+tornarCardClicavel($("kpi-total").closest(".metrica"), () => mostrarSecao("sec-provedores"));
+tornarCardClicavel($("kpi-emdia").closest(".metrica"), () => irParaCobranca("ativa"));
+tornarCardClicavel($("kpi-atraso").closest(".metrica"), () => irParaCobranca("past_due"));
+tornarCardClicavel($("kpi-bloqueados").closest(".metrica"), () => irParaCobranca("bloqueados"));
+tornarCardClicavel($("kpi-trial").closest(".metrica"), () => irParaCobranca("trial"));
+tornarCardClicavel($("kpi-chamados").closest(".metrica"), () => mostrarSecao("sec-provedores"));
+tornarCardClicavel($("kpi-usuarios").closest(".metrica"), () => mostrarSecao("sec-usuarios"));
+tornarCardClicavel($("kpi-fotos").closest(".metrica"), () => mostrarSecao("sec-provedores"));
+tornarCardClicavel($("kpi-servicos-ok").closest(".metrica"), () => mostrarSecao("sec-saude"));
+
 async function carregarEventosGateway() {
   const ul = $("cob-eventos");
   try {

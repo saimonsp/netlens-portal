@@ -26,6 +26,11 @@ a.menu-item { text-decoration: none; }
 .admin-item-meta { color: var(--cor-suave); font-size: 0.85rem; margin-top: 2px; }
 .admin-item-acoes { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 
+/* Cards do dashboard clicáveis: levam à tela/filtro com os dados do card. */
+.metrica-clicavel { cursor: pointer; }
+.metrica-clicavel:hover { border-color: var(--cor-destaque); }
+.metrica-clicavel:focus-visible { outline: 2px solid var(--cor-destaque); outline-offset: 2px; }
+
 /* Cards-resumo da cobrança: clicáveis, funcionam como filtro da lista. */
 .cob-filtros { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 12px 0; }
 .cob-filtro {
