@@ -13,7 +13,11 @@ import {
   listarUsuariosDoTenant as listarUsuariosDoTenantApp,
   resumoPlataforma,
 } from "../application/tenants";
-import { resolverTenantPadraoId } from "../infra/tenant-repository";
+import { buscarTenantPorId, resolverTenantPadraoId } from "../infra/tenant-repository";
+import {
+  listarEntregasDoTenant,
+  reenviarEntregaDoTenant,
+} from "../application/webhooks";
 import { listarTenantsAtivos } from "../infra/tenant-repository";
 import { assinarTenantNoAsaas, historicoPagamentosDoTenant } from "../application/cobranca-asaas";
 import {
@@ -23,7 +27,7 @@ import {
 } from "../application/integracoes-plataforma";
 import { resolverConfigAsaas, resolverTokenWebhookAsaas } from "../infra/asaas-client";
 import { servirAsset } from "./assets";
-import { erro, json } from "../util";
+import { erro, htmlSeguro, json } from "../util";
 
 async function corpoJsonOpcional(
   request: Request,
@@ -93,9 +97,9 @@ export async function paginaAdmin(request: Request, env: Env): Promise<Response>
   }
   const plataforma = await identidadePlataforma(request, env);
   if (!plataforma) {
-    return new Response(
+    return htmlSeguro(
       "<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Acesso negado — NetLens</title></head><body><h1>Acesso negado</h1><p>Esta área é só para o administrador da plataforma.</p><p><a href=\"/\">Voltar ao painel</a></p></body></html>",
-      { status: 403, headers: { "content-type": "text/html; charset=utf-8" } },
+      403,
     );
   }
   return servirAsset(env, new URL("/admin.html", request.url));
@@ -407,4 +411,37 @@ export async function definirAtivoUsuario(
   );
   if (!r.ok) return erro(r.status, r.erro);
   return json({ id: r.id, ativo: r.ativo });
+}
+
+/** GET /api/admin/tenants/:id/webhook-entregas — últimas entregas do webhook. */
+export async function listarEntregasWebhook(
+  request: Request,
+  env: Env,
+  tenantId: number,
+): Promise<Response> {
+  const plataforma = await identidadePlataforma(request, env);
+  if (!plataforma) {
+    const identidade = await identidadeAtendente(request, env);
+    return identidade ? erro(403, "Só o administrador da plataforma.") : erro(401, "Não autenticado.");
+  }
+  const tenant = await buscarTenantPorId(env.DB, tenantId).catch(() => null);
+  if (!tenant) return erro(404, "Tenant não encontrado.");
+  return json({ entregas: await listarEntregasDoTenant(env.DB, tenantId) });
+}
+
+/** POST /api/admin/tenants/:id/webhook-entregas/:entregaId/reenviar */
+export async function reenviarEntregaWebhook(
+  request: Request,
+  env: Env,
+  tenantId: number,
+  entregaId: number,
+): Promise<Response> {
+  const plataforma = await identidadePlataforma(request, env);
+  if (!plataforma) {
+    const identidade = await identidadeAtendente(request, env);
+    return identidade ? erro(403, "Só o administrador da plataforma.") : erro(401, "Não autenticado.");
+  }
+  const ok = await reenviarEntregaDoTenant(env.DB, tenantId, entregaId, new Date().toISOString());
+  if (!ok) return erro(404, "Entrega não encontrada ou já entregue.");
+  return json({ ok: true });
 }

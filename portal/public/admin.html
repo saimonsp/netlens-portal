@@ -232,8 +232,11 @@
             <label class="campo">WhatsApp (DDI+DDD+número)
               <input type="text" id="adm-whatsapp" maxlength="20" autocomplete="off" placeholder="5516999999999">
             </label>
-            <label class="campo">Webhook URL (alertas)
+            <label class="campo">Webhook URL (alertas e eventos ao ERP)
               <input type="text" id="adm-webhook" maxlength="300" autocomplete="off">
+            </label>
+            <label class="campo">Segredo do webhook (vazio = manter o atual)
+              <input type="password" id="adm-webhook-secret" autocomplete="new-password" placeholder="Assina os eventos com HMAC-SHA256">
             </label>
             <label class="campo">URL de medição (vazia = este portal)
               <input type="text" id="adm-medicao" maxlength="300" autocomplete="off">
@@ -272,6 +275,10 @@
             <div class="admin-acoes-form">
               <button type="submit" class="botao-gradiente">Salvar configuração</button>
             </div>
+
+            <h3>Entregas do webhook (últimas 10)</h3>
+            <ul id="adm-entregas" class="admin-lista"></ul>
+            <p id="adm-entregas-vazia" class="chamado-meta">Nenhuma entrega registrada ainda.</p>
 
             <fieldset class="grupo-config">
               <legend>Cobrança deste provedor</legend>

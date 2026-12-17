@@ -12,6 +12,7 @@ export interface TenantRow {
   asn: string;
   whatsapp_number: string | null;
   webhook_url: string | null;
+  webhook_secret: string | null;
   medicao_url: string | null;
   access_ativo: number;
   google_permitir_cadastro: number;
@@ -34,7 +35,7 @@ export interface TenantRow {
 }
 
 const COLUNAS =
-  "id, nome, slug, asn, whatsapp_number, webhook_url, medicao_url, access_ativo, google_permitir_cadastro, equipamentos_secret, plano, assinatura_status, trial_termina_em, assinatura_expira_em, gateway_assinatura_id, gateway_evento_em, alerta_email_to, alerta_whatsapp_to, sla_horario_inicio, sla_horario_fim, sla_dias, sla_fuso, ativo, criado_em, atualizado_em";
+  "id, nome, slug, asn, whatsapp_number, webhook_url, webhook_secret, medicao_url, access_ativo, google_permitir_cadastro, equipamentos_secret, plano, assinatura_status, trial_termina_em, assinatura_expira_em, gateway_assinatura_id, gateway_evento_em, alerta_email_to, alerta_whatsapp_to, sla_horario_inicio, sla_horario_fim, sla_dias, sla_fuso, ativo, criado_em, atualizado_em";
 
 /** Tenant-semente: primeiro ativo por id (o provedor atual). */
 export async function buscarTenantPadrao(db: D1Database): Promise<TenantRow | null> {
@@ -250,6 +251,7 @@ export interface ConfigTenantDados {
   slaDias: string | null;
   slaFuso: string | null;
   equipamentosSecret: string | null;
+  webhookSecret: string | null;
   agora: string;
 }
 
@@ -266,6 +268,7 @@ export async function atualizarConfigTenant(
          alerta_email_to = ?, alerta_whatsapp_to = ?,
          sla_horario_inicio = ?, sla_horario_fim = ?, sla_dias = ?, sla_fuso = ?,
          equipamentos_secret = COALESCE(?, equipamentos_secret),
+         webhook_secret = COALESCE(?, webhook_secret),
          atualizado_em = ?
        WHERE id = ?`,
     )
@@ -284,6 +287,7 @@ export async function atualizarConfigTenant(
       dados.slaDias,
       dados.slaFuso,
       dados.equipamentosSecret,
+      dados.webhookSecret,
       dados.agora,
       id,
     )

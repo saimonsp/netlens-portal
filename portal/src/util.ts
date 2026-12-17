@@ -4,7 +4,28 @@ export function json(data: unknown, status = 200): Response {
     headers: {
       "content-type": "application/json; charset=utf-8",
       "x-content-type-options": "nosniff",
+      "x-frame-options": "DENY",
       "cache-control": "no-store",
+    },
+  });
+}
+
+/**
+ * Resposta HTML com cabeçalhos de segurança padrão: anti-clickjacking,
+ * referrer oculto e CSP restritiva (scripts/estilos locais; nada externo).
+ */
+export function htmlSeguro(corpo: string, status = 200): Response {
+  return new Response(corpo, {
+    status,
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "x-content-type-options": "nosniff",
+      "x-frame-options": "DENY",
+      "referrer-policy": "no-referrer",
+      "content-security-policy":
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
+        "img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; " +
+        "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
     },
   });
 }
