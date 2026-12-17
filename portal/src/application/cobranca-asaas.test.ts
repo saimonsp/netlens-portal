@@ -6,6 +6,7 @@ import {
   cancelarMinhaAssinatura,
   historicoPagamentosDoTenant,
   minhaAssinaturaDoTenant,
+  obterPixDaCobranca,
 } from "./cobranca-asaas";
 import type { Identidade } from "./identidade";
 
@@ -375,5 +376,48 @@ describe("atualizarDadosDeCobranca", () => {
       "GET https://asaas.ex/v3/subscriptions/sub_1",
       "PUT https://asaas.ex/v3/customers/cus_1",
     ]);
+  });
+});
+
+describe("obterPixDaCobranca (2ª via PIX)", () => {
+  const TENANT_GW = { ...TENANT, gateway_assinatura_id: "sub_1" };
+
+  it("403 não-admin; 409 sem gateway; 503 sem Asaas; 400 id inválido", async () => {
+    const { impl } = fetchSequencia([]);
+    const cfg = CFG(impl);
+    expect(
+      await obterPixDaCobranca(dbSelfService().db, cfg, { ...ADMIN, papel: "atendente" }, "pay_1"),
+    ).toMatchObject({ ok: false, status: 403 });
+    expect(await obterPixDaCobranca(dbSelfService().db, cfg, ADMIN, "pay_1")).toMatchObject({
+      ok: false,
+      status: 409,
+    });
+    expect(
+      await obterPixDaCobranca(dbSelfService({ tenant: TENANT_GW }).db, null, ADMIN, "pay_1"),
+    ).toMatchObject({ ok: false, status: 503 });
+    expect(
+      await obterPixDaCobranca(dbSelfService({ tenant: TENANT_GW }).db, cfg, ADMIN, "###"),
+    ).toMatchObject({ ok: false, status: 400 });
+  });
+
+  it("404 se a cobrança não é da assinatura do provedor (anti-IDOR)", async () => {
+    const { impl } = fetchSequencia([{ data: [{ id: "pay_outra" }] }]);
+    expect(
+      await obterPixDaCobranca(dbSelfService({ tenant: TENANT_GW }).db, CFG(impl), ADMIN, "pay_1"),
+    ).toMatchObject({ ok: false, status: 404 });
+  });
+
+  it("409/404 quando não há PIX; sucesso devolve payload e QR", async () => {
+    const { impl } = fetchSequencia([
+      { data: [{ id: "pay_1" }] },
+      { encodedImage: "iVBOR", payload: "00020126PIX", expirationDate: "2026-12-18T12:00:00Z" },
+    ]);
+    const r = await obterPixDaCobranca(
+      dbSelfService({ tenant: TENANT_GW }).db,
+      CFG(impl),
+      ADMIN,
+      "pay_1",
+    );
+    expect(r).toMatchObject({ ok: true, payload: "00020126PIX", encodedImage: "iVBOR" });
   });
 });

@@ -7,6 +7,16 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.22.0] - 2026-12-17
+
+### Adicionado
+
+- **2ª via PIX no pagamento em aberto:** o card da cobrança pendente em
+  Minha assinatura mostra o QR code e o código PIX copia-e-cola (com
+  validade), consultados no Asaas sob demanda. A cobrança é validada
+  contra a assinatura do próprio provedor antes da consulta (id de outro
+  provedor responde 404).
+
 ## [0.21.0] - 2026-12-17
 
 ### Adicionado

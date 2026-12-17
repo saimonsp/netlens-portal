@@ -29,6 +29,7 @@ import {
   atualizarDadosDeCobranca,
   cancelarMinhaAssinatura,
   minhaAssinaturaDoTenant,
+  obterPixDaCobranca,
 } from "../application/cobranca-asaas";
 import { resolverConfigAsaas } from "../infra/asaas-client";
 import {
@@ -477,4 +478,14 @@ export async function atualizarDadosCobranca(request: Request, env: Env): Promis
   const r = await atualizarDadosDeCobranca(env.DB, cfg, identidade, entrada);
   if (!r.ok) return erro(r.status, r.erro);
   return json({ ok: true });
+}
+
+/** GET /atendimento/api/minha-assinatura/pix?cobrancaId= — 2ª via PIX. */
+export async function pixDaMinhaCobranca(request: Request, env: Env): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const cfg = await resolverConfigAsaas(env);
+  const url = new URL(request.url);
+  const r = await obterPixDaCobranca(env.DB, cfg, identidade, url.searchParams.get("cobrancaId") ?? "");
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ payload: r.payload, encodedImage: r.encodedImage, expirationDate: r.expirationDate });
 }

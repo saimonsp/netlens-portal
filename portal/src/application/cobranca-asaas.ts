@@ -4,6 +4,7 @@ import {
   atualizarFormaPagamentoAsaas,
   cancelarAssinaturaAsaas,
   obterAssinaturaAsaas,
+  obterPixQrCodeAsaas,
   criarAssinaturaAsaas,
   criarClienteAsaas,
   listarCobrancasDaAssinatura,
@@ -403,4 +404,47 @@ export async function atualizarDadosDeCobranca(
     return falha(502, "Falha ao falar com o Asaas.");
   }
   return { ok: true };
+}
+
+/**
+ * PIX (QR + copia-e-cola) de uma cobrança da própria assinatura: a
+ * cobrança é validada contra a lista do gateway do tenant antes de
+ * consultar (nada de id de outro provedor).
+ */
+export async function obterPixDaCobranca(
+  db: D1Database,
+  cfg: AsaasConfig | null,
+  identidade: Identidade | null,
+  cobrancaIdBruta: string,
+): Promise<{ ok: true; payload: string; encodedImage: string | null; expirationDate: string | null } | Falha> {
+  if (!identidade) return falha(401, "Não autenticado.");
+  if (identidade.papel !== "admin") {
+    return falha(403, "Só o administrador do provedor consulta o pagamento.");
+  }
+  const tenant = await buscarTenantPorId(db, identidade.tenantId);
+  if (!tenant) return falha(404, "Provedor não encontrado.");
+  if (!tenant.gateway_assinatura_id) return falha(409, "Sem assinatura no gateway.");
+  if (!cfg) return falha(503, "Asaas não configurado pela plataforma.");
+  const cobrancaId = String(cobrancaIdBruta ?? "").trim();
+  if (!/^[A-Za-z0-9_-]{3,40}$/.test(cobrancaId)) return falha(400, "Cobrança inválida.");
+
+  try {
+    const cobrancas = await listarCobrancasDaAssinatura(cfg, tenant.gateway_assinatura_id);
+    if (!cobrancas.some((c) => c.id === cobrancaId)) {
+      return falha(404, "Cobrança não encontrada para este provedor.");
+    }
+    const pix = await obterPixQrCodeAsaas(cfg, cobrancaId);
+    if (!pix.payload) {
+      return falha(404, "Esta cobrança não tem PIX disponível (talvez já paga ou outro meio).");
+    }
+    return {
+      ok: true,
+      payload: pix.payload,
+      encodedImage: pix.encodedImage ?? null,
+      expirationDate: pix.expirationDate ?? null,
+    };
+  } catch (e) {
+    if (e instanceof ErroAsaas) return falha(502, e.message);
+    return falha(502, "Falha ao falar com o Asaas.");
+  }
 }

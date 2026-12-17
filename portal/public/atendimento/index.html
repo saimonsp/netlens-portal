@@ -853,7 +853,18 @@
           <span id="mina-aberto-selo" class="badge badge-aguardando">Aguardando</span>
         </div>
         <p id="mina-aberto-texto" class="chamado-meta"></p>
-        <p><a id="mina-aberto-pagar" class="botao-gradiente" href="#" target="_blank" rel="noopener">Pagar agora</a></p>
+        <p>
+          <a id="mina-aberto-pagar" class="botao-gradiente" href="#" target="_blank" rel="noopener">Pagar agora</a>
+          <button type="button" id="btn-mina-pix" class="secundario">PIX copia e cola</button>
+        </p>
+        <div id="mina-pix" hidden>
+          <img id="mina-pix-qr" alt="QR code PIX da cobrança" style="max-width:180px;border-radius:10px">
+          <label class="campo">PIX copia e cola
+            <input type="text" id="mina-pix-codigo" readonly>
+          </label>
+          <button type="button" id="btn-copiar-pix" class="secundario">Copiar código</button>
+          <p id="mina-pix-status" class="mensagem-ok" role="status"></p>
+        </div>
       </div>
 
       <div class="cartao">
