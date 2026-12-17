@@ -13,6 +13,9 @@
 > **“executar plano”** retoma lá. Este arquivo segue como handoff do piloto.
 > ⚠️ O “aplicação PARADA” abaixo está desatualizado: em 2026-12-14 o
 > servidor estava no ar na 8899 — confira a porta ao retomar.
+> ⚠️ Também desatualizado: o projeto **é** um repositório git (branch
+> `develop` de integração, `main` de releases) e os testes já passam de
+> 200. Estado atual na seção 7 do `plano-saas.md` e no `AGENTS.md`.
 
 ## Estado atual (conferido em 2026-12-13)
 
