@@ -7,6 +7,21 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.18.0] - 2026-12-17
+
+### Adicionado
+
+- **Melhorias de usabilidade (P0 da análise de UX):** filtros recolhíveis
+  no celular com contador de ativos (busca, visões e ordenação sempre
+  visíveis), alvos de toque de 44px em telas touch (24px para caixas de
+  seleção), esqueleto de carregamento na lista e botões em estado ocupado
+  ("Salvando…"/"Finalizando…") durante atribuição e finalização.
+
+### Alterado
+
+- Ação "Atualizar" única (removida a duplicata da barra de filtros) e
+  datas do filtro com rótulos visíveis "De" e "Até".
+
 ## [0.17.0] - 2026-12-17
 
 ### Adicionado
