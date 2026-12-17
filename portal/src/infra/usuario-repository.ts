@@ -53,6 +53,22 @@ export async function contarUsuarios(db: D1Database): Promise<number> {
   return row?.n ?? 0;
 }
 
+/** Usuários ativos × inativos (dashboard da plataforma). */
+export async function contarUsuariosPorAtivo(
+  db: D1Database,
+): Promise<{ ativos: number; inativos: number }> {
+  const { results } = await db
+    .prepare("SELECT ativo, COUNT(*) AS n FROM usuarios GROUP BY ativo")
+    .all<{ ativo: number; n: number }>();
+  let ativos = 0;
+  let inativos = 0;
+  for (const r of results) {
+    if (r.ativo === 1) ativos += r.n;
+    else inativos += r.n;
+  }
+  return { ativos, inativos };
+}
+
 export async function buscarUsuarioPorEmail(
   db: D1Database,
   email: string,

@@ -16,6 +16,7 @@ import {
   apagarSessoesDoUsuario,
   atualizarAtivoUsuario,
   buscarUsuarioPorId,
+  contarUsuariosPorAtivo,
   listarUsuarios as listarUsuariosRepo,
   resumoUsuario,
 } from "../infra/usuario-repository";
@@ -474,6 +475,8 @@ export async function resumoPlataforma(
       emTrial: number;
       totalChamados: number;
       totalUsuarios: number;
+      usuariosAtivos: number;
+      usuariosInativos: number;
       totalFotos: number;
       bytesFotos: number;
       provedores: ProvedorComUso[];
@@ -517,6 +520,7 @@ export async function resumoPlataforma(
       },
     };
   });
+  const usuarios = await contarUsuariosPorAtivo(db);
   return {
     ok: true,
     totalProvedores: await contarTenants(db),
@@ -527,6 +531,8 @@ export async function resumoPlataforma(
     emTrial,
     totalChamados,
     totalUsuarios,
+    usuariosAtivos: usuarios.ativos,
+    usuariosInativos: usuarios.inativos,
     totalFotos,
     bytesFotos,
     provedores,

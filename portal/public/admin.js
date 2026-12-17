@@ -300,12 +300,8 @@ async function carregarDashboard() {
     $("kpi-chamados").textContent = d.totalChamados;
     $("kpi-chamados-sub").textContent = "em todos os provedores";
     $("kpi-usuarios").textContent = d.totalUsuarios;
-    const usuariosPorProvedor = (d.provedores || [])
-      .filter((t) => t.uso && t.uso.usuarios > 0)
-      .map((t) => `${t.nome}: ${t.uso.usuarios}`)
-      .join(" · ");
-    $("kpi-usuarios-sub").textContent = usuariosPorProvedor || "em todos os provedores";
-    $("kpi-usuarios-sub").title = usuariosPorProvedor;
+    $("kpi-usuarios-sub").textContent =
+      `${d.usuariosAtivos ?? 0} ativos · ${d.usuariosInativos ?? 0} inativos`;
     $("kpi-fotos").textContent = d.totalFotos;
     $("kpi-fotos-sub").textContent = formatarBytes(d.bytesFotos);
 
