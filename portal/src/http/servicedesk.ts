@@ -26,6 +26,7 @@ import {
 } from "../application/automacoes";
 import {
   assinarProprioTenantNoAsaas,
+  atualizarDadosDeCobranca,
   cancelarMinhaAssinatura,
   minhaAssinaturaDoTenant,
 } from "../application/cobranca-asaas";
@@ -464,6 +465,16 @@ export async function cancelarAssinaturaDoProvedor(request: Request, env: Env): 
   const identidade = await identidadeAtendente(request, env);
   const cfg = await resolverConfigAsaas(env);
   const r = await cancelarMinhaAssinatura(env.DB, cfg, identidade);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ ok: true });
+}
+
+/** POST /atendimento/api/minha-assinatura/dados-cobranca — corrige e-mail/CPF/forma. */
+export async function atualizarDadosCobranca(request: Request, env: Env): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const cfg = await resolverConfigAsaas(env);
+  const entrada = await corpoJsonOpcional(request);
+  const r = await atualizarDadosDeCobranca(env.DB, cfg, identidade, entrada);
   if (!r.ok) return erro(r.status, r.erro);
   return json({ ok: true });
 }

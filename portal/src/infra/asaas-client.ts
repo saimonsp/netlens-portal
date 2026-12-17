@@ -168,3 +168,44 @@ export async function listarCobrancasDaAssinatura(
 export async function cancelarAssinaturaAsaas(cfg: AsaasConfig, id: string): Promise<void> {
   await requisicao<unknown>(cfg, "DELETE", `/subscriptions/${encodeURIComponent(id)}`);
 }
+
+export interface AssinaturaDetalheAsaas {
+  id: string;
+  status: string;
+  customer?: string;
+  billingType?: string;
+  value?: number;
+  nextDueDate?: string;
+}
+
+/** Assinatura com o cliente vinculado (para atualizar dados de cobrança). */
+export async function obterAssinaturaAsaas(
+  cfg: AsaasConfig,
+  id: string,
+): Promise<AssinaturaDetalheAsaas> {
+  return requisicao<AssinaturaDetalheAsaas>(
+    cfg,
+    "GET",
+    `/subscriptions/${encodeURIComponent(id)}`,
+  );
+}
+
+/** Troca a forma de pagamento da assinatura (PIX, BOLETO, CREDIT_CARD...). */
+export async function atualizarFormaPagamentoAsaas(
+  cfg: AsaasConfig,
+  id: string,
+  billingType: string,
+): Promise<void> {
+  await requisicao<unknown>(cfg, "PUT", `/subscriptions/${encodeURIComponent(id)}`, {
+    billingType,
+  });
+}
+
+/** Atualiza os dados do cliente no Asaas (e-mail e/ou CPF/CNPJ). */
+export async function atualizarClienteAsaas(
+  cfg: AsaasConfig,
+  customerId: string,
+  dados: { email?: string; cpfCnpj?: string },
+): Promise<void> {
+  await requisicao<unknown>(cfg, "PUT", `/customers/${encodeURIComponent(customerId)}`, dados);
+}

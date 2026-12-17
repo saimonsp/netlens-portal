@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   assinarProprioTenantNoAsaas,
   assinarTenantNoAsaas,
+  atualizarDadosDeCobranca,
   cancelarMinhaAssinatura,
   historicoPagamentosDoTenant,
   minhaAssinaturaDoTenant,
@@ -314,5 +315,65 @@ describe("cancelarMinhaAssinatura", () => {
     expect(chamadas[0]).toBe("DELETE https://asaas.ex/v3/subscriptions/sub_1");
     const upd = stmts.find((s) => s.sql.includes("gateway_assinatura_id = NULL"));
     expect(upd?.binds).toEqual([expect.any(String), 1]);
+  });
+});
+
+describe("atualizarDadosDeCobranca", () => {
+  it("403 não-admin; 409 sem gateway; 503 sem Asaas; 400 sem campo/e-mail inválido", async () => {
+    const { impl } = fetchSequencia([]);
+    const cfg = CFG(impl);
+    expect(
+      await atualizarDadosDeCobranca(dbSelfService().db, cfg, { ...ADMIN, papel: "atendente" }, { corpoValido: true, corpo: { email: "a@b.c" } }),
+    ).toMatchObject({ ok: false, status: 403 });
+    expect(
+      await atualizarDadosDeCobranca(dbSelfService().db, cfg, ADMIN, { corpoValido: true, corpo: { email: "a@b.c" } }),
+    ).toMatchObject({ ok: false, status: 409 });
+    expect(
+      await atualizarDadosDeCobranca(
+        dbSelfService({ tenant: { ...TENANT, gateway_assinatura_id: "sub_1" } }).db,
+        null,
+        ADMIN,
+        { corpoValido: true, corpo: { email: "a@b.c" } },
+      ),
+    ).toMatchObject({ ok: false, status: 503 });
+    expect(
+      await atualizarDadosDeCobranca(
+        dbSelfService({ tenant: { ...TENANT, gateway_assinatura_id: "sub_1" } }).db,
+        cfg,
+        ADMIN,
+        { corpoValido: true, corpo: {} },
+      ),
+    ).toMatchObject({ ok: false, status: 400 });
+    expect(
+      await atualizarDadosDeCobranca(
+        dbSelfService({ tenant: { ...TENANT, gateway_assinatura_id: "sub_1" } }).db,
+        cfg,
+        ADMIN,
+        { corpoValido: true, corpo: { email: "invalido" } },
+      ),
+    ).toMatchObject({ ok: false, status: 400, erro: "E-mail inválido." });
+  });
+
+  it("sucesso: troca a forma, busca o cliente e atualiza e-mail/CPF no Asaas", async () => {
+    const chamadas: string[] = [];
+    const impl = (async (url: string, init?: { method?: string }) => {
+      chamadas.push(`${init?.method ?? "GET"} ${url}`);
+      if ((init?.method ?? "GET") === "GET") {
+        return new Response(JSON.stringify({ id: "sub_1", status: "ACTIVE", customer: "cus_1" }), { status: 200 });
+      }
+      return new Response("{}", { status: 200 });
+    }) as unknown as typeof fetch;
+    const r = await atualizarDadosDeCobranca(
+      dbSelfService({ tenant: { ...TENANT, gateway_assinatura_id: "sub_1" } }).db,
+      CFG(impl),
+      ADMIN,
+      { corpoValido: true, corpo: { formaPagamento: "pix", email: "Novo@EX.com", cpfCnpj: "123.456.789-09" } },
+    );
+    expect(r).toEqual({ ok: true });
+    expect(chamadas).toEqual([
+      "PUT https://asaas.ex/v3/subscriptions/sub_1",
+      "GET https://asaas.ex/v3/subscriptions/sub_1",
+      "PUT https://asaas.ex/v3/customers/cus_1",
+    ]);
   });
 });

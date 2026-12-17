@@ -120,6 +120,7 @@ export async function carregarMinhaAssinatura() {
 
     $("wrap-minha-assinatura-form").hidden = !!a.gatewayAssinaturaId;
     $("btn-cancelar-assinatura").hidden = !a.gatewayAssinaturaId;
+    $("wrap-minha-assinatura-dados").hidden = !a.gatewayAssinaturaId;
     if (!$("mina-email").value) $("mina-email").value = obterEmail() || "";
   } catch (e) {
     status.textContent = e.message;
@@ -142,6 +143,33 @@ async function cancelarAssinatura() {
 export function iniciarAssinatura({ emailAtual } = {}) {
   if (typeof emailAtual === "function") obterEmail = emailAtual;
   $("btn-cancelar-assinatura")?.addEventListener("click", cancelarAssinatura);
+  $("form-minha-assinatura-dados")?.addEventListener("submit", async (evento) => {
+    evento.preventDefault();
+    $("dados-ok").textContent = "";
+    $("dados-erro").textContent = "";
+    const corpo = {};
+    if ($("dados-email").value.trim()) corpo.email = $("dados-email").value.trim();
+    if ($("dados-cpf").value.trim()) corpo.cpfCnpj = $("dados-cpf").value.trim();
+    if ($("dados-forma").value) corpo.formaPagamento = $("dados-forma").value;
+    if (!Object.keys(corpo).length) {
+      $("dados-erro").textContent = "Preencha ao menos um campo para salvar.";
+      return;
+    }
+    try {
+      await lerJson(
+        await fetch("/atendimento/api/minha-assinatura/dados-cobranca", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(corpo),
+        }),
+      );
+      $("dados-ok").textContent = "Dados de cobrança atualizados.";
+      $("form-minha-assinatura-dados").reset();
+      await carregarMinhaAssinatura();
+    } catch (e) {
+      $("dados-erro").textContent = e.message;
+    }
+  });
 $("form-minha-assinatura")?.addEventListener("submit", async (evento) => {
   evento.preventDefault();
   $("minha-assinatura-erro").textContent = "";

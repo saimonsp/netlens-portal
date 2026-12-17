@@ -95,6 +95,7 @@ import {
   minhaAssinatura,
   assinarMinhaAssinatura,
   cancelarAssinaturaDoProvedor,
+  atualizarDadosCobranca,
   listarArtigos,
   listarCategorias,
   listarGrupos,
@@ -275,6 +276,9 @@ export default {
       }
       if (pathname === "/atendimento/api/minha-assinatura/cancelar" && request.method === "POST") {
         return cancelarAssinaturaDoProvedor(request, env);
+      }
+      if (pathname === "/atendimento/api/minha-assinatura/dados-cobranca" && request.method === "POST") {
+        return atualizarDadosCobranca(request, env);
       }
       if (pathname === "/atendimento/api/agenda" && request.method === "GET") {
         return listarAgenda(request, env);

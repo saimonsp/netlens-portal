@@ -15,6 +15,7 @@ function envFalso(
     relatorioRows?: { dia: string; payload: string }[];
     falhaSessoes?: boolean;
     falhaMetricas?: boolean;
+    assinaturasParaAviso?: { id: number; nome: string; assinatura_status: string; assinatura_expira_em: string }[];
   } = {},
 ) {
   const stmts: Stmt[] = [];
@@ -24,6 +25,9 @@ function envFalso(
   const executar = (sql: string) => ({
     first: async () => null,
     all: async () => {
+      if (sql.includes("assinatura_aviso_em")) {
+        return { results: opts.assinaturasParaAviso ?? [] };
+      }
       if (sql.includes("FROM tenants")) {
         return { results: [{ id: 1, alerta_email_to: opts.alertaTo ?? null }] };
       }
@@ -168,5 +172,32 @@ describe("executarCron", () => {
     expect(r.sessoesOk).toBe(false);
     expect(r.metricasDias).toBe(1);
     expect(r.limpeza).not.toBeNull();
+  });
+});
+
+describe("executarCron — aviso de vencimento da assinatura", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("tenants a vencer recebem aviso uma vez e ficam marcados", async () => {
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { env, stmts } = envFalso({
+      alertaTo: "dono@provedor.ex",
+      assinaturasParaAviso: [
+        {
+          id: 7,
+          nome: "Provedor Vencendo",
+          assinatura_status: "ativa",
+          assinatura_expira_em: "2026-12-16T03:00:00.000Z",
+        },
+      ],
+    });
+    const r = await executarCron(env, new Date("2026-12-15T03:00:00.000Z"));
+    expect(r.sessoesOk).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1); // e-mail Resend do aviso
+    const marcado = stmts.find((s) => s.sql.includes("SET assinatura_aviso_em"));
+    expect(marcado?.binds).toEqual(["2026-12-15T03:00:00.000Z", 7]);
   });
 });

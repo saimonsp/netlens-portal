@@ -865,6 +865,33 @@
         <p id="minha-assinatura-eventos-vazio" class="chamado-meta">Nenhum evento recebido ainda.</p>
       </div>
 
+      <div class="cartao" id="wrap-minha-assinatura-dados" hidden>
+        <h3>Dados de cobrança</h3>
+        <p class="chamado-meta">Corrija o e-mail, o CPF/CNPJ ou a forma de pagamento da assinatura existente.</p>
+        <form id="form-minha-assinatura-dados">
+          <label class="campo">E-mail para cobrança
+            <input type="email" id="dados-email" maxlength="120" autocomplete="off">
+          </label>
+          <div class="coleta-form">
+            <label class="campo">CPF/CNPJ
+              <input type="text" id="dados-cpf" maxlength="20" inputmode="numeric" autocomplete="off" placeholder="só números">
+            </label>
+            <label class="campo">Forma de pagamento
+              <select id="dados-forma">
+                <option value="">Manter a atual</option>
+                <option value="PIX">PIX</option>
+                <option value="BOLETO">Boleto</option>
+                <option value="CREDIT_CARD">Cartão de crédito</option>
+                <option value="UNDEFINED">Escolher no link de pagamento</option>
+              </select>
+            </label>
+          </div>
+          <button type="submit" class="secundario">Salvar dados de cobrança</button>
+          <p id="dados-ok" class="mensagem-ok" role="status"></p>
+          <p id="dados-erro" class="mensagem-erro" role="alert"></p>
+        </form>
+      </div>
+
       <div class="cartao" id="wrap-minha-assinatura-form" hidden>
         <h3>Assinar a mensalidade</h3>
         <p class="chamado-meta">
