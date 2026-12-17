@@ -90,6 +90,10 @@ function mostrarSecao(alvo) {
   document.querySelectorAll("#sec-dashboard,#sec-provedores,#sec-cobranca,#sec-integracoes,#sec-usuarios,#sec-saude")
     .forEach((s) => { s.hidden = s.id !== alvo; });
   if (alvo === "sec-integracoes") carregarIntegracoes();
+  if (alvo === "sec-cobranca") {
+    renderizarCobranca();
+    carregarEventosGateway();
+  }
   document.querySelectorAll("[data-alvo]").forEach((btn) => {
     const ativa = btn.dataset.alvo === alvo;
     btn.classList.toggle("ativa", ativa);
@@ -151,20 +155,15 @@ async function carregarSaude() {
     ul.innerHTML = "";
     for (const s of d.servicos || []) {
       const li = document.createElement("li");
-      li.className = "admin-item";
-      const main = document.createElement("div");
-      main.className = "admin-item-main";
-      const titulo = document.createElement("div");
-      titulo.className = "admin-item-titulo";
+      li.className = `saude-card ${s.estado}`;
+      const topo = document.createElement("div");
+      topo.className = "saude-card-topo";
       const nome = document.createElement("span");
       nome.textContent = s.nome;
-      titulo.append(nome, badgeEstado(s.estado));
+      topo.append(nome, badgeEstado(s.estado));
       const det = document.createElement("p");
-      det.className = "chamado-meta";
-      det.style.margin = "0";
       det.textContent = s.detalhe;
-      main.append(titulo, det);
-      li.appendChild(main);
+      li.append(topo, det);
       ul.appendChild(li);
     }
     $("admin-saude").textContent = `Gerado em ${new Date(d.geradoEm).toLocaleString("pt-BR")}`;
@@ -172,14 +171,38 @@ async function carregarSaude() {
     const badge = $("status-db");
     badge.textContent = `Banco ${banco && banco.estado === "ok" ? "ok" : "erro"}`;
     badge.className = `badge ${banco && banco.estado === "ok" ? "badge-admin-ativa" : "badge-admin-bloqueada"}`;
+
+    // Alerta no dashboard: erro em qualquer serviço ou aviso em serviço essencial
+    // (integrações opcionais não configuradas não devem virar alerta fixo).
+    const ESSENCIAIS = ["worker", "banco", "r2", "assets", "asaas", "cron"];
+    const problemas = (d.servicos || []).filter(
+      (s) => s.estado === "erro" || (s.estado === "aviso" && ESSENCIAIS.includes(s.id)),
+    );
+    const alerta = $("alerta-saude");
+    if (problemas.length) {
+      const temErro = problemas.some((s) => s.estado === "erro");
+      alerta.hidden = false;
+      alerta.className = `alerta-saude ${temErro ? "erro" : "aviso"}`;
+      $("alerta-saude-texto").textContent =
+        `${problemas.length} serviço(s) com atenção: ` +
+        problemas.map((s) => `${s.nome} (${s.estado === "erro" ? "erro" : "aviso"})`).join(", ") + ".";
+    } else {
+      alerta.hidden = true;
+    }
+    const badgeSaude = $("badge-saude");
+    badgeSaude.hidden = !problemas.length;
+    badgeSaude.textContent = String(problemas.length);
   } catch (e) {
     $("admin-saude").textContent = `Saúde indisponível: ${e.message || ""}`;
     const badge = $("status-db");
     badge.textContent = "Banco erro";
     badge.className = "badge badge-admin-bloqueada";
+    $("alerta-saude").hidden = true;
+    $("badge-saude").hidden = true;
   }
 }
 $("btn-saude").addEventListener("click", carregarSaude);
+$("alerta-saude").addEventListener("click", () => mostrarSecao("sec-saude"));
 
 // ---- integrações (Asaas etc.) ----
 async function carregarIntegracoes() {
@@ -304,45 +327,6 @@ async function carregarDashboard() {
 // ---- provedores: lista primeiro, formulário ao clicar ----
 let tenantsCache = [];
 
-function renderizarCobLista() {
-  const ul = $("cob-lista");
-  ul.innerHTML = "";
-  if (!tenantsCache.length) {
-    ul.appendChild(itemVazio("Nenhum provedor cadastrado ainda."));
-    return;
-  }
-  const selecionado = $("cob-id").value;
-  for (const t of tenantsCache) {
-    const li = document.createElement("li");
-    li.className = `admin-item${String(t.id) === selecionado ? " selecionado" : ""}`;
-    const main = document.createElement("div");
-    main.className = "admin-item-main";
-    const titulo = document.createElement("div");
-    titulo.className = "admin-item-titulo";
-    const nomeSpan = document.createElement("span");
-    nomeSpan.textContent = t.nome;
-    titulo.append(nomeSpan, badgeAssinatura(t.assinaturaStatus));
-    if (t.plano) {
-      const plano = document.createElement("span");
-      plano.className = "badge";
-      plano.textContent = t.plano;
-      titulo.appendChild(plano);
-    }
-    const meta = document.createElement("div");
-    meta.className = "admin-item-meta";
-    meta.textContent =
-      `ASN ${t.asn}` +
-      (t.assinaturaExpiraEm ? ` · vence ${new Date(t.assinaturaExpiraEm).toLocaleString("pt-BR")}` : " · sem expiração") +
-      (t.trialTerminaEm ? ` · trial até ${new Date(t.trialTerminaEm).toLocaleDateString("pt-BR")}` : "");
-    main.append(titulo, meta);
-    const acoes = document.createElement("div");
-    acoes.className = "admin-item-acoes";
-    acoes.appendChild(botaoSecundario("Gerenciar", () => selecionarCobranca(t.id)));
-    li.append(avatar(t.nome), main, acoes);
-    ul.appendChild(li);
-  }
-}
-
 function preencherSelectUsuarios() {
   const sel = $("usr-provedor");
   const atual = sel.value;
@@ -393,10 +377,6 @@ async function carregarTenants() {
       const acoes = document.createElement("div");
       acoes.className = "admin-item-acoes";
       acoes.appendChild(botaoSecundario("Configurar", () => abrirConfig(tnt)));
-      acoes.appendChild(botaoSecundario("Cobrança", () => {
-        mostrarSecao("sec-cobranca");
-        selecionarCobranca(tnt.id);
-      }));
       const linkExport = document.createElement("a");
       linkExport.className = "secundario";
       linkExport.href = `/api/admin/tenants/${tnt.id}/exportar`;
@@ -406,7 +386,7 @@ async function carregarTenants() {
       ul.appendChild(li);
     }
     preencherSelectUsuarios();
-    renderizarCobLista();
+    renderizarCobranca();
     await carregarUsuariosDoProvedor();
   } catch (e) {
     if (e.message) erroAdmin(e.message);
@@ -430,6 +410,13 @@ function abrirConfig(tnt) {
   $("adm-access").checked = !!tnt.accessAtivo;
   $("adm-google").checked = !!tnt.googlePermitirCadastro;
   $("adm-segredo").value = "";
+  $("cob-plano").value = tnt.plano || "";
+  $("cob-status").value = tnt.assinaturaStatus || "trial";
+  $("cob-expira").value = tnt.assinaturaExpiraEm ? tnt.assinaturaExpiraEm.slice(0, 16) : "";
+  $("cob-gateway").textContent = tnt.gatewayAssinaturaId
+    ? `Assinatura no gateway: ${tnt.gatewayAssinaturaId}`
+    : "Sem assinatura no gateway ainda.";
+  $("asaas-resultado").hidden = true;
   $("wrap-tenant-config").hidden = false;
   $("wrap-tenant-novo").hidden = true;
   $("adm-nome").focus();
@@ -506,33 +493,114 @@ $("form-tenant-novo").addEventListener("submit", async (evento) => {
   } catch (e) { erroAdmin(e.message); }
 });
 
-// ---- cobrança: lista de provedores, formulário ao selecionar ----
-function selecionarCobranca(id) {
-  const t = tenantsCache.find((x) => x.id === Number(id));
-  if (!t) return;
-  $("cob-id").value = String(t.id);
-  $("cob-titulo").textContent = `Cobrança — ${t.nome}`;
-  $("cob-plano").value = t.plano || "";
-  $("cob-status").value = t.assinaturaStatus || "trial";
-  $("cob-expira").value = t.assinaturaExpiraEm ? t.assinaturaExpiraEm.slice(0, 16) : "";
-  $("wrap-cobranca").hidden = false;
-  $("wrap-asaas").hidden = false;
-  $("asaas-gateway").textContent = t.gatewayAssinaturaId
-    ? `Assinatura no gateway: ${t.gatewayAssinaturaId}`
-    : "Sem assinatura no gateway ainda.";
-  $("asaas-resultado").hidden = true;
-  renderizarCobLista();
+// ---- cobrança: visão de pagamentos (quem está em dia × em atraso) ----
+function itemCobranca(t) {
+  const li = document.createElement("li");
+  li.className = "admin-item";
+  const main = document.createElement("div");
+  main.className = "admin-item-main";
+  const titulo = document.createElement("div");
+  titulo.className = "admin-item-titulo";
+  const nome = document.createElement("span");
+  nome.textContent = t.nome;
+  titulo.append(nome, badgeAssinatura(t.assinaturaStatus));
+  if (t.plano) {
+    const plano = document.createElement("span");
+    plano.className = "badge";
+    plano.textContent = t.plano;
+    titulo.appendChild(plano);
+  }
+  const meta = document.createElement("div");
+  meta.className = "admin-item-meta";
+  meta.textContent =
+    (t.assinaturaExpiraEm
+      ? `Vence ${new Date(t.assinaturaExpiraEm).toLocaleString("pt-BR")}`
+      : "Sem expiração") +
+    (t.gatewayAssinaturaId ? ` · Gateway ${t.gatewayAssinaturaId}` : " · sem assinatura no gateway") +
+    (t.trialTerminaEm ? ` · trial até ${new Date(t.trialTerminaEm).toLocaleDateString("pt-BR")}` : "");
+  main.append(titulo, meta);
+  const acoes = document.createElement("div");
+  acoes.className = "admin-item-acoes";
+  acoes.appendChild(botaoSecundario("Configurar", () => {
+    mostrarSecao("sec-provedores");
+    abrirConfig(t);
+  }));
+  li.append(avatar(t.nome), main, acoes);
+  return li;
 }
 
-$("btn-cancelar-cobranca").addEventListener("click", () => {
-  $("wrap-cobranca").hidden = true;
-  $("wrap-asaas").hidden = true;
-  $("cob-id").value = "";
-  renderizarCobLista();
+function preencherListaCobranca(idUl, itens, vazio) {
+  const ul = $(idUl);
+  ul.innerHTML = "";
+  if (!itens.length) ul.appendChild(itemVazio(vazio));
+  for (const t of itens) ul.appendChild(itemCobranca(t));
+}
+
+function renderizarCobranca() {
+  const emDia = tenantsCache.filter((t) => t.assinaturaStatus === "ativa");
+  const atrasados = tenantsCache.filter((t) => t.assinaturaStatus === "past_due");
+  const bloqueados = tenantsCache.filter((t) => t.assinaturaStatus === "bloqueada" || t.assinaturaStatus === "cancelada");
+  const trials = tenantsCache.filter((t) => t.assinaturaStatus === "trial");
+  $("cob-n-emdia").textContent = String(emDia.length);
+  $("cob-n-atraso").textContent = String(atrasados.length);
+  $("cob-n-bloq").textContent = String(bloqueados.length);
+  $("cob-n-trial").textContent = String(trials.length);
+  preencherListaCobranca("cob-em-dia", emDia, "Nenhum provedor em dia.");
+  preencherListaCobranca("cob-atrasados", atrasados, "Nenhum provedor em atraso.");
+  preencherListaCobranca("cob-bloqueados", bloqueados, "Nenhum provedor bloqueado.");
+  preencherListaCobranca("cob-trials", trials, "Nenhum provedor em trial.");
+  const badge = $("badge-cobranca");
+  badge.hidden = !atrasados.length;
+  badge.textContent = String(atrasados.length);
+}
+
+async function carregarEventosGateway() {
+  const ul = $("cob-eventos");
+  try {
+    const d = await lerJson(await fetch("/api/admin/integracoes"));
+    ul.innerHTML = "";
+    const eventos = d.asaas.eventos || [];
+    if (!eventos.length) {
+      ul.appendChild(itemVazio("Nenhum evento de gateway recebido ainda."));
+      return;
+    }
+    for (const ev of eventos) {
+      const li = document.createElement("li");
+      li.className = "admin-item";
+      const main = document.createElement("div");
+      main.className = "admin-item-main";
+      const titulo = document.createElement("div");
+      titulo.className = "admin-item-titulo";
+      const nome = document.createElement("span");
+      nome.textContent = ev.eventId;
+      const g = document.createElement("span");
+      g.className = "badge";
+      g.textContent = ev.gateway;
+      titulo.append(nome, g);
+      const meta = document.createElement("div");
+      meta.className = "admin-item-meta";
+      meta.textContent =
+        new Date(ev.recebidoEm).toLocaleString("pt-BR") +
+        (ev.tenantId ? ` · provedor ${ev.tenantId}` : "");
+      main.append(titulo, meta);
+      li.appendChild(main);
+      ul.appendChild(li);
+    }
+  } catch (e) {
+    ul.innerHTML = "";
+    ul.appendChild(itemVazio(`Eventos indisponíveis: ${e.message || ""}`));
+  }
+}
+
+$("btn-cobranca").addEventListener("click", async () => {
+  await carregarTenants();
+  await carregarEventosGateway();
 });
 
+// ---- ações de cobrança dentro da configuração do provedor ----
 async function acaoCobranca(url, corpo, mensagem) {
   erroAdmin("");
+  const id = $("adm-id").value;
   try {
     await lerJson(await fetch(url, {
       method: "POST",
@@ -542,30 +610,28 @@ async function acaoCobranca(url, corpo, mensagem) {
     okAdmin(mensagem);
     await carregarTenants();
     await carregarDashboard();
-    if ($("cob-id").value) selecionarCobranca(Number($("cob-id").value));
+    const t = tenantsCache.find((x) => String(x.id) === id);
+    if (t) abrirConfig(t);
   } catch (e) { erroAdmin(e.message); }
 }
 
-$("form-cobranca").addEventListener("submit", async (evento) => {
-  evento.preventDefault();
-  const id = $("cob-id").value;
+$("cob-salvar").addEventListener("click", () => {
   const expira = $("cob-expira").value;
-  await acaoCobranca(`/api/admin/tenants/${id}/cobranca`, {
+  acaoCobranca(`/api/admin/tenants/${$("adm-id").value}/cobranca`, {
     plano: $("cob-plano").value.trim(),
     status: $("cob-status").value,
     expiraEm: expira ? new Date(expira).toISOString() : null,
   }, "Cobrança salva.");
 });
 $("cob-bloquear").addEventListener("click", () =>
-  acaoCobranca(`/api/admin/tenants/${$("cob-id").value}/bloquear`, {}, "Acesso bloqueado."));
+  acaoCobranca(`/api/admin/tenants/${$("adm-id").value}/bloquear`, {}, "Acesso bloqueado."));
 $("cob-desbloquear").addEventListener("click", () =>
-  acaoCobranca(`/api/admin/tenants/${$("cob-id").value}/desbloquear`, {}, "Acesso desbloqueado."));
+  acaoCobranca(`/api/admin/tenants/${$("adm-id").value}/desbloquear`, {}, "Acesso desbloqueado."));
 $("cob-trial").addEventListener("click", () =>
-  acaoCobranca(`/api/admin/tenants/${$("cob-id").value}/trial`, { dias: 14 }, "Trial de 14 dias aberto."));
+  acaoCobranca(`/api/admin/tenants/${$("adm-id").value}/trial`, { dias: 14 }, "Trial de 14 dias aberto."));
 
-$("form-asaas").addEventListener("submit", async (evento) => {
-  evento.preventDefault();
-  const id = $("cob-id").value;
+$("asaas-criar").addEventListener("click", async () => {
+  const id = $("adm-id").value;
   erroAdmin("");
   try {
     const dados = await lerJson(await fetch(`/api/admin/tenants/${id}/assinatura`, {
@@ -581,7 +647,8 @@ $("form-asaas").addEventListener("submit", async (evento) => {
     }));
     okAdmin("Assinatura criada no Asaas.");
     await carregarTenants();
-    selecionarCobranca(Number(id));
+    const t = tenantsCache.find((x) => String(x.id) === id);
+    if (t) abrirConfig(t);
     const p = $("asaas-resultado");
     p.hidden = false;
     p.textContent = `Assinatura criada: ${dados.gatewayAssinaturaId}. `;

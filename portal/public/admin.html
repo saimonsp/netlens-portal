@@ -50,7 +50,7 @@
         </button>
         <button type="button" class="menu-item" data-alvo="sec-saude" data-titulo="Saúde">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-          <span>Saúde</span>
+          <span>Saúde</span><span class="aba-badge" id="badge-saude" hidden>0</span>
         </button>
       </nav>
 
@@ -104,6 +104,12 @@
             <p class="chamado-meta">Provedores, mensalidades e uso em tempo real.</p>
           </div>
         </div>
+
+        <button type="button" id="alerta-saude" class="alerta-saude" hidden>
+          <span class="alerta-saude-icone" aria-hidden="true">⚠</span>
+          <span id="alerta-saude-texto"></span>
+          <span class="alerta-saude-acao">Ver saúde →</span>
+        </button>
 
         <div class="metricas">
           <div class="metrica metrica-principal">
@@ -260,83 +266,115 @@
             <div class="admin-acoes-form">
               <button type="submit" class="botao-gradiente">Salvar configuração</button>
             </div>
+
+            <fieldset class="grupo-config">
+              <legend>Cobrança deste provedor</legend>
+              <p class="chamado-meta" id="cob-gateway">—</p>
+              <div class="coleta-form">
+                <label class="campo">Plano
+                  <input type="text" id="cob-plano" maxlength="40" autocomplete="off" placeholder="basico">
+                </label>
+                <label class="campo">Status da assinatura
+                  <select id="cob-status">
+                    <option value="trial">trial</option>
+                    <option value="ativa">ativa</option>
+                    <option value="past_due">past_due (em atraso)</option>
+                    <option value="bloqueada">bloqueada</option>
+                    <option value="cancelada">cancelada</option>
+                  </select>
+                </label>
+                <label class="campo">Expira em (vazio = sem expiração)
+                  <input type="datetime-local" id="cob-expira">
+                </label>
+              </div>
+              <div class="admin-acoes-form">
+                <button type="button" id="cob-salvar" class="secundario">Salvar cobrança</button>
+                <button type="button" id="cob-bloquear" class="secundario">Bloquear acesso</button>
+                <button type="button" id="cob-desbloquear" class="secundario">Desbloquear</button>
+                <button type="button" id="cob-trial" class="secundario">Trial 14 dias</button>
+              </div>
+
+              <h4>Assinatura no Asaas</h4>
+              <div class="coleta-form">
+                <label class="campo">Valor mensal (R$)
+                  <input type="number" id="asaas-valor" min="1" max="100000" step="0.01">
+                </label>
+                <label class="campo">Primeiro vencimento
+                  <input type="date" id="asaas-vencimento">
+                </label>
+                <label class="campo">Forma de pagamento
+                  <select id="asaas-forma">
+                    <option value="UNDEFINED">Cliente escolhe na fatura</option>
+                    <option value="PIX">Pix</option>
+                    <option value="BOLETO">Boleto</option>
+                    <option value="CREDIT_CARD">Cartão de crédito</option>
+                  </select>
+                </label>
+                <label class="campo">E-mail do cliente no Asaas
+                  <input type="email" id="asaas-email" maxlength="120" autocomplete="off">
+                </label>
+                <label class="campo">CPF/CNPJ (exigido pelo Asaas em alguns casos)
+                  <input type="text" id="asaas-documento" maxlength="20" inputmode="numeric" autocomplete="off" placeholder="só números">
+                </label>
+              </div>
+              <div class="admin-acoes-form">
+                <button type="button" id="asaas-criar" class="secundario">Criar assinatura no Asaas</button>
+              </div>
+              <p class="chamado-meta" id="asaas-resultado" hidden></p>
+            </fieldset>
           </form>
         </section>
       </section>
 
-      <!-- ============ COBRANÇA ============ -->
-      <section id="sec-cobranca" aria-label="Cobrança e bloqueio" hidden>
+      <!-- ============ COBRANÇA (visão de pagamentos) ============ -->
+      <section id="sec-cobranca" aria-label="Cobrança e mensalidades" hidden>
         <div class="secao-topo">
           <div>
-            <h2>Cobrança e acesso</h2>
-            <p class="chamado-meta">Escolha um provedor da lista para ajustar plano, mensalidade ou bloquear o acesso.</p>
+            <h2>Cobrança e mensalidades</h2>
+            <p class="chamado-meta">Quem está em dia e quem está em atraso. Ajustes de plano, bloqueio e assinatura ficam em Provedores → Configurar.</p>
+          </div>
+          <button type="button" id="btn-cobranca" class="secundario">Atualizar</button>
+        </div>
+
+        <div class="metricas">
+          <div class="metrica">
+            <span class="metrica-numero ok" id="cob-n-emdia">—</span>
+            <span class="metrica-rotulo">Em dia</span>
+          </div>
+          <div class="metrica">
+            <span class="metrica-numero" id="cob-n-atraso">—</span>
+            <span class="metrica-rotulo">Em atraso</span>
+          </div>
+          <div class="metrica">
+            <span class="metrica-numero" id="cob-n-bloq">—</span>
+            <span class="metrica-rotulo">Bloqueados/cancelados</span>
+          </div>
+          <div class="metrica">
+            <span class="metrica-numero" id="cob-n-trial">—</span>
+            <span class="metrica-rotulo">Em trial</span>
           </div>
         </div>
 
-        <ul id="cob-lista" class="admin-lista"></ul>
-
-        <section class="cartao" id="wrap-cobranca" hidden>
-          <form id="form-cobranca">
-            <div class="admin-form-cabecalho">
-              <h3 id="cob-titulo">Cobrança</h3>
-              <button type="button" class="secundario" id="btn-cancelar-cobranca">Cancelar</button>
-            </div>
-            <input type="hidden" id="cob-id">
-            <label class="campo">Plano
-              <input type="text" id="cob-plano" maxlength="40" autocomplete="off" placeholder="basico">
-            </label>
-            <label class="campo">Status da assinatura
-              <select id="cob-status">
-                <option value="trial">trial</option>
-                <option value="ativa">ativa</option>
-                <option value="past_due">past_due (em atraso)</option>
-                <option value="bloqueada">bloqueada</option>
-                <option value="cancelada">cancelada</option>
-              </select>
-            </label>
-            <label class="campo">Expira em (vazio = sem expiração)
-              <input type="datetime-local" id="cob-expira">
-            </label>
-            <div class="admin-acoes-form">
-              <button type="submit" class="botao-gradiente">Salvar cobrança</button>
-              <button type="button" id="cob-bloquear" class="secundario">Bloquear acesso</button>
-              <button type="button" id="cob-desbloquear" class="secundario">Desbloquear</button>
-              <button type="button" id="cob-trial" class="secundario">Trial 14 dias</button>
-            </div>
-          </form>
+        <section class="cartao">
+          <h3>Em dia</h3>
+          <ul id="cob-em-dia" class="admin-lista"></ul>
         </section>
-
-        <section class="cartao" id="wrap-asaas" hidden>
-          <form id="form-asaas">
-            <div class="admin-form-cabecalho">
-              <h3>Assinatura no Asaas</h3>
-            </div>
-            <p class="chamado-meta" id="asaas-gateway"></p>
-            <label class="campo">Valor mensal (R$)
-              <input type="number" id="asaas-valor" min="1" max="100000" step="0.01" required>
-            </label>
-            <label class="campo">Primeiro vencimento
-              <input type="date" id="asaas-vencimento" required>
-            </label>
-            <label class="campo">Forma de pagamento
-              <select id="asaas-forma">
-                <option value="UNDEFINED">Cliente escolhe na fatura</option>
-                <option value="PIX">Pix</option>
-                <option value="BOLETO">Boleto</option>
-                <option value="CREDIT_CARD">Cartão de crédito</option>
-              </select>
-            </label>
-            <label class="campo">E-mail do cliente no Asaas
-              <input type="email" id="asaas-email" maxlength="120" required autocomplete="off">
-            </label>
-            <label class="campo">CPF/CNPJ do cliente (exigido pelo Asaas em alguns casos)
-              <input type="text" id="asaas-documento" maxlength="20" inputmode="numeric" autocomplete="off" placeholder="só números">
-            </label>
-            <div class="admin-acoes-form">
-              <button type="submit" class="botao-gradiente">Criar assinatura no Asaas</button>
-            </div>
-            <p class="chamado-meta" id="asaas-resultado" hidden></p>
-          </form>
+        <section class="cartao">
+          <h3>Em atraso</h3>
+          <ul id="cob-atrasados" class="admin-lista"></ul>
+        </section>
+        <section class="cartao">
+          <h3>Bloqueados / cancelados</h3>
+          <ul id="cob-bloqueados" class="admin-lista"></ul>
+        </section>
+        <section class="cartao">
+          <h3>Em trial</h3>
+          <ul id="cob-trials" class="admin-lista"></ul>
+        </section>
+        <section class="cartao">
+          <h3>Últimos eventos do gateway</h3>
+          <p class="chamado-meta">Pagamentos e mudanças de assinatura recebidos do Asaas.</p>
+          <ul id="cob-eventos" class="admin-lista"></ul>
         </section>
       </section>
 
@@ -448,7 +486,7 @@
         </div>
         <section class="cartao">
           <p class="chamado-meta">Backend, banco, armazenamento, frontend, integrações e Cron.</p>
-          <ul id="saude-servicos" class="admin-lista"></ul>
+          <ul id="saude-servicos" class="saude-grid"></ul>
           <p id="admin-saude" class="chamado-meta" role="status">Verificando…</p>
         </section>
       </section>

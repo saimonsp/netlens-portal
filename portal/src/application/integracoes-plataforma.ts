@@ -2,8 +2,10 @@ import type { Env } from "../env";
 import {
   apagarConfiguracao,
   buscarConfiguracoes,
+  listarUltimosEventosGateway,
   resumoEventosGateway,
   salvarConfiguracao,
+  type EventoGateway,
 } from "../infra/config-repository";
 import {
   CHAVES_ASAAS,
@@ -46,6 +48,7 @@ export interface IntegracoesPlataforma {
     tenantsComAssinatura: number;
     eventosRecebidos: number;
     ultimoEventoEm: string | null;
+    eventos: EventoGateway[];
   };
 }
 
@@ -89,6 +92,7 @@ async function montarIntegracoes(
       tenantsComAssinatura: await contarTenantsComGateway(env.DB).catch(() => 0),
       eventosRecebidos: eventos.total,
       ultimoEventoEm: eventos.ultimoRecebidoEm,
+      eventos: await listarUltimosEventosGateway(env.DB).catch(() => []),
     },
   };
 }

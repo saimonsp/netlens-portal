@@ -48,3 +48,29 @@ export async function resumoEventosGateway(db: D1Database): Promise<ResumoEvento
     .first<{ total: number; ultimo: string | null }>();
   return { total: row?.total ?? 0, ultimoRecebidoEm: row?.ultimo ?? null };
 }
+
+export interface EventoGateway {
+  gateway: string;
+  eventId: string;
+  tenantId: number | null;
+  recebidoEm: string;
+}
+
+/** Últimos eventos recebidos dos gateways (mais recentes primeiro). */
+export async function listarUltimosEventosGateway(
+  db: D1Database,
+  limite = 10,
+): Promise<EventoGateway[]> {
+  const { results } = await db
+    .prepare(
+      "SELECT gateway, event_id, tenant_id, recebido_em FROM eventos_gateway ORDER BY id DESC LIMIT ?",
+    )
+    .bind(limite)
+    .all<{ gateway: string; event_id: string; tenant_id: number | null; recebido_em: string }>();
+  return results.map((r) => ({
+    gateway: r.gateway,
+    eventId: r.event_id,
+    tenantId: r.tenant_id,
+    recebidoEm: r.recebido_em,
+  }));
+}
