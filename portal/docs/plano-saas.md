@@ -318,6 +318,8 @@ descartado: criaria histórico falso e arriscado para ganho nulo.
 
 | 2026-12-15 | Pós-F (Sprint 6) | ✅ Portal `/admin` com menu (Dashboard KPIs/uso, Provedores, Cobrança/bloqueio/trial, Usuários por provedor, Saúde); 194/194 testes, smoke local 14/14, deploy workers.dev |
 
+| 2026-12-17 | Conferência de retomada | ✅ `develop` @ `8ba5e4b` limpo e sincronizado com `origin` (versão 0.12.0); **219/219 testes** (33 arquivos), typecheck e `build:client` verdes; servidor local no ar (8899) e produção (`workers.dev`) respondendo `/saude` 200; smoke de API local (criar→listar→detalhe) verde e registro de teste removido do D1 local; `verificar:producao` aponta só os placeholders do dono (ASN, WhatsApp, branding). Resta só a operação do §7 |
+
 Comandos de conferência (em `portal/`): `npm test`,
 `npm run typecheck`, `npm run build:client`, `./iniciar.sh` (smoke local),
 `./parar.sh`. Após editar `public/` com servidor antigo no ar: reiniciar.
