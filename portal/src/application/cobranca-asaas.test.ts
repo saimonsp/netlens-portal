@@ -112,6 +112,7 @@ describe("assinarTenantNoAsaas", () => {
       { vencimento: "10/12/2026" },
       { formaPagamento: "DINHEIRO" },
       { email: "sem-arroba" },
+      { cpfCnpj: "123" },
     ];
     for (const parcial of casos) {
       expect(

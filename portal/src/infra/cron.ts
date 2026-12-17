@@ -6,7 +6,7 @@ import {
 } from "../limpeza";
 import { aplicarBloqueios } from "../application/assinatura";
 import { reconciliarAssinaturasAsaas } from "../application/reconciliacao-asaas";
-import { configAsaasDoEnv } from "./asaas-client";
+import { resolverConfigAsaas } from "./asaas-client";
 import { executarAutomacoes } from "../application/automacoes";
 import {
   finalizarConfirmacoesExpiradas,
@@ -105,7 +105,7 @@ export async function executarCron(env: Env, agora: Date): Promise<ResultadoCron
   try {
     const reconciliados = await reconciliarAssinaturasAsaas(
       env.DB,
-      configAsaasDoEnv(env),
+      await resolverConfigAsaas(env),
       agora,
     );
     if (reconciliados > 0) {

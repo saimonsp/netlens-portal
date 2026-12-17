@@ -54,6 +54,9 @@ import {
   atualizarCobranca,
   criarAssinaturaNoAsaas,
   criarTenant,
+  obterIntegracoes,
+  salvarIntegracoes,
+  testarIntegracaoAsaas,
   criarUsuarioDoTenant,
   dashboardPlataforma,
   definirAtivoUsuario,
@@ -430,6 +433,15 @@ export default {
     const assinaturaTenantMatch = pathname.match(/^\/api\/admin\/tenants\/(\d+)\/assinatura$/);
     if (assinaturaTenantMatch && request.method === "POST") {
       return criarAssinaturaNoAsaas(request, env, Number(assinaturaTenantMatch[1]));
+    }
+    if (pathname === "/api/admin/integracoes" && request.method === "GET") {
+      return obterIntegracoes(request, env);
+    }
+    if (pathname === "/api/admin/integracoes" && request.method === "POST") {
+      return salvarIntegracoes(request, env);
+    }
+    if (pathname === "/api/admin/integracoes/asaas/testar" && request.method === "POST") {
+      return testarIntegracaoAsaas(request, env);
     }
     const bloqueioMatch = pathname.match(
       /^\/api\/admin\/tenants\/(\d+)\/(bloquear|desbloquear)$/,

@@ -48,6 +48,7 @@ describe("cliente Asaas", () => {
     const cliente = await criarClienteAsaas(CFG(impl), {
       nome: "Provedor X",
       email: "cli@ex.com",
+      cpfCnpj: "12345678909",
       externalReference: "tenant:7",
     });
     expect(cliente.id).toBe("cus_1");
@@ -57,6 +58,7 @@ describe("cliente Asaas", () => {
     expect(JSON.parse(String(chamadas[0].init.body))).toEqual({
       name: "Provedor X",
       email: "cli@ex.com",
+      cpfCnpj: "12345678909",
       externalReference: "tenant:7",
     });
 

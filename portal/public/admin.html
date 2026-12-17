@@ -40,6 +40,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
           <span>Cobrança</span><span class="aba-badge" id="badge-cobranca" hidden>0</span>
         </button>
+        <button type="button" class="menu-item" data-alvo="sec-integracoes" data-titulo="Integrações">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/><path d="M7 7h10v5a5 5 0 0 1-5 5 5 5 0 0 1-5-5z"/><path d="M12 17v4"/></svg>
+          <span>Integrações</span>
+        </button>
         <button type="button" class="menu-item" data-alvo="sec-usuarios" data-titulo="Usuários admin">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
           <span>Usuários admin</span>
@@ -325,11 +329,54 @@
             <label class="campo">E-mail do cliente no Asaas
               <input type="email" id="asaas-email" maxlength="120" required autocomplete="off">
             </label>
+            <label class="campo">CPF/CNPJ do cliente (exigido pelo Asaas em alguns casos)
+              <input type="text" id="asaas-documento" maxlength="20" inputmode="numeric" autocomplete="off" placeholder="só números">
+            </label>
             <div class="admin-acoes-form">
               <button type="submit" class="botao-gradiente">Criar assinatura no Asaas</button>
             </div>
             <p class="chamado-meta" id="asaas-resultado" hidden></p>
           </form>
+        </section>
+      </section>
+
+      <!-- ============ INTEGRAÇÕES ============ -->
+      <section id="sec-integracoes" aria-label="Integrações da plataforma" hidden>
+        <div class="secao-topo">
+          <div>
+            <h2>Integrações</h2>
+            <p class="chamado-meta">Saúde e dados dos serviços externos. O que é salvo aqui tem precedência sobre as variáveis do Worker.</p>
+          </div>
+          <button type="button" id="btn-integracoes" class="secundario">Recarregar</button>
+        </div>
+
+        <section class="cartao">
+          <h3>Asaas <span id="int-asaas-ambiente" class="badge">—</span></h3>
+          <p class="chamado-meta" id="int-asaas-resumo">Carregando…</p>
+          <p class="chamado-meta">URL do webhook no Asaas: <code id="int-webhook-url">—</code></p>
+          <form id="form-integracoes">
+            <label class="campo">URL da API
+              <input type="url" id="int-api-url" placeholder="https://api-sandbox.asaas.com/v3" autocomplete="off">
+            </label>
+            <label class="campo">API key (em branco = manter a atual)
+              <input type="password" id="int-api-key" autocomplete="new-password" placeholder="••••">
+            </label>
+            <label class="campo">Token do webhook Asaas (em branco = manter)
+              <input type="password" id="int-webhook-token" autocomplete="new-password" placeholder="••••">
+            </label>
+            <label class="chamado-meta" style="display:flex;gap:.5rem;align-items:center">
+              <input type="checkbox" id="int-limpar"> Remover valores salvos no painel (volta a usar as variáveis do Worker)
+            </label>
+            <div class="admin-acoes-form">
+              <button type="submit" class="botao-gradiente">Salvar integração</button>
+              <button type="button" id="int-testar" class="secundario">Testar conexão</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="cartao">
+          <h3>Outras integrações</h3>
+          <p class="chamado-meta">E-mail, WhatsApp, coletor de equipamentos e webhook por provedor ficam em Provedores → Configurar. Google e demais segredos do Worker são variáveis de ambiente.</p>
         </section>
       </section>
 
@@ -400,7 +447,9 @@
           <button type="button" id="btn-saude" class="secundario">Verificar saúde</button>
         </div>
         <section class="cartao">
-          <p id="admin-saude" role="status">Verificando…</p>
+          <p class="chamado-meta">Backend, banco, armazenamento, frontend, integrações e Cron.</p>
+          <ul id="saude-servicos" class="admin-lista"></ul>
+          <p id="admin-saude" class="chamado-meta" role="status">Verificando…</p>
         </section>
       </section>
     </div>

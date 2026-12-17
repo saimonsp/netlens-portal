@@ -1,4 +1,5 @@
 import type { Env } from "../env";
+import { buscarConfiguracoes } from "./config-repository";
 
 /**
  * Cliente mínimo da API do Asaas (v3), usado só pelo adaptador de cobrança.
@@ -18,6 +19,35 @@ export function configAsaasDoEnv(env: Env): AsaasConfig | null {
   if (!apiKey) return null;
   const baseUrl = (env.ASAAS_API_URL?.trim() || "https://api.asaas.com/v3").replace(/\/+$/, "");
   return { apiKey, baseUrl };
+}
+
+/** Chaves do Asaas que o painel /admin pode salvar no banco. */
+export const CHAVES_ASAAS = ["ASAAS_API_KEY", "ASAAS_API_URL", "ASAAS_WEBHOOK_TOKEN"] as const;
+
+/** Configuração salva pelo painel (tolerante se a tabela ainda não existir). */
+export async function carregarConfigAsaas(db: D1Database): Promise<Record<string, string>> {
+  try {
+    return await buscarConfiguracoes(db, [...CHAVES_ASAAS]);
+  } catch {
+    return {};
+  }
+}
+
+/** Config efetiva do cliente Asaas: painel (/admin) tem precedência sobre o env. */
+export async function resolverConfigAsaas(env: Env): Promise<AsaasConfig | null> {
+  const c = await carregarConfigAsaas(env.DB);
+  const apiKey = (c.ASAAS_API_KEY || env.ASAAS_API_KEY || "").trim();
+  if (!apiKey) return null;
+  const baseUrl = (c.ASAAS_API_URL || env.ASAAS_API_URL || "https://api.asaas.com/v3")
+    .trim()
+    .replace(/\/+$/, "");
+  return { apiKey, baseUrl };
+}
+
+/** Token do webhook do Asaas: painel (/admin) tem precedência sobre o env. */
+export async function resolverTokenWebhookAsaas(env: Env): Promise<string> {
+  const c = await carregarConfigAsaas(env.DB);
+  return (c.ASAAS_WEBHOOK_TOKEN || env.ASAAS_WEBHOOK_TOKEN || "").trim();
 }
 
 export class ErroAsaas extends Error {
@@ -63,11 +93,12 @@ async function requisicao<T>(
 
 export async function criarClienteAsaas(
   cfg: AsaasConfig,
-  dados: { nome: string; email: string; externalReference: string },
+  dados: { nome: string; email: string; cpfCnpj?: string | null; externalReference: string },
 ): Promise<{ id: string }> {
   return requisicao<{ id: string }>(cfg, "POST", "/customers", {
     name: dados.nome,
     email: dados.email,
+    ...(dados.cpfCnpj ? { cpfCnpj: dados.cpfCnpj } : {}),
     externalReference: dados.externalReference,
   });
 }
@@ -93,6 +124,11 @@ export async function criarAssinaturaAsaas(
     description: dados.descricao,
     externalReference: dados.externalReference,
   });
+}
+
+/** Chamada leve só para validar credenciais/URL (tela de Integrações). */
+export async function testarConexaoAsaas(cfg: AsaasConfig): Promise<void> {
+  await requisicao(cfg, "GET", "/customers?limit=1");
 }
 
 export async function consultarAssinaturaAsaas(

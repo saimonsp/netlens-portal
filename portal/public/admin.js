@@ -87,8 +87,9 @@ function fecharDrawer() {
 }
 
 function mostrarSecao(alvo) {
-  document.querySelectorAll("#sec-dashboard,#sec-provedores,#sec-cobranca,#sec-usuarios,#sec-saude")
+  document.querySelectorAll("#sec-dashboard,#sec-provedores,#sec-cobranca,#sec-integracoes,#sec-usuarios,#sec-saude")
     .forEach((s) => { s.hidden = s.id !== alvo; });
+  if (alvo === "sec-integracoes") carregarIntegracoes();
   document.querySelectorAll("[data-alvo]").forEach((btn) => {
     const ativa = btn.dataset.alvo === alvo;
     btn.classList.toggle("ativa", ativa);
@@ -134,14 +135,43 @@ async function carregarUsuarioAtual() {
 }
 
 // ---- saúde + barra de status ----
+function badgeEstado(estado) {
+  const span = document.createElement("span");
+  span.className = `badge ${estado === "ok" ? "badge-admin-ativa" : estado === "aviso" ? "badge-admin-trial" : "badge-admin-bloqueada"}`;
+  span.textContent = estado === "ok" ? "OK" : estado === "aviso" ? "Aviso" : "Erro";
+  return span;
+}
+
 async function carregarSaude() {
+  const ul = $("saude-servicos");
   try {
-    const d = await lerJson(await fetch("/api/admin/saude"));
-    $("admin-saude").textContent =
-      `Banco: ${d.db} · tenants ativos: ${d.tenantsAtivos} · gerado em ${new Date(d.geradoEm).toLocaleString("pt-BR")}`;
+    const resp = await fetch("/api/admin/saude");
+    if (resp.status === 401) { window.location.href = "/login"; return; }
+    const d = await resp.json().catch(() => ({}));
+    ul.innerHTML = "";
+    for (const s of d.servicos || []) {
+      const li = document.createElement("li");
+      li.className = "admin-item";
+      const main = document.createElement("div");
+      main.className = "admin-item-main";
+      const titulo = document.createElement("div");
+      titulo.className = "admin-item-titulo";
+      const nome = document.createElement("span");
+      nome.textContent = s.nome;
+      titulo.append(nome, badgeEstado(s.estado));
+      const det = document.createElement("p");
+      det.className = "chamado-meta";
+      det.style.margin = "0";
+      det.textContent = s.detalhe;
+      main.append(titulo, det);
+      li.appendChild(main);
+      ul.appendChild(li);
+    }
+    $("admin-saude").textContent = `Gerado em ${new Date(d.geradoEm).toLocaleString("pt-BR")}`;
+    const banco = (d.servicos || []).find((s) => s.id === "banco");
     const badge = $("status-db");
-    badge.textContent = `Banco ${d.db}`;
-    badge.className = `badge ${d.db === "ok" ? "badge-admin-ativa" : "badge-admin-bloqueada"}`;
+    badge.textContent = `Banco ${banco && banco.estado === "ok" ? "ok" : "erro"}`;
+    badge.className = `badge ${banco && banco.estado === "ok" ? "badge-admin-ativa" : "badge-admin-bloqueada"}`;
   } catch (e) {
     $("admin-saude").textContent = `Saúde indisponível: ${e.message || ""}`;
     const badge = $("status-db");
@@ -150,6 +180,57 @@ async function carregarSaude() {
   }
 }
 $("btn-saude").addEventListener("click", carregarSaude);
+
+// ---- integrações (Asaas etc.) ----
+async function carregarIntegracoes() {
+  try {
+    const d = await lerJson(await fetch("/api/admin/integracoes"));
+    const a = d.asaas;
+    const amb = $("int-asaas-ambiente");
+    amb.textContent = a.ambiente === "sandbox" ? "Sandbox" : "Produção";
+    amb.className = `badge ${a.ambiente === "sandbox" ? "badge-admin-past_due" : "badge-admin-ativa"}`;
+    const origem = (c) => c.configurado ? `${c.final} (${c.origem === "painel" ? "painel" : "ambiente"})` : "não configurada";
+    $("int-asaas-resumo").textContent =
+      `Chave: ${origem(a.apiKey)} · Webhook: ${origem(a.webhookToken)} · ${a.tenantsComAssinatura} provedor(es) com assinatura · ${a.eventosRecebidos} evento(s) recebido(s)` +
+      (a.ultimoEventoEm ? ` · último em ${new Date(a.ultimoEventoEm).toLocaleString("pt-BR")}` : "");
+    $("int-webhook-url").textContent = a.webhookUrl;
+    $("int-api-url").value = a.apiUrl;
+  } catch (e) { erroAdmin(`Integrações indisponíveis: ${e.message || ""}`); }
+}
+
+$("btn-integracoes").addEventListener("click", carregarIntegracoes);
+
+$("form-integracoes").addEventListener("submit", async (evento) => {
+  evento.preventDefault();
+  erroAdmin("");
+  const corpo = { apiUrl: $("int-api-url").value.trim() };
+  const chave = $("int-api-key").value.trim();
+  if (chave) corpo.apiKey = chave;
+  const token = $("int-webhook-token").value.trim();
+  if (token) corpo.webhookToken = token;
+  if ($("int-limpar").checked) corpo.limpar = ["ASAAS_API_KEY", "ASAAS_API_URL", "ASAAS_WEBHOOK_TOKEN"];
+  try {
+    await lerJson(await fetch("/api/admin/integracoes", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(corpo),
+    }));
+    $("int-api-key").value = "";
+    $("int-webhook-token").value = "";
+    $("int-limpar").checked = false;
+    okAdmin("Integração salva.");
+    await carregarIntegracoes();
+    await carregarSaude();
+  } catch (e) { erroAdmin(e.message); }
+});
+
+$("int-testar").addEventListener("click", async () => {
+  erroAdmin("");
+  try {
+    const d = await lerJson(await fetch("/api/admin/integracoes/asaas/testar", { method: "POST" }));
+    okAdmin(`Conexão com o Asaas OK (${d.ambiente}).`);
+  } catch (e) { erroAdmin(e.message); }
+});
 
 // ---- dashboard ----
 async function carregarDashboard() {
@@ -495,6 +576,7 @@ $("form-asaas").addEventListener("submit", async (evento) => {
         vencimento: $("asaas-vencimento").value,
         formaPagamento: $("asaas-forma").value,
         email: $("asaas-email").value.trim(),
+        cpfCnpj: $("asaas-documento").value.trim(),
       }),
     }));
     okAdmin("Assinatura criada no Asaas.");

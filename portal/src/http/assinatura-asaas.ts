@@ -1,5 +1,6 @@
 import { mapearEventoAsaas } from "../application/assinatura-asaas";
 import { processarWebhookAssinatura } from "../application/assinatura";
+import { resolverTokenWebhookAsaas } from "../infra/asaas-client";
 import { buscarTenantPorGatewayAssinaturaId } from "../infra/tenant-repository";
 import type { Env } from "../env";
 import { erro, json } from "../util";
@@ -13,7 +14,7 @@ import { erro, json } from "../util";
  * Asaas não reenviar indefinidamente.
  */
 export async function webhookAsaas(request: Request, env: Env): Promise<Response> {
-  const token = env.ASAAS_WEBHOOK_TOKEN?.trim();
+  const token = await resolverTokenWebhookAsaas(env);
   if (!token) return erro(503, "Webhook do Asaas não configurado.");
   if (request.headers.get("asaas-access-token") !== token) {
     return erro(401, "Não autorizado.");

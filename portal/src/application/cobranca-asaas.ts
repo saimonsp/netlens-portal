@@ -65,6 +65,10 @@ export async function assinarTenantNoAsaas(
   if (!email || !email.includes("@")) {
     return falha(400, "Informe o e-mail do cliente no Asaas.");
   }
+  const cpfCnpj = String(corpo.cpfCnpj ?? "").replace(/\D/g, "");
+  if (cpfCnpj && cpfCnpj.length !== 11 && cpfCnpj.length !== 14) {
+    return falha(400, "CPF/CNPJ inválido (11 ou 14 dígitos).");
+  }
   if (tenant.gateway_assinatura_id) {
     return falha(409, "Este provedor já tem assinatura no gateway.");
   }
@@ -73,6 +77,7 @@ export async function assinarTenantNoAsaas(
     const cliente = await criarClienteAsaas(cfg, {
       nome: tenant.nome,
       email,
+      cpfCnpj: cpfCnpj || null,
       externalReference: `tenant:${tenant.id}`,
     });
     const assinatura = await criarAssinaturaAsaas(cfg, {

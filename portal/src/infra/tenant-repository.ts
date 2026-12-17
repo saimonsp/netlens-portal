@@ -155,6 +155,13 @@ export async function atualizarGatewayAssinatura(
     .run();
 }
 
+export async function contarTenantsComGateway(db: D1Database): Promise<number> {
+  const row = await db
+    .prepare("SELECT COUNT(*) AS n FROM tenants WHERE gateway_assinatura_id IS NOT NULL")
+    .first<{ n: number }>();
+  return row?.n ?? 0;
+}
+
 /** Tenants com assinatura no gateway que podem estar dessincronizados. */
 export async function listarTenantsParaReconciliar(db: D1Database): Promise<TenantRow[]> {
   const { results } = await db
