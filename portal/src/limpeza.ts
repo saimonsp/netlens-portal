@@ -92,6 +92,25 @@ export async function limparRegistrosCampoAntigos(
   return { registrosRemovidos: results.length, fotosRemovidas: chaves.length };
 }
 
+/** Retenção dos eventos de gateway (idempotência/histórico do webhook). */
+export const DIAS_RETENCAO_EVENTOS = 180;
+
+/**
+ * Remove eventos de gateway recebidos há mais de `diasRetencao` dias.
+ * Sem isso a tabela eventos_gateway cresce para sempre. Uma reentrega
+ * tardia (após a retenção) pode ser reprocessada; o Asaas retenta por
+ * horas, não meses.
+ */
+export async function limparEventosGatewayAntigos(
+  db: D1Database,
+  agora: Date = new Date(),
+  diasRetencao: number = DIAS_RETENCAO_EVENTOS,
+): Promise<number> {
+  const corte = dataDeCorte(diasRetencao, agora);
+  const r = await db.prepare("DELETE FROM eventos_gateway WHERE recebido_em < ?").bind(corte).run();
+  return r.meta.changes ?? 0;
+}
+
 /**
  * Grava/atualiza os agregados por dia (total, fechados, enviados,
  * distribuição de diagnóstico) — esse histórico sobrevive à exclusão de

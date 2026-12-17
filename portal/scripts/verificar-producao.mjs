@@ -33,13 +33,13 @@ if (!bucket?.bucket_name || String(bucket.bucket_name).includes("placeholder")) 
 } else ok("R2 bucket configurado");
 
 if (!vars.PROVIDER_ASN || vars.PROVIDER_ASN === "0") {
-  falha("PROVIDER_ASN=0: defina o(s) ASN(s) real(is) do provedor");
-} else ok(`PROVIDER_ASN=${vars.PROVIDER_ASN}`);
+  aviso("PROVIDER_ASN=0 no Worker: configure o ASN real em Admin → Provedores → Configurar (vale por tenant)");
+} else ok(`PROVIDER_ASN=${vars.PROVIDER_ASN} (fallback do Worker)`);
 
 const whats = String(vars.WHATSAPP_NUMBER ?? "").replace(/\D/g, "");
 if (whats.length < 10) {
-  falha("WHATSAPP_NUMBER vazio/curto: defina só dígitos com DDI/DDD");
-} else ok("WHATSAPP_NUMBER configurado");
+  aviso("WHATSAPP_NUMBER vazio no Worker: configure o WhatsApp em Admin → Provedores → Configurar");
+} else ok("WHATSAPP_NUMBER (fallback do Worker)");
 
 if (!String(vars.PROVIDER_NAME ?? "").trim() || vars.PROVIDER_NAME === "Provedor Teste") {
   aviso("PROVIDER_NAME ainda é o padrão de teste");

@@ -1,6 +1,7 @@
 import type { Env } from "../env";
 import {
   limparChamadosAntigos,
+  limparEventosGatewayAntigos,
   limparRegistrosCampoAntigos,
   registrarMetricasDiarias,
 } from "../limpeza";
@@ -211,8 +212,9 @@ export async function executarCron(env: Env, agora: Date): Promise<ResultadoCron
       limpezaTotal.registrosCampoRemovidos += campo.registrosRemovidos;
       limpezaTotal.fotosCampoRemovidas += campo.fotosRemovidas;
     }
+    const eventosRemovidos = await limparEventosGatewayAntigos(env.DB, agora);
     console.log(
-      `cron limpeza: ${limpezaTotal.chamadosRemovidos} chamado(s), ${limpezaTotal.fotosRemovidas} foto(s)/anexo(s), ${limpezaTotal.registrosCampoRemovidos} registro(s) de campo (${limpezaTotal.fotosCampoRemovidas} foto(s)) removidos`,
+      `cron limpeza: ${limpezaTotal.chamadosRemovidos} chamado(s), ${limpezaTotal.fotosRemovidas} foto(s)/anexo(s), ${limpezaTotal.registrosCampoRemovidos} registro(s) de campo (${limpezaTotal.fotosCampoRemovidas} foto(s)), ${eventosRemovidos} evento(s) de gateway removidos`,
     );
     resultado.limpeza = limpezaTotal;
   } catch (e) {

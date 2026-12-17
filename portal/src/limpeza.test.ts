@@ -3,6 +3,7 @@ import type { Env } from "./env";
 import {
   dataDeCorte,
   limparChamadosAntigos,
+  limparEventosGatewayAntigos,
   limparRegistrosCampoAntigos,
 } from "./limpeza";
 
@@ -11,6 +12,26 @@ describe("dataDeCorte", () => {
     const agora = new Date("2026-12-31T12:00:00.000Z");
     expect(dataDeCorte(30, agora)).toBe("2026-12-01T12:00:00.000Z");
     expect(dataDeCorte(0, agora)).toBe("2026-12-31T12:00:00.000Z");
+  });
+});
+
+describe("limparEventosGatewayAntigos", () => {
+  it("apaga eventos recebidos antes do corte de retenção", async () => {
+    const executadas: { sql: string; binds: unknown[] }[] = [];
+    const db = {
+      prepare: (sql: string) => ({
+        bind: (...binds: unknown[]) => {
+          executadas.push({ sql, binds });
+          return {
+            run: async () => ({ success: true, meta: { last_row_id: 0, changes: 3 } }),
+          };
+        },
+      }),
+    } as unknown as D1Database;
+    const agora = new Date("2026-12-17T12:00:00.000Z");
+    expect(await limparEventosGatewayAntigos(db, agora)).toBe(3);
+    expect(executadas[0].sql).toContain("DELETE FROM eventos_gateway WHERE recebido_em < ?");
+    expect(executadas[0].binds).toEqual([dataDeCorte(180, agora)]);
   });
 });
 
