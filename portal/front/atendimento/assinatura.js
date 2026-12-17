@@ -1,0 +1,178 @@
+// Minha assinatura do provedor: estado do plano e checkout self-service no Asaas.
+import { $, formatarData, lerJson } from "./ui.js";
+
+// ---- Minha assinatura (provedor) ----
+const ROTULO_ASSINATURA = {
+  trial: "Em teste (trial)",
+  ativa: "Ativa — em dia",
+  past_due: "Em atraso",
+  bloqueada: "Bloqueada",
+  cancelada: "Cancelada",
+};
+
+const ROTULO_STATUS = {
+  trial: "Em teste (trial)",
+  ativa: "Ativa",
+  past_due: "Em atraso",
+  bloqueada: "Bloqueada",
+  cancelada: "Cancelada",
+};
+const CLASSE_STATUS = {
+  trial: "badge-aguardando",
+  ativa: "badge-fechado",
+  past_due: "badge-enviado",
+  bloqueada: "badge-expirado",
+  cancelada: "badge-expirado",
+};
+const ROTULO_COBRANCA = {
+  PENDING: "Aguardando pagamento",
+  RECEIVED: "Pago",
+  CONFIRMED: "Pago",
+  OVERDUE: "Vencida",
+  REFUNDED: "Estornada",
+  CANCELED: "Cancelada",
+};
+
+/** Data do Asaas vem pura (AAAA-MM-DD): formata sem deslocar pelo fuso. */
+function formatarDia(valor) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(valor || ""));
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : formatarData(valor);
+}
+
+function moeda(valor) {
+  const n = Number(valor);
+  return Number.isFinite(n)
+    ? n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
+    : "—";
+}
+
+export async function carregarMinhaAssinatura() {
+  const status = $("minha-assinatura-status");
+  if (!status) return;
+  status.textContent = "";
+  try {
+    const dados = await lerJson(await fetch("/atendimento/api/minha-assinatura"));
+    const a = dados.assinatura;
+    const selo = $("minha-assinatura-selo");
+    selo.className = `badge ${CLASSE_STATUS[a.status] || ""}`;
+    selo.textContent = ROTULO_STATUS[a.status] || a.status || "—";
+    $("mina-plano").textContent = a.plano || "—";
+    $("mina-valor").textContent = a.valorMensal ? moeda(a.valorMensal) : "ainda não definida";
+    $("mina-trial").textContent = a.trialTerminaEm ? formatarData(a.trialTerminaEm) : "—";
+    $("mina-expira").textContent = a.expiraEm ? formatarData(a.expiraEm) : "sem vencimento";
+    $("mina-gateway").textContent = a.gatewayAssinaturaId || "sem assinatura no gateway";
+    $("mina-valor-form").textContent = a.valorMensal ? moeda(a.valorMensal) : "definido pela plataforma";
+
+    // Pagamento em aberto em destaque (pendente ou vencida, a mais antiga).
+    const abertas = (a.cobrancas || []).filter((c) => c.status === "PENDING" || c.status === "OVERDUE");
+    const aberta = abertas[0] || null;
+    const caixaAberta = $("minha-assinatura-em-aberto");
+    caixaAberta.hidden = !aberta;
+    if (aberta) {
+      const vencida = aberta.status === "OVERDUE";
+      $("mina-aberto-selo").textContent = vencida ? "Vencida" : "Aguardando pagamento";
+      $("mina-aberto-selo").className = `badge ${vencida ? "badge-expirado" : "badge-aguardando"}`;
+      $("mina-aberto-texto").textContent =
+        `${moeda(aberta.value)} · vencimento ${formatarDia(aberta.dueDate)}` +
+        (vencida ? " (em atraso)" : "");
+      const btn = $("mina-aberto-pagar");
+      if (aberta.invoiceUrl) {
+        btn.href = aberta.invoiceUrl;
+        btn.hidden = false;
+      } else {
+        btn.hidden = true;
+      }
+    }
+
+    const ul = $("minha-assinatura-cobrancas");
+    ul.innerHTML = "";
+    for (const c of a.cobrancas || []) {
+      const li = document.createElement("li");
+      const info = document.createElement("span");
+      info.textContent = `${formatarDia(c.dueDate)} · ${moeda(c.value)}`;
+      const selo = document.createElement("span");
+      selo.className = `badge ${c.status === "PENDING" ? "badge-aguardando" : c.status === "RECEIVED" || c.status === "CONFIRMED" ? "badge-fechado" : c.status === "OVERDUE" ? "badge-expirado" : ""}`;
+      selo.textContent = ROTULO_COBRANCA[c.status] || c.status;
+      li.append(info, " ", selo);
+      if (c.invoiceUrl) {
+        const link = document.createElement("a");
+        link.href = c.invoiceUrl;
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.className = "secundario";
+        link.textContent = "Abrir pagamento";
+        li.append(" ", link);
+      }
+      ul.appendChild(li);
+    }
+    $("minha-assinatura-cobrancas-erro").textContent =
+      a.cobrancasErro || ((a.cobrancas || []).length ? "" : "Nenhuma cobrança ainda.");
+
+    const ulEv = $("minha-assinatura-eventos");
+    ulEv.innerHTML = "";
+    const eventos = a.eventos || [];
+    $("minha-assinatura-eventos-vazio").hidden = eventos.length > 0;
+    for (const ev of eventos.slice(0, 10)) {
+      const li = document.createElement("li");
+      li.textContent = `${formatarData(ev.recebidoEm)} · ${ev.gateway} · ${ev.eventId}`;
+      ulEv.appendChild(li);
+    }
+
+    $("wrap-minha-assinatura-form").hidden = !!a.gatewayAssinaturaId;
+    $("btn-cancelar-assinatura").hidden = !a.gatewayAssinaturaId;
+    if (!$("mina-email").value) $("mina-email").value = obterEmail() || "";
+  } catch (e) {
+    status.textContent = e.message;
+  }
+}
+
+let obterEmail = () => "";
+
+async function cancelarAssinatura() {
+  if (!confirm("Cancelar a assinatura no Asaas? O acesso continua até o fim do período já pago.")) return;
+  try {
+    await lerJson(await fetch("/atendimento/api/minha-assinatura/cancelar", { method: "POST" }));
+    await carregarMinhaAssinatura();
+  } catch (e) {
+    $("minha-assinatura-status").textContent = e.message;
+  }
+}
+
+/** Liga o formulário de checkout; o e-mail atual do usuário entra por injeção. */
+export function iniciarAssinatura({ emailAtual } = {}) {
+  if (typeof emailAtual === "function") obterEmail = emailAtual;
+  $("btn-cancelar-assinatura")?.addEventListener("click", cancelarAssinatura);
+$("form-minha-assinatura")?.addEventListener("submit", async (evento) => {
+  evento.preventDefault();
+  $("minha-assinatura-erro").textContent = "";
+  $("minha-assinatura-resultado").textContent = "";
+  try {
+    const dados = await lerJson(
+      await fetch("/atendimento/api/minha-assinatura/assinar", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          cpfCnpj: $("mina-cpf").value,
+          email: $("mina-email").value,
+          formaPagamento: $("mina-forma").value,
+          ...($("mina-vencimento").value ? { vencimento: $("mina-vencimento").value } : {}),
+        }),
+      }),
+    );
+    $("minha-assinatura-resultado").textContent = dados.linkPagamento
+      ? "Assinatura criada! Abra o link para pagar:"
+      : "Assinatura criada!";
+    if (dados.linkPagamento) {
+      const link = document.createElement("a");
+      link.href = dados.linkPagamento;
+      link.target = "_blank";
+      link.rel = "noopener";
+      link.textContent = " Link de pagamento";
+      $("minha-assinatura-resultado").appendChild(link);
+    }
+    await carregarMinhaAssinatura();
+  } catch (e) {
+    $("minha-assinatura-erro").textContent = e.message;
+  }
+});
+}

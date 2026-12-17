@@ -94,6 +94,7 @@ import {
   listarAnexosDoChamado,
   minhaAssinatura,
   assinarMinhaAssinatura,
+  cancelarAssinaturaDoProvedor,
   listarArtigos,
   listarCategorias,
   listarGrupos,
@@ -144,7 +145,10 @@ export default {
     if (pathname.startsWith("/atendimento/api/")) {
       const naoAutorizado = await exigirAtendente(request, env);
       if (naoAutorizado) return naoAutorizado;
-      if (await tenantBloqueado(request, env)) {
+      // Minha assinatura fica acessível mesmo bloqueado: é por onde o
+      // provedor paga para se regularizar.
+      const rotaAssinatura = pathname.startsWith("/atendimento/api/minha-assinatura");
+      if (!rotaAssinatura && (await tenantBloqueado(request, env))) {
         return erro(403, "Assinatura bloqueada. Regularize o pagamento para continuar.");
       }
       const negadoFuncao = await guardarFuncao(request, env);
@@ -268,6 +272,9 @@ export default {
       }
       if (pathname === "/atendimento/api/minha-assinatura/assinar" && request.method === "POST") {
         return assinarMinhaAssinatura(request, env);
+      }
+      if (pathname === "/atendimento/api/minha-assinatura/cancelar" && request.method === "POST") {
+        return cancelarAssinaturaDoProvedor(request, env);
       }
       if (pathname === "/atendimento/api/agenda" && request.method === "GET") {
         return listarAgenda(request, env);
@@ -635,6 +642,15 @@ export default {
       }
       if (await bloquearSeAssinaturaVencida(env.DB, identidade)) {
         return servirAsset(env, new URL("/bloqueado.html", url.origin));
+      }
+      return servirAsset(env, new URL("/atendimento/", url.origin));
+    }
+
+    // ---- Página de pagamento da assinatura (acessível mesmo bloqueado) ----
+    if (pathname === "/assinatura") {
+      const identidade = await identidadeAtendente(request, env);
+      if (!identidade) {
+        return Response.redirect(new URL("/login", url.origin).toString(), 302);
       }
       return servirAsset(env, new URL("/atendimento/", url.origin));
     }

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   assinarProprioTenantNoAsaas,
   assinarTenantNoAsaas,
+  cancelarMinhaAssinatura,
   historicoPagamentosDoTenant,
   minhaAssinaturaDoTenant,
 } from "./cobranca-asaas";
@@ -278,5 +279,40 @@ describe("minhaAssinaturaDoTenant", () => {
     );
     expect(com.ok).toBe(true);
     if (com.ok) expect(com.assinatura.cobrancas?.[0]).toMatchObject({ id: "pay_1" });
+  });
+});
+
+describe("cancelarMinhaAssinatura", () => {
+  it("403 não-admin; 409 sem gateway; 503 sem Asaas", async () => {
+    const { impl } = fetchSequencia([]);
+    const cfg = CFG(impl);
+    expect(
+      await cancelarMinhaAssinatura(dbSelfService().db, cfg, { ...ADMIN, papel: "atendente" }),
+    ).toMatchObject({ ok: false, status: 403 });
+    expect(await cancelarMinhaAssinatura(dbSelfService().db, cfg, ADMIN)).toMatchObject({
+      ok: false,
+      status: 409,
+    });
+    expect(
+      await cancelarMinhaAssinatura(
+        dbSelfService({ tenant: { ...TENANT, gateway_assinatura_id: "sub_1" } }).db,
+        null,
+        ADMIN,
+      ),
+    ).toMatchObject({ ok: false, status: 503 });
+  });
+
+  it("sucesso: DELETE no Asaas e desvincula o gateway do tenant", async () => {
+    const { db, stmts } = dbSelfService({ tenant: { ...TENANT, gateway_assinatura_id: "sub_1" } });
+    const chamadas: string[] = [];
+    const impl = (async (url: string, init?: { method?: string }) => {
+      chamadas.push(`${init?.method ?? "GET"} ${url}`);
+      return new Response("{}", { status: 200 });
+    }) as unknown as typeof fetch;
+    const r = await cancelarMinhaAssinatura(db, CFG(impl), ADMIN);
+    expect(r).toEqual({ ok: true });
+    expect(chamadas[0]).toBe("DELETE https://asaas.ex/v3/subscriptions/sub_1");
+    const upd = stmts.find((s) => s.sql.includes("gateway_assinatura_id = NULL"));
+    expect(upd?.binds).toEqual([expect.any(String), 1]);
   });
 });
