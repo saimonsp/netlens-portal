@@ -7,6 +7,34 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.13.0] - 2026-12-17
+
+### Adicionado
+
+- **Gateway de cobrança Asaas:** webhook interno de assinaturas com
+  idempotência e ordem dos eventos de gateway (migration 0027),
+  adaptador do webhook do Asaas com mapeamento de eventos de
+  pagamento/assinatura, cliente da API do Asaas, criação de assinatura
+  pelo Admin → Cobrança e reconciliação diária no Cron (com retenção
+  dos eventos de gateway e verificação prévia por tenant).
+- **Admin → Integrações:** tela com a saúde do Asaas e as configurações
+  de integração persistidas no D1 (migration 0028).
+- **Dashboard do `/admin`:** saúde em cards por serviço com alerta,
+  card de serviços, usuários por provedor, card de usuários com total e
+  ativos/inativos, cards compactos que navegam para os dados que
+  mostram.
+- **Cobrança no `/admin`:** visão de pagamentos por provedor com
+  histórico e cards-resumo que filtram os provedores por situação.
+
+### Alterado
+
+- Configuração de cobrança movida para Provedores → Configurar; menus
+  de configuração do painel do provedor separados por tela e restritos
+  a administradores (as rotas de configuração também exigem papel
+  admin).
+- Mensagens de validação nativas do navegador traduzidas para pt-BR e
+  títulos duplicados das telas removidos (h2 só para leitores de tela).
+
 ## [0.12.0] - 2026-12-15
 
 ### Adicionado
