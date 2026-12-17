@@ -1522,6 +1522,8 @@ $("btn-aplicar-lote")?.addEventListener("click", async () => {
   if (prioridade) corpo.prioridade = prioridade;
   let feitos = 0;
   let erros = 0;
+  const btnLote = $("btn-aplicar-lote");
+  if (btnLote) btnLote.disabled = true;
   const ids = [...selecionados];
   for (const id of ids) {
     status.textContent = `Aplicando ${feitos + erros + 1}/${ids.length}…`;
@@ -1537,6 +1539,7 @@ $("btn-aplicar-lote")?.addEventListener("click", async () => {
       erros++;
     }
   }
+  if (btnLote) btnLote.disabled = false;
   status.textContent = `${feitos} atualizado(s)${erros ? ` · ${erros} falha(s)` : ""}.`;
   selecionados.clear();
   $("lote-responsavel").value = "";
@@ -1677,8 +1680,36 @@ document.addEventListener("keydown", (evento) => {
   }
 });
 
+const btnFiltros = $("btn-filtros");
+const painelFiltros = $("filtros-avancados");
+
+function atualizarRotuloFiltros() {
+  if (!btnFiltros) return;
+  const ids = [
+    "filtro-status", "filtro-tec", "filtro-tipo", "filtro-categoria",
+    "filtro-prazo", "filtro-responsavel", "filtro-de", "filtro-ate",
+  ];
+  const ativos = ids.filter((id) => {
+    const el = $(id);
+    return el && el.value && el.value !== "todos" && el.value !== "todas";
+  }).length;
+  btnFiltros.textContent = ativos ? `Filtros (${ativos})` : "Filtros";
+}
+
+if (painelFiltros && window.matchMedia("(max-width: 860px)").matches) {
+  painelFiltros.classList.add("recolhido");
+  btnFiltros?.setAttribute("aria-expanded", "false");
+}
+btnFiltros?.addEventListener("click", () => {
+  if (!painelFiltros) return;
+  const recolhido = painelFiltros.classList.toggle("recolhido");
+  btnFiltros.setAttribute("aria-expanded", String(!recolhido));
+});
+
 function renderizarLista() {
   const lista = $("lista");
+  // Enquanto a lista real não chega, não apaga o esqueleto de carregamento.
+  if (!todosChamados.length && lista.querySelector(".esqueleto")) return;
   const busca = $("busca-chamado").value.trim().toLowerCase();
   const filtroStatus = $("filtro-status").value;
   const filtroTec = $("filtro-tec").value;
@@ -1745,6 +1776,7 @@ function renderizarLista() {
   }
 
   ultimaListaFiltrada = filtrados;
+  atualizarRotuloFiltros();
   const totalPaginas = Math.max(1, Math.ceil(filtrados.length / POR_PAGINA));
   if (paginaAtual > totalPaginas) paginaAtual = totalPaginas;
   const inicioPagina = (paginaAtual - 1) * POR_PAGINA;
@@ -2033,6 +2065,22 @@ function detectarNovidades(antiga, nova) {
   return eventos;
 }
 
+function mostrarEsqueletoLista() {
+  const lista = $("lista");
+  if (!lista) return;
+  lista.innerHTML = "";
+  for (let i = 0; i < 4; i++) {
+    const li = document.createElement("li");
+    li.className = "card-chamado esqueleto";
+    const l1 = document.createElement("div");
+    l1.className = "esqueleto-linha curta";
+    const l2 = document.createElement("div");
+    l2.className = "esqueleto-linha";
+    li.append(l1, l2);
+    lista.appendChild(li);
+  }
+}
+
 async function carregarLista(atualizarAutomaticamente) {
   const automatico = atualizarAutomaticamente === true;
   if (automatico) {
@@ -2040,6 +2088,7 @@ async function carregarLista(atualizarAutomaticamente) {
     carregandoAutomatico = true;
   } else {
     $("erro-lista").textContent = "";
+    if (todosChamados.length === 0) mostrarEsqueletoLista();
   }
   try {
     const { chamados } = await lerJson(
@@ -2362,6 +2411,9 @@ $("form-atribuicao").addEventListener("submit", async (evento) => {
   $("atrib-erro").textContent = "";
   $("atrib-ok").textContent = "";
   if (chamadoAtualId === null) return;
+  const btnAtrib = evento.target.querySelector('button[type="submit"]');
+  const rotuloAtrib = btnAtrib ? btnAtrib.textContent : "";
+  if (btnAtrib) { btnAtrib.disabled = true; btnAtrib.textContent = "Salvando…"; }
   try {
     await lerJson(
       await fetch(`/atendimento/api/chamados/${chamadoAtualId}/atribuir`, {
@@ -2383,6 +2435,8 @@ $("form-atribuicao").addEventListener("submit", async (evento) => {
     await abrirDetalhe(chamadoAtualId);
   } catch (e) {
     $("atrib-erro").textContent = e.message;
+  } finally {
+    if (btnAtrib) { btnAtrib.disabled = false; btnAtrib.textContent = rotuloAtrib; }
   }
 });
 
@@ -2549,6 +2603,9 @@ $("form-fechamento").addEventListener("submit", async (evento) => {
   $("fech-erro").textContent = "";
   $("fech-ok").textContent = "";
   if (chamadoAtualId === null) return;
+  const btnFech = evento.target.querySelector('button[type="submit"]');
+  const rotuloFech = btnFech ? btnFech.textContent : "";
+  if (btnFech) { btnFech.disabled = true; btnFech.textContent = "Finalizando…"; }
   try {
     await lerJson(
       await fetch(`/atendimento/api/chamados/${chamadoAtualId}/fechar`, {
@@ -2570,10 +2627,11 @@ $("form-fechamento").addEventListener("submit", async (evento) => {
     await carregarLista();
   } catch (e) {
     $("fech-erro").textContent = e.message;
+  } finally {
+    if (btnFech) { btnFech.disabled = false; btnFech.textContent = rotuloFech; }
   }
 });
 
-$("btn-atualizar").addEventListener("click", () => carregarLista());
 $("btn-atalho-atualizar").addEventListener("click", () => carregarLista());
 $("btn-topo-atualizar").addEventListener("click", () => carregarLista());
 

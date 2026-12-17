@@ -1611,3 +1611,49 @@ ul.lista-cobrancas li {
   background: var(--cor-cartao); font-size: 0.92rem;
 }
 ul.lista-cobrancas li .secundario { min-height: var(--btn-altura-peq); padding: 4px 10px; font-size: 0.82rem; }
+
+
+/* ---- P0 de usabilidade ---- */
+.so-celular { display: none; }
+.campo-inline {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 0.85rem; color: var(--cor-suave);
+}
+.campo-inline input { width: auto; margin: 0; }
+.filtros-avancados { display: contents; }
+@media (max-width: 860px) {
+  .so-celular { display: inline-flex; }
+  .filtros-avancados { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+  .filtros-avancados.recolhido { display: none; }
+}
+
+/* Alvos de toque confortáveis em telas touch (técnico em campo) */
+@media (pointer: coarse) {
+  button, a.botao, a.secundario, .chip-visao, .chip-agenda, .menu-item, .toggle-item,
+  .topbar-acoes .secundario, ul.lista-chamados li.card-chamado .card-acoes button,
+  .barra-lote button, .barra-lote select, .barra-lote input[type="text"],
+  #lista-pendentes button, #lista-local button, .admin-item-acoes .secundario,
+  .paginacao button, .usuario-painel button, .usuario-papel-select {
+    min-height: 44px;
+  }
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]), select, textarea { min-height: 44px; }
+  .filtros select, .filtros input[type="search"] { min-height: 44px; }
+  .marca-chamado, input[type="checkbox"], input[type="radio"] { width: 24px; height: 24px; }
+}
+
+/* Esqueleto de carregamento da lista */
+.card-chamado.esqueleto { pointer-events: none; }
+.esqueleto-linha {
+  height: 12px; border-radius: 6px; margin: 7px 0;
+  background: linear-gradient(90deg, var(--cor-destaque-fundo) 25%, var(--cor-cartao) 50%, var(--cor-destaque-fundo) 75%);
+  background-size: 200% 100%;
+  animation: esqueleto-brilho 1.2s ease infinite;
+}
+.esqueleto-linha.curta { width: 45%; }
+@keyframes esqueleto-brilho {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .esqueleto-linha { animation: none; }
+}
