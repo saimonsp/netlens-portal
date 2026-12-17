@@ -26,6 +26,7 @@ import {
 } from "../application/automacoes";
 import {
   assinarProprioTenantNoAsaas,
+  cancelarMinhaAssinatura,
   minhaAssinaturaDoTenant,
 } from "../application/cobranca-asaas";
 import { resolverConfigAsaas } from "../infra/asaas-client";
@@ -456,4 +457,13 @@ export async function assinarMinhaAssinatura(request: Request, env: Env): Promis
   const r = await assinarProprioTenantNoAsaas(env.DB, cfg, identidade, entrada);
   if (!r.ok) return erro(r.status, r.erro);
   return json({ gatewayAssinaturaId: r.gatewayAssinaturaId, linkPagamento: r.linkPagamento }, 201);
+}
+
+/** POST /atendimento/api/minha-assinatura/cancelar — cancelamento pelo provedor. */
+export async function cancelarAssinaturaDoProvedor(request: Request, env: Env): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const cfg = await resolverConfigAsaas(env);
+  const r = await cancelarMinhaAssinatura(env.DB, cfg, identidade);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ ok: true });
 }

@@ -1,5 +1,6 @@
 import {
   ErroAsaas,
+  cancelarAssinaturaAsaas,
   criarAssinaturaAsaas,
   criarClienteAsaas,
   listarCobrancasDaAssinatura,
@@ -304,4 +305,35 @@ export async function minhaAssinaturaDoTenant(
       cobrancasErro,
     },
   };
+}
+
+/**
+ * Cancelamento pedido pelo próprio provedor: remove a assinatura no
+ * Asaas e desvincula o gateway do tenant. O status/prazo pago continuam
+ * valendo até o vencimento (o bloqueio só ocorre quando o período termina).
+ */
+export async function cancelarMinhaAssinatura(
+  db: D1Database,
+  cfg: AsaasConfig | null,
+  identidade: Identidade | null,
+): Promise<{ ok: true } | Falha> {
+  if (!identidade) return falha(401, "Não autenticado.");
+  if (identidade.papel !== "admin") {
+    return falha(403, "Só o administrador do provedor cancela a assinatura.");
+  }
+  const tenant = await buscarTenantPorId(db, identidade.tenantId);
+  if (!tenant) return falha(404, "Provedor não encontrado.");
+  if (!tenant.gateway_assinatura_id) return falha(409, "Não há assinatura no gateway para cancelar.");
+  if (!cfg) return falha(503, "Asaas não configurado pela plataforma.");
+  try {
+    await cancelarAssinaturaAsaas(cfg, tenant.gateway_assinatura_id);
+  } catch (e) {
+    if (e instanceof ErroAsaas) return falha(502, e.message);
+    return falha(502, "Falha ao falar com o Asaas.");
+  }
+  await db
+    .prepare("UPDATE tenants SET gateway_assinatura_id = NULL, atualizado_em = ? WHERE id = ?")
+    .bind(agoraIso(), tenant.id)
+    .run();
+  return { ok: true };
 }

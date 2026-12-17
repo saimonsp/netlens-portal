@@ -825,21 +825,52 @@
     </section>
 
     <section id="aba-assinatura" aria-labelledby="titulo-assinatura" hidden>
-      <div class="secao-topo">
-        <div>
-          <h2 id="titulo-assinatura">Minha assinatura</h2>
-          <p class="chamado-meta">Plano, mensalidade e pagamento do seu provedor no NetLens.</p>
-        </div>
-      </div>
+      <h2 id="titulo-assinatura" class="sr-only">Minha assinatura</h2>
+      <p class="chamado-meta">Plano, mensalidade e pagamento do seu provedor no NetLens.</p>
+
       <div class="cartao">
-        <h3>Estado atual</h3>
-        <p id="minha-assinatura-status" class="chamado-meta" role="status">Carregando…</p>
-        <ul id="minha-assinatura-cobrancas" class="coletas-lista"></ul>
+        <div class="assinatura-topo">
+          <h3>Estado atual</h3>
+          <span id="minha-assinatura-selo" class="badge">—</span>
+          <button type="button" id="btn-cancelar-assinatura" class="secundario" hidden>Cancelar assinatura</button>
+        </div>
+        <dl class="assinatura-resumo" id="minha-assinatura-resumo">
+          <div><dt>Plano</dt><dd id="mina-plano">—</dd></div>
+          <div><dt>Mensalidade</dt><dd id="mina-valor">—</dd></div>
+          <div><dt>Trial até</dt><dd id="mina-trial">—</dd></div>
+          <div><dt>Vencimento</dt><dd id="mina-expira">—</dd></div>
+          <div><dt>Assinatura no gateway</dt><dd id="mina-gateway" class="mono">—</dd></div>
+        </dl>
+        <p id="minha-assinatura-status" class="mensagem-erro" role="status"></p>
+      </div>
+
+      <div class="cartao" id="minha-assinatura-em-aberto" hidden>
+        <div class="assinatura-topo">
+          <h3>Pagamento em aberto</h3>
+          <span id="mina-aberto-selo" class="badge badge-aguardando">Aguardando</span>
+        </div>
+        <p id="mina-aberto-texto" class="chamado-meta"></p>
+        <p><a id="mina-aberto-pagar" class="botao-gradiente" href="#" target="_blank" rel="noopener">Pagar agora</a></p>
+      </div>
+
+      <div class="cartao">
+        <h3>Cobranças</h3>
+        <ul id="minha-assinatura-cobrancas" class="lista-cobrancas"></ul>
         <p id="minha-assinatura-cobrancas-erro" class="chamado-meta"></p>
       </div>
+
+      <div class="cartao">
+        <h3>Últimos eventos do gateway</h3>
+        <ul id="minha-assinatura-eventos" class="coletas-lista"></ul>
+        <p id="minha-assinatura-eventos-vazio" class="chamado-meta">Nenhum evento recebido ainda.</p>
+      </div>
+
       <div class="cartao" id="wrap-minha-assinatura-form" hidden>
         <h3>Assinar a mensalidade</h3>
-        <p class="chamado-meta">O valor do plano é definido pela plataforma. O pagamento é processado pelo Asaas (PIX, boleto ou cartão).</p>
+        <p class="chamado-meta">
+          Valor do plano: <strong id="mina-valor-form">definido pela plataforma</strong>.
+          O pagamento é processado pelo Asaas (PIX, boleto ou cartão).
+        </p>
         <form id="form-minha-assinatura">
           <label class="campo">CPF/CNPJ do provedor
             <input type="text" id="mina-cpf" maxlength="20" inputmode="numeric" required autocomplete="off" placeholder="só números">

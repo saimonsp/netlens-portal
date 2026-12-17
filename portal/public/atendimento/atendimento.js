@@ -14,6 +14,217 @@
     return corpo;
   }
 
+  // front/atendimento/analytics.js
+  function pctTexto(valor) {
+    return valor === null || valor === void 0 ? "\u2014" : `${valor}%`;
+  }
+  function preencherAnalytics(d) {
+    if (typeof d.total === "number" && d.porStatus) {
+      const ps = d.porStatus;
+      const aguardando = ps.aguardando || 0;
+      const expirado = ps.expirado || 0;
+      const enviado = ps.enviado || 0;
+      const fechado = ps.fechado || 0;
+      $("met-total").textContent = String(d.total);
+      $("met-abertos").textContent = String(
+        aguardando + expirado + enviado + (ps.pendente_cliente || 0) + (ps.resolvido || 0)
+      );
+      $("met-realizados").textContent = String(fechado);
+      $("met-aguardando").textContent = String(aguardando);
+      $("met-expirado").textContent = String(expirado);
+      $("met-enviado").textContent = String(enviado);
+      $("met-abertos-sub").textContent = `${aguardando} aguardando \xB7 ${enviado + (ps.resolvido || 0)} para fechar`;
+      $("met-taxa").textContent = d.total === 0 ? "\u2014" : `${Math.round((enviado + fechado) / d.total * 100)}%`;
+      const badgeAba2 = $("aba-badge-chamados");
+      if (badgeAba2) {
+        badgeAba2.hidden = enviado + (ps.resolvido || 0) === 0;
+        badgeAba2.textContent = String(enviado + (ps.resolvido || 0));
+      }
+      const fibraT = d.porTecnologia && d.porTecnologia.fibra ? d.porTecnologia.fibra.total : 0;
+      const radioT = d.porTecnologia && d.porTecnologia.radio ? d.porTecnologia.radio.total : 0;
+      if (d.total > 0 && fibraT + radioT > 0) {
+        const circunferencia = 2 * Math.PI * 52;
+        const fracaoFibra = fibraT / d.total;
+        const fracaoRadio = radioT / d.total;
+        $("donut-fibra").setAttribute("stroke-dasharray", `${fracaoFibra * circunferencia} ${circunferencia}`);
+        $("donut-radio").setAttribute("stroke-dasharray", `${fracaoRadio * circunferencia} ${circunferencia}`);
+        $("donut-radio").setAttribute("stroke-dashoffset", String(-fracaoFibra * circunferencia));
+        $("dist-fibra").textContent = `Fibra: ${fibraT}`;
+        $("dist-radio").textContent = `R\xE1dio: ${radioT}`;
+        $("dist-fibra-pct").textContent = `${Math.round(fracaoFibra * 100)}%`;
+        $("dist-radio-pct").textContent = `${Math.round(fracaoRadio * 100)}%`;
+      }
+    }
+    const sub = d.chamadosComSubmissao || 0;
+    const incN = d.diagnostico && d.diagnostico["INC-01"] || 0;
+    $("an-inc").textContent = sub ? `${Math.round(incN / sub * 100)}% (${incN}/${sub})` : "\u2014";
+    $("an-acuracia").textContent = pctTexto(d.acuracia && d.acuracia.semInc01 ? d.acuracia.semInc01.pct : null);
+    $("an-acuracia-geral").textContent = pctTexto(d.acuracia && d.acuracia.geral ? d.acuracia.geral.pct : null);
+    $("an-cabo").textContent = pctTexto(d.evidencia ? d.evidencia.comTesteCaboPct : null);
+    $("an-foto").textContent = pctTexto(d.evidencia ? d.evidencia.comFotoPct : null);
+    $("an-reinc").textContent = `${d.reincidencia ? d.reincidencia.contratosRepetidos : 0}`;
+    const horas = (v) => v === null || v === void 0 ? "\u2014" : `${v} h`;
+    const ajudouSim = d.mensagens && d.mensagens.porResumoAjudou && d.mensagens.porResumoAjudou.sim ? d.mensagens.porResumoAjudou.sim.total : 0;
+    const ajudouPct = d.mensagens && d.mensagens.fechados ? `${Math.round(ajudouSim / d.mensagens.fechados * 100)}%` : "\u2014";
+    $("an-tempos").textContent = `Tempo m\xE9dio at\xE9 o cliente enviar: ${horas(d.temposHoras ? d.temposHoras.linkAteEnvio : null)} \xB7 envio\u2192fechamento: ${horas(d.temposHoras ? d.temposHoras.envioAteFechamento : null)} \xB7 mensagens por chamado fechado: ${d.mensagens && d.mensagens.media !== null ? d.mensagens.media : "\u2014"} \xB7 resumo ajudou (sim): ${ajudouPct} \xB7 em atraso de SLA: ${d.sla ? d.sla.atrasados : "\u2014"}`;
+    $("an-bairros").textContent = d.bairros && d.bairros.length ? `Bairros com mais chamados: ${d.bairros.map((b) => `${b.bairro} (${b.total})`).join(" \xB7 ")}` : "Sem bairro informado nos chamados.";
+  }
+  async function carregarAnalytics() {
+    try {
+      const dados = await lerJson(await fetch("/atendimento/api/analytics"));
+      preencherAnalytics(dados);
+    } catch (e) {
+    }
+  }
+
+  // front/atendimento/assinatura.js
+  var ROTULO_STATUS = {
+    trial: "Em teste (trial)",
+    ativa: "Ativa",
+    past_due: "Em atraso",
+    bloqueada: "Bloqueada",
+    cancelada: "Cancelada"
+  };
+  var CLASSE_STATUS = {
+    trial: "badge-aguardando",
+    ativa: "badge-fechado",
+    past_due: "badge-enviado",
+    bloqueada: "badge-expirado",
+    cancelada: "badge-expirado"
+  };
+  var ROTULO_COBRANCA = {
+    PENDING: "Aguardando pagamento",
+    RECEIVED: "Pago",
+    CONFIRMED: "Pago",
+    OVERDUE: "Vencida",
+    REFUNDED: "Estornada",
+    CANCELED: "Cancelada"
+  };
+  function formatarDia(valor) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(valor || ""));
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : formatarData(valor);
+  }
+  function moeda(valor) {
+    const n = Number(valor);
+    return Number.isFinite(n) ? n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : "\u2014";
+  }
+  async function carregarMinhaAssinatura() {
+    const status = $("minha-assinatura-status");
+    if (!status) return;
+    status.textContent = "";
+    try {
+      const dados = await lerJson(await fetch("/atendimento/api/minha-assinatura"));
+      const a = dados.assinatura;
+      const selo = $("minha-assinatura-selo");
+      selo.className = `badge ${CLASSE_STATUS[a.status] || ""}`;
+      selo.textContent = ROTULO_STATUS[a.status] || a.status || "\u2014";
+      $("mina-plano").textContent = a.plano || "\u2014";
+      $("mina-valor").textContent = a.valorMensal ? moeda(a.valorMensal) : "ainda n\xE3o definida";
+      $("mina-trial").textContent = a.trialTerminaEm ? formatarData(a.trialTerminaEm) : "\u2014";
+      $("mina-expira").textContent = a.expiraEm ? formatarData(a.expiraEm) : "sem vencimento";
+      $("mina-gateway").textContent = a.gatewayAssinaturaId || "sem assinatura no gateway";
+      $("mina-valor-form").textContent = a.valorMensal ? moeda(a.valorMensal) : "definido pela plataforma";
+      const abertas = (a.cobrancas || []).filter((c) => c.status === "PENDING" || c.status === "OVERDUE");
+      const aberta = abertas[0] || null;
+      const caixaAberta = $("minha-assinatura-em-aberto");
+      caixaAberta.hidden = !aberta;
+      if (aberta) {
+        const vencida = aberta.status === "OVERDUE";
+        $("mina-aberto-selo").textContent = vencida ? "Vencida" : "Aguardando pagamento";
+        $("mina-aberto-selo").className = `badge ${vencida ? "badge-expirado" : "badge-aguardando"}`;
+        $("mina-aberto-texto").textContent = `${moeda(aberta.value)} \xB7 vencimento ${formatarDia(aberta.dueDate)}` + (vencida ? " (em atraso)" : "");
+        const btn = $("mina-aberto-pagar");
+        if (aberta.invoiceUrl) {
+          btn.href = aberta.invoiceUrl;
+          btn.hidden = false;
+        } else {
+          btn.hidden = true;
+        }
+      }
+      const ul = $("minha-assinatura-cobrancas");
+      ul.innerHTML = "";
+      for (const c of a.cobrancas || []) {
+        const li = document.createElement("li");
+        const info = document.createElement("span");
+        info.textContent = `${formatarDia(c.dueDate)} \xB7 ${moeda(c.value)}`;
+        const selo2 = document.createElement("span");
+        selo2.className = `badge ${c.status === "PENDING" ? "badge-aguardando" : c.status === "RECEIVED" || c.status === "CONFIRMED" ? "badge-fechado" : c.status === "OVERDUE" ? "badge-expirado" : ""}`;
+        selo2.textContent = ROTULO_COBRANCA[c.status] || c.status;
+        li.append(info, " ", selo2);
+        if (c.invoiceUrl) {
+          const link = document.createElement("a");
+          link.href = c.invoiceUrl;
+          link.target = "_blank";
+          link.rel = "noopener";
+          link.className = "secundario";
+          link.textContent = "Abrir pagamento";
+          li.append(" ", link);
+        }
+        ul.appendChild(li);
+      }
+      $("minha-assinatura-cobrancas-erro").textContent = a.cobrancasErro || ((a.cobrancas || []).length ? "" : "Nenhuma cobran\xE7a ainda.");
+      const ulEv = $("minha-assinatura-eventos");
+      ulEv.innerHTML = "";
+      const eventos = a.eventos || [];
+      $("minha-assinatura-eventos-vazio").hidden = eventos.length > 0;
+      for (const ev of eventos.slice(0, 10)) {
+        const li = document.createElement("li");
+        li.textContent = `${formatarData(ev.recebidoEm)} \xB7 ${ev.gateway} \xB7 ${ev.eventId}`;
+        ulEv.appendChild(li);
+      }
+      $("wrap-minha-assinatura-form").hidden = !!a.gatewayAssinaturaId;
+      $("btn-cancelar-assinatura").hidden = !a.gatewayAssinaturaId;
+      if (!$("mina-email").value) $("mina-email").value = obterEmail() || "";
+    } catch (e) {
+      status.textContent = e.message;
+    }
+  }
+  var obterEmail = () => "";
+  async function cancelarAssinatura() {
+    if (!confirm("Cancelar a assinatura no Asaas? O acesso continua at\xE9 o fim do per\xEDodo j\xE1 pago.")) return;
+    try {
+      await lerJson(await fetch("/atendimento/api/minha-assinatura/cancelar", { method: "POST" }));
+      await carregarMinhaAssinatura();
+    } catch (e) {
+      $("minha-assinatura-status").textContent = e.message;
+    }
+  }
+  function iniciarAssinatura({ emailAtual: emailAtual2 } = {}) {
+    if (typeof emailAtual2 === "function") obterEmail = emailAtual2;
+    $("btn-cancelar-assinatura")?.addEventListener("click", cancelarAssinatura);
+    $("form-minha-assinatura")?.addEventListener("submit", async (evento) => {
+      evento.preventDefault();
+      $("minha-assinatura-erro").textContent = "";
+      $("minha-assinatura-resultado").textContent = "";
+      try {
+        const dados = await lerJson(
+          await fetch("/atendimento/api/minha-assinatura/assinar", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              cpfCnpj: $("mina-cpf").value,
+              email: $("mina-email").value,
+              formaPagamento: $("mina-forma").value,
+              ...$("mina-vencimento").value ? { vencimento: $("mina-vencimento").value } : {}
+            })
+          })
+        );
+        $("minha-assinatura-resultado").textContent = dados.linkPagamento ? "Assinatura criada! Abra o link para pagar:" : "Assinatura criada!";
+        if (dados.linkPagamento) {
+          const link = document.createElement("a");
+          link.href = dados.linkPagamento;
+          link.target = "_blank";
+          link.rel = "noopener";
+          link.textContent = " Link de pagamento";
+          $("minha-assinatura-resultado").appendChild(link);
+        }
+        await carregarMinhaAssinatura();
+      } catch (e) {
+        $("minha-assinatura-erro").textContent = e.message;
+      }
+    });
+  }
+
   // front/atendimento/agenda.js
   var abrirDetalheFn = () => {
   };
@@ -2770,6 +2981,9 @@ ${preview.corpo}`;
   function rotaAtual() {
     return (location.hash || "#/").replace(/^#/, "");
   }
+  if (location.pathname === "/assinatura" && !location.hash) {
+    location.hash = "#/assinatura";
+  }
   function processarRota() {
     const rota = rotaAtual();
     let tela = null;
@@ -2936,67 +3150,6 @@ ${preview.corpo}`;
     aplicarUltimoUso();
     mostrarPasso(1, { forcar: true });
   });
-  function pctTexto(valor) {
-    return valor === null || valor === void 0 ? "\u2014" : `${valor}%`;
-  }
-  function preencherAnalytics(d) {
-    if (typeof d.total === "number" && d.porStatus) {
-      const ps = d.porStatus;
-      const aguardando = ps.aguardando || 0;
-      const expirado = ps.expirado || 0;
-      const enviado = ps.enviado || 0;
-      const fechado = ps.fechado || 0;
-      $2("met-total").textContent = String(d.total);
-      $2("met-abertos").textContent = String(
-        aguardando + expirado + enviado + (ps.pendente_cliente || 0) + (ps.resolvido || 0)
-      );
-      $2("met-realizados").textContent = String(fechado);
-      $2("met-aguardando").textContent = String(aguardando);
-      $2("met-expirado").textContent = String(expirado);
-      $2("met-enviado").textContent = String(enviado);
-      $2("met-abertos-sub").textContent = `${aguardando} aguardando \xB7 ${enviado + (ps.resolvido || 0)} para fechar`;
-      $2("met-taxa").textContent = d.total === 0 ? "\u2014" : `${Math.round((enviado + fechado) / d.total * 100)}%`;
-      const badgeAba2 = $2("aba-badge-chamados");
-      if (badgeAba2) {
-        badgeAba2.hidden = enviado + (ps.resolvido || 0) === 0;
-        badgeAba2.textContent = String(enviado + (ps.resolvido || 0));
-      }
-      const fibraT = d.porTecnologia && d.porTecnologia.fibra ? d.porTecnologia.fibra.total : 0;
-      const radioT = d.porTecnologia && d.porTecnologia.radio ? d.porTecnologia.radio.total : 0;
-      if (d.total > 0 && fibraT + radioT > 0) {
-        const circunferencia = 2 * Math.PI * 52;
-        const fracaoFibra = fibraT / d.total;
-        const fracaoRadio = radioT / d.total;
-        $2("donut-fibra").setAttribute("stroke-dasharray", `${fracaoFibra * circunferencia} ${circunferencia}`);
-        $2("donut-radio").setAttribute("stroke-dasharray", `${fracaoRadio * circunferencia} ${circunferencia}`);
-        $2("donut-radio").setAttribute("stroke-dashoffset", String(-fracaoFibra * circunferencia));
-        $2("dist-fibra").textContent = `Fibra: ${fibraT}`;
-        $2("dist-radio").textContent = `R\xE1dio: ${radioT}`;
-        $2("dist-fibra-pct").textContent = `${Math.round(fracaoFibra * 100)}%`;
-        $2("dist-radio-pct").textContent = `${Math.round(fracaoRadio * 100)}%`;
-      }
-    }
-    const sub = d.chamadosComSubmissao || 0;
-    const incN = d.diagnostico && d.diagnostico["INC-01"] || 0;
-    $2("an-inc").textContent = sub ? `${Math.round(incN / sub * 100)}% (${incN}/${sub})` : "\u2014";
-    $2("an-acuracia").textContent = pctTexto(d.acuracia && d.acuracia.semInc01 ? d.acuracia.semInc01.pct : null);
-    $2("an-acuracia-geral").textContent = pctTexto(d.acuracia && d.acuracia.geral ? d.acuracia.geral.pct : null);
-    $2("an-cabo").textContent = pctTexto(d.evidencia ? d.evidencia.comTesteCaboPct : null);
-    $2("an-foto").textContent = pctTexto(d.evidencia ? d.evidencia.comFotoPct : null);
-    $2("an-reinc").textContent = `${d.reincidencia ? d.reincidencia.contratosRepetidos : 0}`;
-    const horas = (v) => v === null || v === void 0 ? "\u2014" : `${v} h`;
-    const ajudouSim = d.mensagens && d.mensagens.porResumoAjudou && d.mensagens.porResumoAjudou.sim ? d.mensagens.porResumoAjudou.sim.total : 0;
-    const ajudouPct = d.mensagens && d.mensagens.fechados ? `${Math.round(ajudouSim / d.mensagens.fechados * 100)}%` : "\u2014";
-    $2("an-tempos").textContent = `Tempo m\xE9dio at\xE9 o cliente enviar: ${horas(d.temposHoras ? d.temposHoras.linkAteEnvio : null)} \xB7 envio\u2192fechamento: ${horas(d.temposHoras ? d.temposHoras.envioAteFechamento : null)} \xB7 mensagens por chamado fechado: ${d.mensagens && d.mensagens.media !== null ? d.mensagens.media : "\u2014"} \xB7 resumo ajudou (sim): ${ajudouPct} \xB7 em atraso de SLA: ${d.sla ? d.sla.atrasados : "\u2014"}`;
-    $2("an-bairros").textContent = d.bairros && d.bairros.length ? `Bairros com mais chamados: ${d.bairros.map((b) => `${b.bairro} (${b.total})`).join(" \xB7 ")}` : "Sem bairro informado nos chamados.";
-  }
-  async function carregarAnalytics() {
-    try {
-      const dados = await lerJson2(await fetch("/atendimento/api/analytics"));
-      preencherAnalytics(dados);
-    } catch (e) {
-    }
-  }
   var TITULO_COM_ALERTA = "\u2022 Novo chamado \u2014 Atendimento";
   var tituloOriginal = document.title;
   function somEstaLigado() {
@@ -3098,73 +3251,7 @@ ${preview.corpo}`;
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) carregarLista(true);
   });
-  var ROTULO_ASSINATURA = {
-    trial: "Em teste (trial)",
-    ativa: "Ativa \u2014 em dia",
-    past_due: "Em atraso",
-    bloqueada: "Bloqueada",
-    cancelada: "Cancelada"
-  };
-  async function carregarMinhaAssinatura() {
-    const status = $2("minha-assinatura-status");
-    if (!status) return;
-    try {
-      const dados = await lerJson2(await fetch("/atendimento/api/minha-assinatura"));
-      const a = dados.assinatura;
-      status.textContent = `${a.nome}: ${ROTULO_ASSINATURA[a.status] || a.status} \xB7 plano ${a.plano || "\u2014"}` + (a.valorMensal ? ` \xB7 mensalidade R$ ${a.valorMensal.toFixed(2)}` : " \xB7 mensalidade ainda n\xE3o definida") + (a.trialTerminaEm ? ` \xB7 trial at\xE9 ${formatarData2(a.trialTerminaEm)}` : "") + (a.expiraEm ? ` \xB7 vence em ${formatarData2(a.expiraEm)}` : "") + (a.gatewayAssinaturaId ? ` \xB7 assinatura ${a.gatewayAssinaturaId}` : "");
-      const ul = $2("minha-assinatura-cobrancas");
-      ul.innerHTML = "";
-      for (const c of a.cobrancas || []) {
-        const li = document.createElement("li");
-        li.textContent = `${formatarData2(c.dueDate)} \xB7 R$ ${Number(c.value).toFixed(2)} \xB7 ${c.status}`;
-        if (c.invoiceUrl) {
-          const link = document.createElement("a");
-          link.href = c.invoiceUrl;
-          link.target = "_blank";
-          link.rel = "noopener";
-          link.textContent = " Abrir pagamento";
-          li.appendChild(link);
-        }
-        ul.appendChild(li);
-      }
-      $2("minha-assinatura-cobrancas-erro").textContent = a.cobrancasErro || "";
-      $2("wrap-minha-assinatura-form").hidden = !!a.gatewayAssinaturaId;
-      if (!$2("mina-email").value) $2("mina-email").value = emailAtual || "";
-    } catch (e) {
-      status.textContent = e.message;
-    }
-  }
-  $2("form-minha-assinatura")?.addEventListener("submit", async (evento) => {
-    evento.preventDefault();
-    $2("minha-assinatura-erro").textContent = "";
-    $2("minha-assinatura-resultado").textContent = "";
-    try {
-      const dados = await lerJson2(
-        await fetch("/atendimento/api/minha-assinatura/assinar", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            cpfCnpj: $2("mina-cpf").value,
-            email: $2("mina-email").value,
-            formaPagamento: $2("mina-forma").value,
-            ...$2("mina-vencimento").value ? { vencimento: $2("mina-vencimento").value } : {}
-          })
-        })
-      );
-      $2("minha-assinatura-resultado").textContent = dados.linkPagamento ? "Assinatura criada! Abra o link para pagar:" : "Assinatura criada!";
-      if (dados.linkPagamento) {
-        const link = document.createElement("a");
-        link.href = dados.linkPagamento;
-        link.target = "_blank";
-        link.rel = "noopener";
-        link.textContent = " Link de pagamento";
-        $2("minha-assinatura-resultado").appendChild(link);
-      }
-      await carregarMinhaAssinatura();
-    } catch (e) {
-      $2("minha-assinatura-erro").textContent = e.message;
-    }
-  });
+  iniciarAssinatura({ emailAtual: () => emailAtual });
   var papelAtual = "atendente";
   var gruposCache = [];
   async function carregarGrupos() {

@@ -62,7 +62,7 @@ export class ErroAsaas extends Error {
 
 async function requisicao<T>(
   cfg: AsaasConfig,
-  metodo: "GET" | "POST",
+  metodo: "GET" | "POST" | "PUT" | "DELETE",
   caminho: string,
   corpo?: unknown,
 ): Promise<T> {
@@ -162,4 +162,9 @@ export async function listarCobrancasDaAssinatura(
     `/payments?subscription=${encodeURIComponent(subscriptionId)}`,
   );
   return r.data ?? [];
+}
+
+/** Remove a assinatura no Asaas (o provedor pediu o cancelamento). */
+export async function cancelarAssinaturaAsaas(cfg: AsaasConfig, id: string): Promise<void> {
+  await requisicao<unknown>(cfg, "DELETE", `/subscriptions/${encodeURIComponent(id)}`);
 }

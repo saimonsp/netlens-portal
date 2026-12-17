@@ -1,3 +1,5 @@
+import { carregarAnalytics } from "./analytics.js";
+import { carregarMinhaAssinatura, iniciarAssinatura } from "./assinatura.js";
 import {
   botaoAcaoVisita,
   carregarAgenda,
@@ -2613,6 +2615,11 @@ function rotaAtual() {
   return (location.hash || "#/").replace(/^#/, "");
 }
 
+// A página /assinatura (acessível mesmo bloqueado) abre direto a tela.
+if (location.pathname === "/assinatura" && !location.hash) {
+  location.hash = "#/assinatura";
+}
+
 function processarRota() {
   const rota = rotaAtual();
   let tela = null;
@@ -2792,82 +2799,6 @@ $("btn-criar-outro").addEventListener("click", () => {
   mostrarPasso(1, { forcar: true });
 });
 
-// ---- Inteligência operacional (agregado no servidor) ----
-function pctTexto(valor) {
-  return valor === null || valor === undefined ? "—" : `${valor}%`;
-}
-
-function preencherAnalytics(d) {
-  // KPIs do topo vêm do servidor (todos os chamados do tenant), não da
-  // lista buscada no cliente (limitada aos 200 mais recentes).
-  if (typeof d.total === "number" && d.porStatus) {
-    const ps = d.porStatus;
-    const aguardando = ps.aguardando || 0;
-    const expirado = ps.expirado || 0;
-    const enviado = ps.enviado || 0;
-    const fechado = ps.fechado || 0;
-    $("met-total").textContent = String(d.total);
-    $("met-abertos").textContent = String(
-      aguardando + expirado + enviado + (ps.pendente_cliente || 0) + (ps.resolvido || 0),
-    );
-    $("met-realizados").textContent = String(fechado);
-    $("met-aguardando").textContent = String(aguardando);
-    $("met-expirado").textContent = String(expirado);
-    $("met-enviado").textContent = String(enviado);
-    $("met-abertos-sub").textContent = `${aguardando} aguardando · ${enviado + (ps.resolvido || 0)} para fechar`;
-    $("met-taxa").textContent =
-      d.total === 0 ? "—" : `${Math.round(((enviado + fechado) / d.total) * 100)}%`;
-    const badgeAba2 = $("aba-badge-chamados");
-    if (badgeAba2) {
-      badgeAba2.hidden = enviado + (ps.resolvido || 0) === 0;
-      badgeAba2.textContent = String(enviado + (ps.resolvido || 0));
-    }
-    const fibraT = d.porTecnologia && d.porTecnologia.fibra ? d.porTecnologia.fibra.total : 0;
-    const radioT = d.porTecnologia && d.porTecnologia.radio ? d.porTecnologia.radio.total : 0;
-    if (d.total > 0 && fibraT + radioT > 0) {
-      const circunferencia = 2 * Math.PI * 52;
-      const fracaoFibra = fibraT / d.total;
-      const fracaoRadio = radioT / d.total;
-      $("donut-fibra").setAttribute("stroke-dasharray", `${fracaoFibra * circunferencia} ${circunferencia}`);
-      $("donut-radio").setAttribute("stroke-dasharray", `${fracaoRadio * circunferencia} ${circunferencia}`);
-      $("donut-radio").setAttribute("stroke-dashoffset", String(-fracaoFibra * circunferencia));
-      $("dist-fibra").textContent = `Fibra: ${fibraT}`;
-      $("dist-radio").textContent = `Rádio: ${radioT}`;
-      $("dist-fibra-pct").textContent = `${Math.round(fracaoFibra * 100)}%`;
-      $("dist-radio-pct").textContent = `${Math.round(fracaoRadio * 100)}%`;
-    }
-  }
-  const sub = d.chamadosComSubmissao || 0;
-  const incN = (d.diagnostico && d.diagnostico["INC-01"]) || 0;
-  $("an-inc").textContent = sub ? `${Math.round((incN / sub) * 100)}% (${incN}/${sub})` : "—";
-  $("an-acuracia").textContent = pctTexto(d.acuracia && d.acuracia.semInc01 ? d.acuracia.semInc01.pct : null);
-  $("an-acuracia-geral").textContent = pctTexto(d.acuracia && d.acuracia.geral ? d.acuracia.geral.pct : null);
-  $("an-cabo").textContent = pctTexto(d.evidencia ? d.evidencia.comTesteCaboPct : null);
-  $("an-foto").textContent = pctTexto(d.evidencia ? d.evidencia.comFotoPct : null);
-  $("an-reinc").textContent = `${d.reincidencia ? d.reincidencia.contratosRepetidos : 0}`;
-  const horas = (v) => (v === null || v === undefined ? "—" : `${v} h`);
-  const ajudouSim = d.mensagens && d.mensagens.porResumoAjudou && d.mensagens.porResumoAjudou.sim
-    ? d.mensagens.porResumoAjudou.sim.total : 0;
-  const ajudouPct = d.mensagens && d.mensagens.fechados
-    ? `${Math.round((ajudouSim / d.mensagens.fechados) * 100)}%` : "—";
-  $("an-tempos").textContent =
-    `Tempo médio até o cliente enviar: ${horas(d.temposHoras ? d.temposHoras.linkAteEnvio : null)}` +
-    ` · envio→fechamento: ${horas(d.temposHoras ? d.temposHoras.envioAteFechamento : null)}` +
-    ` · mensagens por chamado fechado: ${d.mensagens && d.mensagens.media !== null ? d.mensagens.media : "—"}` +
-    ` · resumo ajudou (sim): ${ajudouPct}` +
-    ` · em atraso de SLA: ${d.sla ? d.sla.atrasados : "—"}`;
-  $("an-bairros").textContent = d.bairros && d.bairros.length
-    ? `Bairros com mais chamados: ${d.bairros.map((b) => `${b.bairro} (${b.total})`).join(" · ")}`
-    : "Sem bairro informado nos chamados.";
-}
-
-async function carregarAnalytics() {
-  try {
-    const dados = await lerJson(await fetch("/atendimento/api/analytics"));
-    preencherAnalytics(dados);
-  } catch (e) { /* o painel segue com os indicadores básicos da lista */ }
-}
-
 // ---- Alerta de novo chamado: banner + som + atualização automática ----
 const TITULO_COM_ALERTA = "• Novo chamado — Atendimento";
 const tituloOriginal = document.title;
@@ -2983,83 +2914,8 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) carregarLista(true);
 });
 
-// ---- Minha assinatura (provedor) ----
-const ROTULO_ASSINATURA = {
-  trial: "Em teste (trial)",
-  ativa: "Ativa — em dia",
-  past_due: "Em atraso",
-  bloqueada: "Bloqueada",
-  cancelada: "Cancelada",
-};
 
-async function carregarMinhaAssinatura() {
-  const status = $("minha-assinatura-status");
-  if (!status) return;
-  try {
-    const dados = await lerJson(await fetch("/atendimento/api/minha-assinatura"));
-    const a = dados.assinatura;
-    status.textContent =
-      `${a.nome}: ${ROTULO_ASSINATURA[a.status] || a.status} · plano ${a.plano || "—"}` +
-      (a.valorMensal ? ` · mensalidade R$ ${a.valorMensal.toFixed(2)}` : " · mensalidade ainda não definida") +
-      (a.trialTerminaEm ? ` · trial até ${formatarData(a.trialTerminaEm)}` : "") +
-      (a.expiraEm ? ` · vence em ${formatarData(a.expiraEm)}` : "") +
-      (a.gatewayAssinaturaId ? ` · assinatura ${a.gatewayAssinaturaId}` : "");
-    const ul = $("minha-assinatura-cobrancas");
-    ul.innerHTML = "";
-    for (const c of a.cobrancas || []) {
-      const li = document.createElement("li");
-      li.textContent = `${formatarData(c.dueDate)} · R$ ${Number(c.value).toFixed(2)} · ${c.status}`;
-      if (c.invoiceUrl) {
-        const link = document.createElement("a");
-        link.href = c.invoiceUrl;
-        link.target = "_blank";
-        link.rel = "noopener";
-        link.textContent = " Abrir pagamento";
-        li.appendChild(link);
-      }
-      ul.appendChild(li);
-    }
-    $("minha-assinatura-cobrancas-erro").textContent = a.cobrancasErro || "";
-    $("wrap-minha-assinatura-form").hidden = !!a.gatewayAssinaturaId;
-    if (!$("mina-email").value) $("mina-email").value = emailAtual || "";
-  } catch (e) {
-    status.textContent = e.message;
-  }
-}
-
-$("form-minha-assinatura")?.addEventListener("submit", async (evento) => {
-  evento.preventDefault();
-  $("minha-assinatura-erro").textContent = "";
-  $("minha-assinatura-resultado").textContent = "";
-  try {
-    const dados = await lerJson(
-      await fetch("/atendimento/api/minha-assinatura/assinar", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          cpfCnpj: $("mina-cpf").value,
-          email: $("mina-email").value,
-          formaPagamento: $("mina-forma").value,
-          ...($("mina-vencimento").value ? { vencimento: $("mina-vencimento").value } : {}),
-        }),
-      }),
-    );
-    $("minha-assinatura-resultado").textContent = dados.linkPagamento
-      ? "Assinatura criada! Abra o link para pagar:"
-      : "Assinatura criada!";
-    if (dados.linkPagamento) {
-      const link = document.createElement("a");
-      link.href = dados.linkPagamento;
-      link.target = "_blank";
-      link.rel = "noopener";
-      link.textContent = " Link de pagamento";
-      $("minha-assinatura-resultado").appendChild(link);
-    }
-    await carregarMinhaAssinatura();
-  } catch (e) {
-    $("minha-assinatura-erro").textContent = e.message;
-  }
-});
+iniciarAssinatura({ emailAtual: () => emailAtual });
 
 // ---- Usuário atual, menu de configurações (engrenagem) e usuários ----
 let papelAtual = "atendente";
