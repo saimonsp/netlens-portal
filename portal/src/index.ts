@@ -92,6 +92,8 @@ import {
   guardarFuncao,
   listarAgenda,
   listarAnexosDoChamado,
+  minhaAssinatura,
+  assinarMinhaAssinatura,
   listarArtigos,
   listarCategorias,
   listarGrupos,
@@ -260,6 +262,12 @@ export default {
       }
       if (pathname === "/atendimento/api/kb" && request.method === "POST") {
         return criarArtigo(request, env);
+      }
+      if (pathname === "/atendimento/api/minha-assinatura" && request.method === "GET") {
+        return minhaAssinatura(request, env);
+      }
+      if (pathname === "/atendimento/api/minha-assinatura/assinar" && request.method === "POST") {
+        return assinarMinhaAssinatura(request, env);
       }
       if (pathname === "/atendimento/api/agenda" && request.method === "GET") {
         return listarAgenda(request, env);

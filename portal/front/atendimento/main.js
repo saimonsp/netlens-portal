@@ -2588,6 +2588,7 @@ const TELAS = {
   tokens: { rota: "/tokens", titulo: "Tokens de API" },
   conta: { rota: "/conta", titulo: "Alterar senha" },
   agenda: { rota: "/agenda", titulo: "Agenda" },
+  assinatura: { rota: "/assinatura", titulo: "Minha assinatura" },
 };
 const IDS_TELAS = {
   visao: "aba-visao",
@@ -2601,9 +2602,10 @@ const IDS_TELAS = {
   tokens: "aba-tokens",
   conta: "aba-conta",
   agenda: "aba-agenda",
+  assinatura: "aba-assinatura",
 };
 /** Telas de configuração: só administradores do provedor. */
-const TELAS_ADMIN = ["usuarios", "grupos", "categorias", "kb", "automacoes", "tokens"];
+const TELAS_ADMIN = ["usuarios", "grupos", "categorias", "kb", "automacoes", "tokens", "assinatura"];
 let identidadeConhecida = false;
 let aposRota = null;
 
@@ -2622,6 +2624,7 @@ function processarRota() {
     tela = Object.keys(TELAS).find((nome) => TELAS[nome].rota === rota) || "visao";
   }
   if (tela === "agenda") void carregarAgenda();
+  if (tela === "assinatura") void carregarMinhaAssinatura();
   if (TELAS_ADMIN.includes(tela) && identidadeConhecida && papelAtual !== "admin") {
     location.replace("#/");
     return;
@@ -2978,6 +2981,84 @@ $("btn-alerta-ver").addEventListener("click", () => {
 setInterval(() => carregarLista(true), INTERVALO_ATUALIZACAO_MS);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) carregarLista(true);
+});
+
+// ---- Minha assinatura (provedor) ----
+const ROTULO_ASSINATURA = {
+  trial: "Em teste (trial)",
+  ativa: "Ativa — em dia",
+  past_due: "Em atraso",
+  bloqueada: "Bloqueada",
+  cancelada: "Cancelada",
+};
+
+async function carregarMinhaAssinatura() {
+  const status = $("minha-assinatura-status");
+  if (!status) return;
+  try {
+    const dados = await lerJson(await fetch("/atendimento/api/minha-assinatura"));
+    const a = dados.assinatura;
+    status.textContent =
+      `${a.nome}: ${ROTULO_ASSINATURA[a.status] || a.status} · plano ${a.plano || "—"}` +
+      (a.valorMensal ? ` · mensalidade R$ ${a.valorMensal.toFixed(2)}` : " · mensalidade ainda não definida") +
+      (a.trialTerminaEm ? ` · trial até ${formatarData(a.trialTerminaEm)}` : "") +
+      (a.expiraEm ? ` · vence em ${formatarData(a.expiraEm)}` : "") +
+      (a.gatewayAssinaturaId ? ` · assinatura ${a.gatewayAssinaturaId}` : "");
+    const ul = $("minha-assinatura-cobrancas");
+    ul.innerHTML = "";
+    for (const c of a.cobrancas || []) {
+      const li = document.createElement("li");
+      li.textContent = `${formatarData(c.dueDate)} · R$ ${Number(c.value).toFixed(2)} · ${c.status}`;
+      if (c.invoiceUrl) {
+        const link = document.createElement("a");
+        link.href = c.invoiceUrl;
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.textContent = " Abrir pagamento";
+        li.appendChild(link);
+      }
+      ul.appendChild(li);
+    }
+    $("minha-assinatura-cobrancas-erro").textContent = a.cobrancasErro || "";
+    $("wrap-minha-assinatura-form").hidden = !!a.gatewayAssinaturaId;
+    if (!$("mina-email").value) $("mina-email").value = emailAtual || "";
+  } catch (e) {
+    status.textContent = e.message;
+  }
+}
+
+$("form-minha-assinatura")?.addEventListener("submit", async (evento) => {
+  evento.preventDefault();
+  $("minha-assinatura-erro").textContent = "";
+  $("minha-assinatura-resultado").textContent = "";
+  try {
+    const dados = await lerJson(
+      await fetch("/atendimento/api/minha-assinatura/assinar", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          cpfCnpj: $("mina-cpf").value,
+          email: $("mina-email").value,
+          formaPagamento: $("mina-forma").value,
+          ...($("mina-vencimento").value ? { vencimento: $("mina-vencimento").value } : {}),
+        }),
+      }),
+    );
+    $("minha-assinatura-resultado").textContent = dados.linkPagamento
+      ? "Assinatura criada! Abra o link para pagar:"
+      : "Assinatura criada!";
+    if (dados.linkPagamento) {
+      const link = document.createElement("a");
+      link.href = dados.linkPagamento;
+      link.target = "_blank";
+      link.rel = "noopener";
+      link.textContent = " Link de pagamento";
+      $("minha-assinatura-resultado").appendChild(link);
+    }
+    await carregarMinhaAssinatura();
+  } catch (e) {
+    $("minha-assinatura-erro").textContent = e.message;
+  }
 });
 
 // ---- Usuário atual, menu de configurações (engrenagem) e usuários ----

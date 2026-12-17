@@ -250,6 +250,7 @@ async function carregarIntegracoes() {
       (a.ultimoEventoEm ? ` · último em ${new Date(a.ultimoEventoEm).toLocaleString("pt-BR")}` : "");
     $("int-webhook-url").textContent = a.webhookUrl;
     $("int-api-url").value = a.apiUrl;
+    $("int-plano-valor").value = a.planoValorMensal ?? "";
   } catch (e) { erroAdmin(`Integrações indisponíveis: ${e.message || ""}`); }
 }
 
@@ -263,6 +264,7 @@ $("form-integracoes").addEventListener("submit", async (evento) => {
   if (chave) corpo.apiKey = chave;
   const token = $("int-webhook-token").value.trim();
   if (token) corpo.webhookToken = token;
+  corpo.planoValorMensal = $("int-plano-valor").value.trim() === "" ? null : Number($("int-plano-valor").value);
   if ($("int-limpar").checked) corpo.limpar = ["ASAAS_API_KEY", "ASAAS_API_URL", "ASAAS_WEBHOOK_TOKEN"];
   try {
     await lerJson(await fetch("/api/admin/integracoes", {

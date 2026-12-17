@@ -2747,7 +2747,8 @@ ${preview.corpo}`;
     automacoes: { rota: "/automacoes", titulo: "Automa\xE7\xF5es" },
     tokens: { rota: "/tokens", titulo: "Tokens de API" },
     conta: { rota: "/conta", titulo: "Alterar senha" },
-    agenda: { rota: "/agenda", titulo: "Agenda" }
+    agenda: { rota: "/agenda", titulo: "Agenda" },
+    assinatura: { rota: "/assinatura", titulo: "Minha assinatura" }
   };
   var IDS_TELAS = {
     visao: "aba-visao",
@@ -2760,9 +2761,10 @@ ${preview.corpo}`;
     automacoes: "aba-automacoes",
     tokens: "aba-tokens",
     conta: "aba-conta",
-    agenda: "aba-agenda"
+    agenda: "aba-agenda",
+    assinatura: "aba-assinatura"
   };
-  var TELAS_ADMIN = ["usuarios", "grupos", "categorias", "kb", "automacoes", "tokens"];
+  var TELAS_ADMIN = ["usuarios", "grupos", "categorias", "kb", "automacoes", "tokens", "assinatura"];
   var identidadeConhecida = false;
   var aposRota = null;
   function rotaAtual() {
@@ -2779,6 +2781,7 @@ ${preview.corpo}`;
       tela = Object.keys(TELAS).find((nome) => TELAS[nome].rota === rota) || "visao";
     }
     if (tela === "agenda") void carregarAgenda();
+    if (tela === "assinatura") void carregarMinhaAssinatura();
     if (TELAS_ADMIN.includes(tela) && identidadeConhecida && papelAtual !== "admin") {
       location.replace("#/");
       return;
@@ -3094,6 +3097,73 @@ ${preview.corpo}`;
   setInterval(() => carregarLista(true), INTERVALO_ATUALIZACAO_MS);
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) carregarLista(true);
+  });
+  var ROTULO_ASSINATURA = {
+    trial: "Em teste (trial)",
+    ativa: "Ativa \u2014 em dia",
+    past_due: "Em atraso",
+    bloqueada: "Bloqueada",
+    cancelada: "Cancelada"
+  };
+  async function carregarMinhaAssinatura() {
+    const status = $2("minha-assinatura-status");
+    if (!status) return;
+    try {
+      const dados = await lerJson2(await fetch("/atendimento/api/minha-assinatura"));
+      const a = dados.assinatura;
+      status.textContent = `${a.nome}: ${ROTULO_ASSINATURA[a.status] || a.status} \xB7 plano ${a.plano || "\u2014"}` + (a.valorMensal ? ` \xB7 mensalidade R$ ${a.valorMensal.toFixed(2)}` : " \xB7 mensalidade ainda n\xE3o definida") + (a.trialTerminaEm ? ` \xB7 trial at\xE9 ${formatarData2(a.trialTerminaEm)}` : "") + (a.expiraEm ? ` \xB7 vence em ${formatarData2(a.expiraEm)}` : "") + (a.gatewayAssinaturaId ? ` \xB7 assinatura ${a.gatewayAssinaturaId}` : "");
+      const ul = $2("minha-assinatura-cobrancas");
+      ul.innerHTML = "";
+      for (const c of a.cobrancas || []) {
+        const li = document.createElement("li");
+        li.textContent = `${formatarData2(c.dueDate)} \xB7 R$ ${Number(c.value).toFixed(2)} \xB7 ${c.status}`;
+        if (c.invoiceUrl) {
+          const link = document.createElement("a");
+          link.href = c.invoiceUrl;
+          link.target = "_blank";
+          link.rel = "noopener";
+          link.textContent = " Abrir pagamento";
+          li.appendChild(link);
+        }
+        ul.appendChild(li);
+      }
+      $2("minha-assinatura-cobrancas-erro").textContent = a.cobrancasErro || "";
+      $2("wrap-minha-assinatura-form").hidden = !!a.gatewayAssinaturaId;
+      if (!$2("mina-email").value) $2("mina-email").value = emailAtual || "";
+    } catch (e) {
+      status.textContent = e.message;
+    }
+  }
+  $2("form-minha-assinatura")?.addEventListener("submit", async (evento) => {
+    evento.preventDefault();
+    $2("minha-assinatura-erro").textContent = "";
+    $2("minha-assinatura-resultado").textContent = "";
+    try {
+      const dados = await lerJson2(
+        await fetch("/atendimento/api/minha-assinatura/assinar", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            cpfCnpj: $2("mina-cpf").value,
+            email: $2("mina-email").value,
+            formaPagamento: $2("mina-forma").value,
+            ...$2("mina-vencimento").value ? { vencimento: $2("mina-vencimento").value } : {}
+          })
+        })
+      );
+      $2("minha-assinatura-resultado").textContent = dados.linkPagamento ? "Assinatura criada! Abra o link para pagar:" : "Assinatura criada!";
+      if (dados.linkPagamento) {
+        const link = document.createElement("a");
+        link.href = dados.linkPagamento;
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.textContent = " Link de pagamento";
+        $2("minha-assinatura-resultado").appendChild(link);
+      }
+      await carregarMinhaAssinatura();
+    } catch (e) {
+      $2("minha-assinatura-erro").textContent = e.message;
+    }
   });
   var papelAtual = "atendente";
   var gruposCache = [];

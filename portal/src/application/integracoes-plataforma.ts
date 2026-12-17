@@ -15,6 +15,7 @@ import {
   testarConexaoAsaas,
 } from "../infra/asaas-client";
 import { contarTenantsComGateway } from "../infra/tenant-repository";
+import { valorMensalDoPlano } from "./cobranca-asaas";
 import type { Identidade } from "./identidade";
 import { negarSeNaoAdminDaPlataforma } from "./tenants";
 import { agoraIso } from "../util";
@@ -45,6 +46,8 @@ export interface IntegracoesPlataforma {
     apiKey: CampoIntegracao;
     webhookToken: CampoIntegracao;
     webhookUrl: string;
+    /** Valor mensal do plano (R$) usado no checkout self-service. */
+    planoValorMensal: number | null;
     tenantsComAssinatura: number;
     eventosRecebidos: number;
     ultimoEventoEm: string | null;
@@ -89,6 +92,7 @@ async function montarIntegracoes(
       apiKey: campo(config.ASAAS_API_KEY, env.ASAAS_API_KEY),
       webhookToken: campo(config.ASAAS_WEBHOOK_TOKEN, env.ASAAS_WEBHOOK_TOKEN),
       webhookUrl: `${origemUrl.replace(/\/+$/, "")}/api/assinaturas/webhook/asaas`,
+      planoValorMensal: await valorMensalDoPlano(env.DB),
       tenantsComAssinatura: await contarTenantsComGateway(env.DB).catch(() => 0),
       eventosRecebidos: eventos.total,
       ultimoEventoEm: eventos.ultimoRecebidoEm,
@@ -146,6 +150,19 @@ export async function salvarIntegracoesPlataforma(
     if (!limpo) continue; // vazio = mantém o atual
     if (limpo.length > 200) return falha(400, "Valor longo demais.");
     await salvarConfiguracao(env.DB, chave, limpo, agora);
+  }
+
+  if (corpo.planoValorMensal !== undefined) {
+    const bruto = corpo.planoValorMensal;
+    if (bruto === null || bruto === "") {
+      await apagarConfiguracao(env.DB, "PLANO_VALOR_MENSAL");
+    } else {
+      const n = Number(bruto);
+      if (!Number.isFinite(n) || n <= 0 || n > 100_000) {
+        return falha(400, "Valor mensal do plano inválido.");
+      }
+      await salvarConfiguracao(env.DB, "PLANO_VALOR_MENSAL", String(Math.round(n * 100) / 100), agora);
+    }
   }
 
   const limpar = Array.isArray(corpo.limpar) ? corpo.limpar : [];
