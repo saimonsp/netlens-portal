@@ -2676,6 +2676,11 @@ const TELAS = {
   chamados: { rota: "/chamados", titulo: "Chamados" },
   novo: { rota: "/novo", titulo: "Novo chamado" },
   usuarios: { rota: "/usuarios", titulo: "Usuários do sistema" },
+  grupos: { rota: "/grupos", titulo: "Grupos/filas" },
+  categorias: { rota: "/categorias", titulo: "Categorias" },
+  kb: { rota: "/kb", titulo: "Base de conhecimento" },
+  automacoes: { rota: "/automacoes", titulo: "Automações" },
+  tokens: { rota: "/tokens", titulo: "Tokens de API" },
   conta: { rota: "/conta", titulo: "Alterar senha" },
   agenda: { rota: "/agenda", titulo: "Agenda" },
 };
@@ -2684,9 +2689,16 @@ const IDS_TELAS = {
   chamados: "aba-chamados",
   novo: "aba-novo",
   usuarios: "aba-usuarios",
+  grupos: "aba-grupos",
+  categorias: "aba-categorias",
+  kb: "aba-kb",
+  automacoes: "aba-automacoes",
+  tokens: "aba-tokens",
   conta: "aba-conta",
   agenda: "aba-agenda",
 };
+/** Telas de configuração: só administradores do provedor. */
+const TELAS_ADMIN = ["usuarios", "grupos", "categorias", "kb", "automacoes", "tokens"];
 let identidadeConhecida = false;
 let aposRota = null;
 
@@ -2705,7 +2717,7 @@ function processarRota() {
     tela = Object.keys(TELAS).find((nome) => TELAS[nome].rota === rota) || "visao";
   }
   if (tela === "agenda") void carregarAgenda();
-  if (tela === "usuarios" && identidadeConhecida && papelAtual !== "admin") {
+  if (TELAS_ADMIN.includes(tela) && identidadeConhecida && papelAtual !== "admin") {
     location.replace("#/");
     return;
   }
@@ -2733,6 +2745,11 @@ function processarRota() {
     }
   }
   if (tela === "usuarios") carregarUsuarios();
+  if (tela === "grupos") void carregarListaGrupos();
+  if (tela === "automacoes") { void carregarGrupos(); void carregarRegras(); }
+  if (tela === "tokens") void carregarTokens();
+  if (tela === "categorias") void carregarCategoriasAdmin();
+  if (tela === "kb") void carregarKbAdmin();
   if (tela === "novo" && $("link-gerado").hidden) {
     mostrarPasso(1, { forcar: true });
   }
@@ -3088,6 +3105,96 @@ async function carregarGrupos() {
     sel.value = atual;
   }
 }
+
+// ---- categorias e base de conhecimento (configuração do admin) ----
+async function carregarCategoriasAdmin() {
+  const ul = $("lista-categorias-admin");
+  if (!ul) return;
+  try {
+    const dados = await lerJson(await fetch("/atendimento/api/categorias"));
+    ul.innerHTML = "";
+    for (const c of dados.categorias || []) {
+      const li = document.createElement("li");
+      li.textContent = c.subcategoria ? `${c.categoria} › ${c.subcategoria}` : c.categoria;
+      ul.appendChild(li);
+    }
+    if (!ul.children.length) {
+      const li = document.createElement("li");
+      li.textContent = "Nenhuma categoria cadastrada.";
+      ul.appendChild(li);
+    }
+  } catch {
+    // tela complementar
+  }
+}
+
+$("form-categoria-admin").addEventListener("submit", async (evento) => {
+  evento.preventDefault();
+  $("categoria-admin-erro").textContent = "";
+  $("categoria-admin-ok").textContent = "";
+  try {
+    await lerJson(
+      await fetch("/atendimento/api/categorias", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          categoria: $("categoria-admin-nome").value,
+          subcategoria: $("categoria-admin-sub").value,
+        }),
+      }),
+    );
+    $("categoria-admin-ok").textContent = "Categoria cadastrada.";
+    $("form-categoria-admin").reset();
+    await carregarCategoriasAdmin();
+  } catch (e) {
+    $("categoria-admin-erro").textContent = e.message;
+  }
+});
+
+async function carregarKbAdmin() {
+  const ul = $("lista-kb-admin");
+  if (!ul) return;
+  try {
+    const dados = await lerJson(await fetch("/atendimento/api/kb"));
+    ul.innerHTML = "";
+    for (const a of dados.artigos || []) {
+      const li = document.createElement("li");
+      li.textContent = `${a.titulo}${a.tags ? ` · ${a.tags}` : ""}`;
+      ul.appendChild(li);
+    }
+    if (!ul.children.length) {
+      const li = document.createElement("li");
+      li.textContent = "Nenhum artigo na base ainda.";
+      ul.appendChild(li);
+    }
+  } catch {
+    // tela complementar
+  }
+}
+
+$("form-kb-admin").addEventListener("submit", async (evento) => {
+  evento.preventDefault();
+  $("kb-admin-erro").textContent = "";
+  $("kb-admin-ok").textContent = "";
+  try {
+    await lerJson(
+      await fetch("/atendimento/api/kb", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          titulo: $("kb-admin-titulo").value,
+          conteudo: $("kb-admin-conteudo").value,
+          tags: $("kb-admin-tags").value,
+        }),
+      }),
+    );
+    $("kb-admin-ok").textContent = "Artigo salvo na base de conhecimento.";
+    $("form-kb-admin").reset();
+    await carregarKbAdmin();
+  } catch (e) {
+    $("kb-admin-erro").textContent = e.message;
+  }
+});
 
 void carregarCategorias();
 void carregarAgenda();
