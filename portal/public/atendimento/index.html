@@ -269,6 +269,8 @@
             <option value="sla">Prazo de SLA (vencendo primeiro)</option>
             <option value="prioridade">Prioridade</option>
           </select>
+          <input type="date" id="filtro-de" aria-label="Aberto a partir de">
+          <input type="date" id="filtro-ate" aria-label="Aberto até">
           <button type="button" id="btn-atualizar" class="secundario">Atualizar</button>
         </div>
         <div class="visoes-rapidas" role="group" aria-label="Visões rápidas">
@@ -277,7 +279,29 @@
           <button type="button" class="chip-visao" data-visao="atrasados">Atrasados</button>
           <button type="button" class="chip-visao" data-visao="sem-responsavel">Sem responsável</button>
         </div>
+        <div class="visoes-rapidas" id="visoes-salvas" role="group" aria-label="Minhas visões salvas"></div>
+        <p>
+          <button type="button" id="btn-salvar-visao" class="secundario">Salvar visão atual</button>
+          <span class="chamado-meta">Atalhos: / busca · n novo · c chamados · a agenda · Esc fecha o detalhe</span>
+        </p>
         <p class="chamado-meta" id="chamados-contador" aria-live="polite"></p>
+        <div class="barra-lote" id="barra-lote" hidden aria-label="Ações em lote">
+          <strong id="lote-contagem">0 selecionados</strong>
+          <select id="lote-grupo" aria-label="Grupo para os selecionados"></select>
+          <input type="text" id="lote-responsavel" maxlength="80" placeholder="Responsável (e-mail)" aria-label="Responsável para os selecionados">
+          <select id="lote-prioridade" aria-label="Prioridade para os selecionados">
+            <option value="">Prioridade…</option>
+            <option value="baixa">Baixa</option>
+            <option value="normal">Normal</option>
+            <option value="alta">Alta</option>
+            <option value="urgente">Urgente</option>
+          </select>
+          <button type="button" id="btn-aplicar-lote" class="botao-gradiente">Aplicar</button>
+          <button type="button" id="btn-exportar-lote" class="secundario">Exportar CSV</button>
+          <button type="button" id="btn-limpar-lote" class="secundario">Limpar seleção</button>
+          <span id="lote-status" class="chamado-meta" role="status"></span>
+        </div>
+        <label class="marcar-todos"><input type="checkbox" id="marcar-todos"> Selecionar todos os filtrados</label>
         <p class="mensagem-erro" id="erro-lista" role="alert"></p>
         <ul class="lista-chamados" id="lista"></ul>
         <div class="paginacao" id="lista-paginacao" hidden>

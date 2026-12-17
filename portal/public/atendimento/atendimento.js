@@ -1357,6 +1357,8 @@ async function abrirDetalhe(id) {
 
 let visaoRapida = "todos";
 let ordenacaoLista = "criticos";
+const selecionados = new Set();
+let ultimaListaFiltrada = [];
 
 function pontuacaoCritica(c, repeticoes) {
   if (c.status === "fechado") return 0;
@@ -1791,6 +1793,215 @@ document.querySelectorAll(".chip-visao").forEach((btn) => {
   });
 });
 
+// ---- Período de abertura ----
+for (const id of ["filtro-de", "filtro-ate"]) {
+  $(id)?.addEventListener("change", () => {
+    paginaAtual = 1;
+    renderizarLista();
+  });
+}
+
+// ---- Ações em lote ----
+function atualizarBarraLote() {
+  const barra = $("barra-lote");
+  const marcarTodos = $("marcar-todos");
+  if (!barra) return;
+  barra.hidden = selecionados.size === 0;
+  $("lote-contagem").textContent = `${selecionados.size} selecionado(s)`;
+  if (marcarTodos) {
+    marcarTodos.checked =
+      ultimaListaFiltrada.length > 0 &&
+      ultimaListaFiltrada.every((c) => selecionados.has(c.id));
+  }
+}
+
+$("marcar-todos")?.addEventListener("change", (evento) => {
+  if (evento.target.checked) {
+    for (const c of ultimaListaFiltrada) selecionados.add(c.id);
+  } else {
+    selecionados.clear();
+  }
+  renderizarLista();
+  atualizarBarraLote();
+});
+
+$("btn-limpar-lote")?.addEventListener("click", () => {
+  selecionados.clear();
+  $("lote-status").textContent = "";
+  renderizarLista();
+  atualizarBarraLote();
+});
+
+$("btn-aplicar-lote")?.addEventListener("click", async () => {
+  const grupo = $("lote-grupo").value;
+  const responsavel = $("lote-responsavel").value.trim();
+  const prioridade = $("lote-prioridade").value;
+  const status = $("lote-status");
+  if (!grupo && !responsavel && !prioridade) {
+    status.textContent = "Escolha grupo, responsável ou prioridade para aplicar.";
+    return;
+  }
+  const corpo = {};
+  if (grupo) corpo.grupoId = Number(grupo);
+  if (responsavel) corpo.responsavel = responsavel;
+  if (prioridade) corpo.prioridade = prioridade;
+  let feitos = 0;
+  let erros = 0;
+  const ids = [...selecionados];
+  for (const id of ids) {
+    status.textContent = `Aplicando ${feitos + erros + 1}/${ids.length}…`;
+    try {
+      const resp = await fetch(`/atendimento/api/chamados/${id}/atribuir`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(corpo),
+      });
+      if (resp.ok) feitos++;
+      else erros++;
+    } catch {
+      erros++;
+    }
+  }
+  status.textContent = `${feitos} atualizado(s)${erros ? ` · ${erros} falha(s)` : ""}.`;
+  selecionados.clear();
+  $("lote-responsavel").value = "";
+  $("lote-prioridade").value = "";
+  await carregarLista();
+  atualizarBarraLote();
+});
+
+function csvCampo(valor) {
+  const s = String(valor ?? "");
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+$("btn-exportar-lote")?.addEventListener("click", () => {
+  const itens = todosChamados.filter((c) => selecionados.has(c.id));
+  const linhas = [
+    ["protocolo", "contrato", "status", "prioridade", "responsavel", "tecnologia", "plano_mbps", "bairro", "criado_em"],
+    ...itens.map((c) => [
+      c.protocolo, c.codigoContrato, statusEfetivo(c), c.prioridade, c.responsavel || "",
+      c.tecnologia, c.planoDownloadMbps || "", c.bairro || "", c.criadoEm,
+    ]),
+  ];
+  const csv = linhas.map((l) => l.map(csvCampo).join(",")).join("\n");
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `chamados-selecionados-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+});
+
+// ---- Visões salvas de filtros ----
+const CHAVE_VISOES = "netlens-visoes-chamados";
+
+function lerVisoesSalvas() {
+  try {
+    const dados = JSON.parse(localStorage.getItem(CHAVE_VISOES) || "{}");
+    return dados && typeof dados === "object" ? dados : {};
+  } catch {
+    return {};
+  }
+}
+
+function estadoAtualDosFiltros() {
+  const valor = (id) => $(id)?.value ?? "";
+  return {
+    busca: valor("busca-chamado"), status: valor("filtro-status"), tec: valor("filtro-tec"),
+    tipo: valor("filtro-tipo"), categoria: valor("filtro-categoria"), prazo: valor("filtro-prazo"),
+    responsavel: valor("filtro-responsavel"), ordenacao: valor("filtro-ordenacao"),
+    de: valor("filtro-de"), ate: valor("filtro-ate"), visao: visaoRapida,
+  };
+}
+
+async function aplicarVisaoSalva(v) {
+  const set = (id, val) => { const el = $(id); if (el && val !== undefined) el.value = val; };
+  set("busca-chamado", v.busca);
+  set("filtro-status", v.status);
+  set("filtro-tec", v.tec);
+  set("filtro-tipo", v.tipo);
+  set("filtro-categoria", v.categoria);
+  set("filtro-prazo", v.prazo);
+  set("filtro-responsavel", v.responsavel);
+  set("filtro-ordenacao", v.ordenacao);
+  set("filtro-de", v.de);
+  set("filtro-ate", v.ate);
+  visaoRapida = v.visao || "todos";
+  document.querySelectorAll(".chip-visao").forEach((b) =>
+    b.classList.toggle("ativa", b.dataset.visao === visaoRapida));
+  ordenacaoLista = v.ordenacao || "criticos";
+  paginaAtual = 1;
+  await carregarLista();
+}
+
+function renderizarVisoesSalvas() {
+  const box = $("visoes-salvas");
+  if (!box) return;
+  const visoes = lerVisoesSalvas();
+  box.innerHTML = "";
+  const nomes = Object.keys(visoes);
+  if (!nomes.length) return;
+  for (const nome of nomes) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "chip-visao";
+    btn.textContent = nome;
+    btn.title = "Aplicar visão salva";
+    btn.addEventListener("click", () => void aplicarVisaoSalva(visoes[nome]));
+    const remover = document.createElement("button");
+    remover.type = "button";
+    remover.className = "chip-visao";
+    remover.textContent = "×";
+    remover.title = `Remover visão ${nome}`;
+    remover.setAttribute("aria-label", `Remover visão ${nome}`);
+    remover.addEventListener("click", () => {
+      const atuais = lerVisoesSalvas();
+      delete atuais[nome];
+      localStorage.setItem(CHAVE_VISOES, JSON.stringify(atuais));
+      renderizarVisoesSalvas();
+    });
+    box.append(btn, remover, " ");
+  }
+}
+
+$("btn-salvar-visao")?.addEventListener("click", () => {
+  const nome = (prompt("Nome da visão:") || "").trim();
+  if (!nome) return;
+  const visoes = lerVisoesSalvas();
+  visoes[nome] = estadoAtualDosFiltros();
+  localStorage.setItem(CHAVE_VISOES, JSON.stringify(visoes));
+  renderizarVisoesSalvas();
+});
+renderizarVisoesSalvas();
+
+// ---- Atalhos de teclado (fora de campos de texto) ----
+document.addEventListener("keydown", (evento) => {
+  const alvo = evento.target;
+  const tag = (alvo && alvo.tagName ? alvo.tagName : "").toLowerCase();
+  const digitando = ["input", "select", "textarea"].includes(tag) || (alvo && alvo.isContentEditable);
+  if (digitando) {
+    // Esc dentro de um campo solta o foco e devolve os atalhos.
+    if (evento.key === "Escape" && alvo && typeof alvo.blur === "function") alvo.blur();
+    return;
+  }
+  if (evento.metaKey || evento.ctrlKey || evento.altKey) return;
+  if (evento.key === "/") {
+    evento.preventDefault();
+    $("busca-chamado").focus();
+  } else if (evento.key === "Escape") {
+    fecharDetalhe();
+  } else if (evento.key.toLowerCase() === "n") {
+    irPara("/novo");
+  } else if (evento.key.toLowerCase() === "c") {
+    irPara("/chamados");
+  } else if (evento.key.toLowerCase() === "a") {
+    irPara("/agenda");
+  }
+});
+
 function renderizarLista() {
   const lista = $("lista");
   const busca = $("busca-chamado").value.trim().toLowerCase();
@@ -1798,6 +2009,8 @@ function renderizarLista() {
   const filtroTec = $("filtro-tec").value;
   const filtroTipo = $("filtro-tipo").value;
   const filtroCategoria = $("filtro-categoria").value;
+  const filtroDe = $("filtro-de")?.value || "";
+  const filtroAte = $("filtro-ate")?.value || "";
   const filtroPrazo = $("filtro-prazo")?.value || "todos";
   const filtroResp = $("filtro-responsavel")?.value || "todos";
   const agoraMs = Date.now();
@@ -1827,7 +2040,14 @@ function renderizarLista() {
         ((filtroPrazo === "vencidos" && prazoMs < agoraMs) ||
           (filtroPrazo === "vence4h" && prazoMs >= agoraMs && prazoMs <= agoraMs + 4 * 3600_000)));
     const casaResp = filtroResp === "todos" || c.responsavel === filtroResp;
-    return casaBusca && casaStatus && casaTec && casaVisao && casaTipo && casaCategoria && casaPrazo && casaResp;
+    const criadoMs = new Date(c.criadoEm).getTime();
+    const casaPeriodo =
+      (!filtroDe || criadoMs >= new Date(`${filtroDe}T00:00:00`).getTime()) &&
+      (!filtroAte || criadoMs <= new Date(`${filtroAte}T23:59:59.999`).getTime());
+    return (
+      casaBusca && casaStatus && casaTec && casaVisao && casaTipo &&
+      casaCategoria && casaPrazo && casaResp && casaPeriodo
+    );
   });
 
   $("chamados-contador").textContent =
@@ -1849,6 +2069,7 @@ function renderizarLista() {
     return;
   }
 
+  ultimaListaFiltrada = filtrados;
   const totalPaginas = Math.max(1, Math.ceil(filtrados.length / POR_PAGINA));
   if (paginaAtual > totalPaginas) paginaAtual = totalPaginas;
   const inicioPagina = (paginaAtual - 1) * POR_PAGINA;
@@ -1881,7 +2102,18 @@ function renderizarLista() {
 
     const linha1 = document.createElement("div");
     linha1.className = "card-linha1";
-    linha1.append(ponto, titulo, badge);
+    const marca = document.createElement("input");
+    marca.type = "checkbox";
+    marca.className = "marca-chamado";
+    marca.checked = selecionados.has(c.id);
+    marca.setAttribute("aria-label", `Selecionar chamado ${c.protocolo}`);
+    marca.addEventListener("click", (ev) => ev.stopPropagation());
+    marca.addEventListener("change", () => {
+      if (marca.checked) selecionados.add(c.id);
+      else selecionados.delete(c.id);
+      atualizarBarraLote();
+    });
+    linha1.append(marca, ponto, titulo, badge);
 
     const repeticoes = contagemContratos.get(c.codigoContrato) || 1;
     const slaAtrasado =
@@ -1943,7 +2175,7 @@ function renderizarLista() {
     li.setAttribute("role", "button");
     li.setAttribute("aria-label", `Abrir chamado ${c.protocolo}`);
     li.addEventListener("click", (evento) => {
-      if (evento.target.closest("button")) return;
+      if (evento.target.closest("button, input, a, label")) return;
       abrirChamado(c.id);
     });
     li.addEventListener("keydown", (evento) => {
@@ -3087,14 +3319,19 @@ async function carregarGrupos() {
   } catch {
     gruposCache = [];
   }
-  for (const idSelect of ["atrib-grupo", "usuario-grupo-novo", "regra-grupo"]) {
+  for (const idSelect of ["atrib-grupo", "usuario-grupo-novo", "regra-grupo", "lote-grupo"]) {
     const sel = $(idSelect);
     if (!sel) continue;
     const atual = sel.value;
     sel.innerHTML = "";
     const opt0 = document.createElement("option");
     opt0.value = "";
-    opt0.textContent = idSelect === "regra-grupo" ? "Sem grupo destino" : "Sem grupo";
+    opt0.textContent =
+      idSelect === "regra-grupo"
+        ? "Sem grupo destino"
+        : idSelect === "lote-grupo"
+          ? "Grupo (nenhum)"
+          : "Sem grupo";
     sel.appendChild(opt0);
     for (const g of gruposCache) {
       const opt = document.createElement("option");
