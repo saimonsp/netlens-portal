@@ -1,5 +1,5 @@
 // Minha assinatura do provedor: estado do plano e checkout self-service no Asaas.
-import { $, formatarData, lerJson } from "./ui.js";
+import { $, abrirDialogo, formatarData, lerJson } from "./ui.js";
 
 // ---- Minha assinatura (provedor) ----
 const ROTULO_ASSINATURA = {
@@ -130,7 +130,13 @@ export async function carregarMinhaAssinatura() {
 let obterEmail = () => "";
 
 async function cancelarAssinatura() {
-  if (!confirm("Cancelar a assinatura no Asaas? O acesso continua até o fim do período já pago.")) return;
+  const confirmou = await abrirDialogo({
+    titulo: "Cancelar assinatura",
+    texto: "Cancelar a assinatura no Asaas? O acesso continua até o fim do período já pago.",
+    confirmar: "Cancelar assinatura",
+    perigo: true,
+  });
+  if (!confirmou) return;
   try {
     await lerJson(await fetch("/atendimento/api/minha-assinatura/cancelar", { method: "POST" }));
     await carregarMinhaAssinatura();

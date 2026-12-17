@@ -1,4 +1,5 @@
 import { carregarAnalytics } from "./analytics.js";
+import { abrirDialogo } from "./ui.js";
 import { carregarMinhaAssinatura, iniciarAssinatura } from "./assinatura.js";
 import {
   botaoAcaoVisita,
@@ -189,6 +190,20 @@ function abrirZoomFoto(src, alt, legendaTexto) {
     lightboxFotoEl.addEventListener("click", (e) => {
       if (e.target === lightboxFotoEl) fecharZoomFoto();
     });
+    lightboxFotoEl.addEventListener("keydown", (e) => {
+      if (e.key !== "Tab") return;
+      const focaveis = [...lightboxFotoEl.querySelectorAll("button, a, [tabindex]:not([tabindex='-1'])")];
+      if (!focaveis.length) return;
+      const primeiro = focaveis[0];
+      const ultimo = focaveis[focaveis.length - 1];
+      if (e.shiftKey && document.activeElement === primeiro) {
+        e.preventDefault();
+        ultimo.focus();
+      } else if (!e.shiftKey && document.activeElement === ultimo) {
+        e.preventDefault();
+        primeiro.focus();
+      }
+    });
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") fecharZoomFoto();
     });
@@ -200,6 +215,7 @@ function abrirZoomFoto(src, alt, legendaTexto) {
   lightboxFotoEl.querySelector(".foto-lightbox-legenda").textContent = legendaTexto;
   lightboxFotoEl.hidden = false;
   document.body.classList.add("sem-rolagem");
+  lightboxFotoEl.querySelector(".foto-lightbox-fechar")?.focus();
 }
 
 function caixaProblemaClasses(el) {
@@ -1353,11 +1369,17 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
   secao.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
+let focoAntesDoDetalhe = null;
+let chamadoParaFocarAoFechar = null;
+
 async function abrirDetalhe(id) {
+  if (document.activeElement instanceof HTMLElement) focoAntesDoDetalhe = document.activeElement;
+  chamadoParaFocarAoFechar = id;
   try {
     const corpo = await lerJson(await fetch(`/atendimento/api/chamados/${id}`));
     mostrarDetalhe(corpo.chamado, corpo.submissao, corpo.fotos, corpo.testes, corpo.fechamento, corpo.equipamento, corpo.analiseOperador, corpo.coletas, corpo.equipamentosProvedor, corpo.timeline, corpo.visitas, corpo.artigosVinculados, corpo.problema, corpo.problemasAbertos, corpo.anexos, corpo.grupoNome, corpo.grupos);
     renderizarLista();
+    $("titulo-detalhe")?.focus();
   } catch (e) {
     $("area-lista").hidden = false;
     $("secao-detalhe").hidden = true;
@@ -1645,8 +1667,13 @@ function renderizarVisoesSalvas() {
   }
 }
 
-$("btn-salvar-visao")?.addEventListener("click", () => {
-  const nome = (prompt("Nome da visão:") || "").trim();
+$("btn-salvar-visao")?.addEventListener("click", async () => {
+  const nome = ((await abrirDialogo({
+    titulo: "Salvar visão",
+    texto: "Dê um nome para a combinação atual de filtros.",
+    campo: true,
+    confirmar: "Salvar",
+  })) || "").trim();
   if (!nome) return;
   const visoes = lerVisoesSalvas();
   visoes[nome] = estadoAtualDosFiltros();
@@ -1792,6 +1819,7 @@ function renderizarLista() {
     const li = document.createElement("li");
     li.className =
       `card-chamado card-${efetivo}` + (c.id === chamadoAtualId ? " selecionado" : "");
+    li.dataset.chamadoId = String(c.id);
     li.title = `Criado em ${formatarData(c.criadoEm)} · link até ${formatarData(c.tokenExpiraEm)}`;
 
     const ponto = document.createElement("span");
@@ -2747,10 +2775,19 @@ function abrirChamado(id) {
 }
 
 function fecharDetalhe() {
+  const voltarPara = focoAntesDoDetalhe;
+  focoAntesDoDetalhe = null;
+  const idParaFocar = chamadoParaFocarAoFechar;
+  chamadoParaFocarAoFechar = null;
   $("secao-detalhe").hidden = true;
   $("area-lista").hidden = false;
   chamadoAtualId = null;
   renderizarLista();
+  const cardDoChamado = idParaFocar !== null
+    ? document.querySelector(`ul.lista-chamados li.card-chamado[data-chamado-id="${idParaFocar}"]`)
+    : null;
+  if (cardDoChamado) cardDoChamado.focus();
+  else if (voltarPara && document.contains(voltarPara)) voltarPara.focus();
 }
 
 // Drawer do menu no celular
@@ -3278,8 +3315,13 @@ function renderizarUsuarios() {
     switchTexto.className = "usuario-switch-texto";
     switchTexto.textContent = u.ativo ? "Ativo" : "Inativo";
     switchBtn.append(switchTrilho, switchTexto);
-    switchBtn.addEventListener("click", () => {
-      if (u.ativo && !window.confirm(`Desativar ${u.nome}? As sessões dele serão encerradas.`)) {
+    switchBtn.addEventListener("click", async () => {
+      if (u.ativo && !(await abrirDialogo({
+        titulo: "Desativar usuário",
+        texto: `Desativar ${u.nome}? As sessões dele serão encerradas.`,
+        confirmar: "Desativar",
+        perigo: true,
+      }))) {
         return;
       }
       atualizarUsuario(u.id, { ativo: !u.ativo });
