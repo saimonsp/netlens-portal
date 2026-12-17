@@ -342,40 +342,32 @@
           <button type="button" id="btn-cobranca" class="secundario">Atualizar</button>
         </div>
 
-        <div class="metricas">
-          <div class="metrica">
-            <span class="metrica-numero ok" id="cob-n-emdia">—</span>
-            <span class="metrica-rotulo">Em dia</span>
-          </div>
-          <div class="metrica">
-            <span class="metrica-numero" id="cob-n-atraso">—</span>
-            <span class="metrica-rotulo">Em atraso</span>
-          </div>
-          <div class="metrica">
-            <span class="metrica-numero" id="cob-n-bloq">—</span>
-            <span class="metrica-rotulo">Bloqueados/cancelados</span>
-          </div>
-          <div class="metrica">
-            <span class="metrica-numero" id="cob-n-trial">—</span>
-            <span class="metrica-rotulo">Em trial</span>
-          </div>
+        <div class="cob-filtros" role="group" aria-label="Filtrar provedores por situação">
+          <button type="button" class="cob-filtro ativo" data-filtro="todos">
+            <span class="cob-filtro-numero" id="cob-n-todos">0</span>
+            <span class="cob-filtro-rotulo">Todos</span>
+          </button>
+          <button type="button" class="cob-filtro" data-filtro="ativa">
+            <span class="cob-filtro-numero ok" id="cob-n-emdia">0</span>
+            <span class="cob-filtro-rotulo">Em dia</span>
+          </button>
+          <button type="button" class="cob-filtro" data-filtro="past_due">
+            <span class="cob-filtro-numero aviso" id="cob-n-atraso">0</span>
+            <span class="cob-filtro-rotulo">Em atraso</span>
+          </button>
+          <button type="button" class="cob-filtro" data-filtro="bloqueados">
+            <span class="cob-filtro-numero erro" id="cob-n-bloq">0</span>
+            <span class="cob-filtro-rotulo">Bloqueados/cancelados</span>
+          </button>
+          <button type="button" class="cob-filtro" data-filtro="trial">
+            <span class="cob-filtro-numero" id="cob-n-trial">0</span>
+            <span class="cob-filtro-rotulo">Em trial</span>
+          </button>
         </div>
 
         <section class="cartao">
-          <h3>Em dia</h3>
-          <ul id="cob-em-dia" class="admin-lista"></ul>
-        </section>
-        <section class="cartao">
-          <h3>Em atraso</h3>
-          <ul id="cob-atrasados" class="admin-lista"></ul>
-        </section>
-        <section class="cartao">
-          <h3>Bloqueados / cancelados</h3>
-          <ul id="cob-bloqueados" class="admin-lista"></ul>
-        </section>
-        <section class="cartao">
-          <h3>Em trial</h3>
-          <ul id="cob-trials" class="admin-lista"></ul>
+          <h3 id="cob-lista-titulo">Todos os provedores</h3>
+          <ul id="cob-lista-filtrada" class="admin-lista"></ul>
         </section>
         <section class="cartao">
           <h3>Últimos eventos do gateway</h3>

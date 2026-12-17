@@ -661,23 +661,53 @@ function preencherListaCobranca(idUl, itens, vazio) {
   for (const t of itens) ul.appendChild(itemCobranca(t));
 }
 
+let filtroCobranca = "todos";
+
+// Cada card-resumo é um atalho de filtro: clicar mostra só os provedores daquela situação.
+const FILTROS_COBRANCA = {
+  todos: { rotulo: "Todos os provedores", casa: () => true },
+  ativa: { rotulo: "Em dia", casa: (t) => t.assinaturaStatus === "ativa" },
+  past_due: { rotulo: "Em atraso", casa: (t) => t.assinaturaStatus === "past_due" },
+  bloqueados: {
+    rotulo: "Bloqueados / cancelados",
+    casa: (t) => t.assinaturaStatus === "bloqueada" || t.assinaturaStatus === "cancelada",
+  },
+  trial: { rotulo: "Em trial", casa: (t) => t.assinaturaStatus === "trial" },
+};
+
 function renderizarCobranca() {
-  const emDia = tenantsCache.filter((t) => t.assinaturaStatus === "ativa");
-  const atrasados = tenantsCache.filter((t) => t.assinaturaStatus === "past_due");
-  const bloqueados = tenantsCache.filter((t) => t.assinaturaStatus === "bloqueada" || t.assinaturaStatus === "cancelada");
-  const trials = tenantsCache.filter((t) => t.assinaturaStatus === "trial");
-  $("cob-n-emdia").textContent = String(emDia.length);
-  $("cob-n-atraso").textContent = String(atrasados.length);
-  $("cob-n-bloq").textContent = String(bloqueados.length);
-  $("cob-n-trial").textContent = String(trials.length);
-  preencherListaCobranca("cob-em-dia", emDia, "Nenhum provedor em dia.");
-  preencherListaCobranca("cob-atrasados", atrasados, "Nenhum provedor em atraso.");
-  preencherListaCobranca("cob-bloqueados", bloqueados, "Nenhum provedor bloqueado.");
-  preencherListaCobranca("cob-trials", trials, "Nenhum provedor em trial.");
+  $("cob-n-todos").textContent = String(tenantsCache.length);
+  $("cob-n-emdia").textContent = String(tenantsCache.filter(FILTROS_COBRANCA.ativa.casa).length);
+  $("cob-n-atraso").textContent = String(tenantsCache.filter(FILTROS_COBRANCA.past_due.casa).length);
+  $("cob-n-bloq").textContent = String(tenantsCache.filter(FILTROS_COBRANCA.bloqueados.casa).length);
+  $("cob-n-trial").textContent = String(tenantsCache.filter(FILTROS_COBRANCA.trial.casa).length);
+
+  const filtro = FILTROS_COBRANCA[filtroCobranca] || FILTROS_COBRANCA.todos;
+  document.querySelectorAll(".cob-filtro").forEach((botao) => {
+    const ativo = botao.dataset.filtro === filtroCobranca;
+    botao.classList.toggle("ativo", ativo);
+    if (ativo) botao.setAttribute("aria-pressed", "true");
+    else botao.removeAttribute("aria-pressed");
+  });
+  $("cob-lista-titulo").textContent = filtro.rotulo;
+  preencherListaCobranca(
+    "cob-lista-filtrada",
+    tenantsCache.filter(filtro.casa),
+    "Nenhum provedor nesta situação.",
+  );
+
+  const atrasados = tenantsCache.filter(FILTROS_COBRANCA.past_due.casa);
   const badge = $("badge-cobranca");
   badge.hidden = !atrasados.length;
   badge.textContent = String(atrasados.length);
 }
+
+document.querySelectorAll(".cob-filtro").forEach((botao) => {
+  botao.addEventListener("click", () => {
+    filtroCobranca = botao.dataset.filtro || "todos";
+    renderizarCobranca();
+  });
+});
 
 async function carregarEventosGateway() {
   const ul = $("cob-eventos");
