@@ -1,0 +1,16 @@
+{
+  "name": "NetLens — Registro de campo",
+  "short_name": "NetLens Campo",
+  "description": "Atendimento em campo offline-first do NetLens: registra no aparelho e sincroniza depois.",
+  "start_url": "/campo",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f2f5fa",
+  "theme_color": "#0a294f",
+  "lang": "pt-BR",
+  "icons": [
+    { "src": "/icone-campo-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/icone-campo-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
