@@ -353,3 +353,52 @@ export async function avisarVisitasPrecisando(
   }
   await Promise.allSettled(promessas);
 }
+
+/** Aviso ao provedor: mensalidade vencendo ou vencida (Cron). */
+export async function avisarAssinaturaVencendo(
+  env: Env,
+  aviso: {
+    tenantId: number;
+    nome: string;
+    status: string;
+    expiraEm: string;
+  },
+): Promise<void> {
+  const tenant = await buscarTenantPorId(env.DB, aviso.tenantId).catch(() => null);
+  const quando = new Date(aviso.expiraEm).toLocaleString("pt-BR");
+  const vencida = new Date(aviso.expiraEm).getTime() < Date.now();
+  const texto =
+    `NetLens: a mensalidade do provedor ${aviso.nome} ` +
+    (vencida ? `venceu em ${quando}.` : `vence em ${quando}.`) +
+    ` Pague em Minha assinatura para evitar o bloqueio do atendimento.`;
+  const promessas: Promise<void>[] = [];
+  const webhookUrl = tenant?.webhook_url?.trim() || env.WEBHOOK_URL;
+  if (webhookUrl) {
+    promessas.push(
+      postJson(webhookUrl, {
+        tipo: "assinatura_vencendo",
+        tenantId: aviso.tenantId,
+        status: aviso.status,
+        expiraEm: aviso.expiraEm,
+      }),
+    );
+  }
+  const emailPara = tenant?.alerta_email_to?.trim() || undefined;
+  if (emailConfigurado(env, emailPara)) {
+    promessas.push(
+      enviarEmailTexto(env, "NetLens: mensalidade vencendo", texto, emailPara),
+    );
+  }
+  const whatsappPara = tenant?.alerta_whatsapp_to?.trim() || env.ALERTA_WHATSAPP_TO;
+  if (whatsappConfigurado(env, whatsappPara)) {
+    const base = env.WHATSAPP_API_URL?.trim() ? env.WHATSAPP_API_URL : "https://graph.facebook.com/v21.0";
+    promessas.push(
+      postJson(
+        `${base.replace(/\/$/, "")}/${env.WHATSAPP_PHONE_ID}/messages`,
+        { messaging_product: "whatsapp", to: whatsappPara, type: "text", text: { body: texto } },
+        { authorization: `Bearer ${env.WHATSAPP_API_TOKEN}` },
+      ),
+    );
+  }
+  await Promise.allSettled(promessas);
+}

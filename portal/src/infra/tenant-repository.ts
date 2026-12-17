@@ -348,3 +348,45 @@ export async function atualizarTrialTenant(
     .bind(dados.trialTerminaEm, dados.agora, id)
     .run();
 }
+
+// ---- Aviso de vencimento da assinatura (Cron) ----
+
+export interface AssinaturaParaAviso {
+  id: number;
+  nome: string;
+  assinatura_status: string;
+  assinatura_expira_em: string | null;
+}
+
+/** Tenants com vencimento próximo/vencido ainda sem aviso nas últimas 20h. */
+export async function listarAssinaturasParaAviso(
+  db: D1Database,
+  limiteIso: string,
+  corteAvisoIso: string,
+): Promise<AssinaturaParaAviso[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT id, nome, assinatura_status, assinatura_expira_em
+         FROM tenants
+        WHERE ativo = 1
+          AND assinatura_status IN ('ativa', 'past_due', 'trial')
+          AND assinatura_expira_em IS NOT NULL
+          AND assinatura_expira_em <= ?
+          AND (assinatura_aviso_em IS NULL OR assinatura_aviso_em < ?)
+        ORDER BY assinatura_expira_em ASC LIMIT 50`,
+    )
+    .bind(limiteIso, corteAvisoIso)
+    .all<AssinaturaParaAviso>();
+  return results;
+}
+
+export async function marcarAssinaturaAvisada(
+  db: D1Database,
+  tenantId: number,
+  agora: string,
+): Promise<void> {
+  await db
+    .prepare("UPDATE tenants SET assinatura_aviso_em = ? WHERE id = ?")
+    .bind(agora, tenantId)
+    .run();
+}

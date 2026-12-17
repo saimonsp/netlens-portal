@@ -7,6 +7,18 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.17.0] - 2026-12-17
+
+### Adicionado
+
+- **Corrigir dados de cobrança:** em Minha assinatura o administrador do
+  provedor atualiza e-mail, CPF/CNPJ e forma de pagamento da assinatura
+  direto no Asaas (cliente e assinatura), com validações e 502 quando o
+  gateway recusa.
+- **Aviso de vencimento da mensalidade:** o Cron diário avisa o provedor
+  (webhook, e-mail e WhatsApp configurados) quando a assinatura vence em
+  até 3 dias ou já venceu, no máximo uma vez a cada 20h por tenant.
+
 ## [0.16.0] - 2026-12-17
 
 ### Adicionado

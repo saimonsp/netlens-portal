@@ -1,6 +1,9 @@
 import {
   ErroAsaas,
+  atualizarClienteAsaas,
+  atualizarFormaPagamentoAsaas,
   cancelarAssinaturaAsaas,
+  obterAssinaturaAsaas,
   criarAssinaturaAsaas,
   criarClienteAsaas,
   listarCobrancasDaAssinatura,
@@ -335,5 +338,69 @@ export async function cancelarMinhaAssinatura(
     .prepare("UPDATE tenants SET gateway_assinatura_id = NULL, atualizado_em = ? WHERE id = ?")
     .bind(agoraIso(), tenant.id)
     .run();
+  return { ok: true };
+}
+
+const FORMAS_COBRANCA = ["PIX", "BOLETO", "CREDIT_CARD", "UNDEFINED"] as const;
+
+/**
+ * Corrige os dados de cobrança da assinatura (e-mail, CPF/CNPJ e forma de
+ * pagamento) direto no Asaas, pelo próprio administrador do provedor.
+ */
+export async function atualizarDadosDeCobranca(
+  db: D1Database,
+  cfg: AsaasConfig | null,
+  identidade: Identidade | null,
+  entrada: EntradaAssinaturaAsaas,
+): Promise<{ ok: true } | Falha> {
+  if (!identidade) return falha(401, "Não autenticado.");
+  if (identidade.papel !== "admin") {
+    return falha(403, "Só o administrador do provedor altera os dados de cobrança.");
+  }
+  const tenant = await buscarTenantPorId(db, identidade.tenantId);
+  if (!tenant) return falha(404, "Provedor não encontrado.");
+  if (!tenant.gateway_assinatura_id) {
+    return falha(409, "Não há assinatura no gateway para atualizar.");
+  }
+  if (!cfg) return falha(503, "Asaas não configurado pela plataforma.");
+  if (!entrada.corpoValido) return falha(400, "Corpo inválido: esperado JSON.");
+  const corpo = entrada.corpo ?? {};
+
+  const emailBruto = corpo.email === undefined ? undefined : String(corpo.email ?? "").trim().toLowerCase();
+  if (emailBruto !== undefined && !emailBruto.includes("@")) {
+    return falha(400, "E-mail inválido.");
+  }
+  const cpfBruto =
+    corpo.cpfCnpj === undefined ? undefined : String(corpo.cpfCnpj ?? "").replace(/\D/g, "");
+  if (cpfBruto !== undefined && cpfBruto.length !== 11 && cpfBruto.length !== 14) {
+    return falha(400, "CPF/CNPJ inválido (11 ou 14 dígitos).");
+  }
+  const forma =
+    corpo.formaPagamento === undefined || corpo.formaPagamento === ""
+      ? undefined
+      : (String(corpo.formaPagamento).trim().toUpperCase() as (typeof FORMAS_COBRANCA)[number]);
+  if (forma !== undefined && !FORMAS_COBRANCA.includes(forma)) {
+    return falha(400, "Forma de pagamento inválida.");
+  }
+  if (emailBruto === undefined && cpfBruto === undefined && forma === undefined) {
+    return falha(400, "Informe e-mail, CPF/CNPJ ou forma de pagamento.");
+  }
+
+  try {
+    if (forma !== undefined) {
+      await atualizarFormaPagamentoAsaas(cfg, tenant.gateway_assinatura_id, forma);
+    }
+    if (emailBruto !== undefined || cpfBruto !== undefined) {
+      const assinatura = await obterAssinaturaAsaas(cfg, tenant.gateway_assinatura_id);
+      if (!assinatura.customer) return falha(502, "O Asaas não devolveu o cliente da assinatura.");
+      await atualizarClienteAsaas(cfg, assinatura.customer, {
+        ...(emailBruto !== undefined && emailBruto ? { email: emailBruto } : {}),
+        ...(cpfBruto !== undefined && cpfBruto ? { cpfCnpj: cpfBruto } : {}),
+      });
+    }
+  } catch (e) {
+    if (e instanceof ErroAsaas) return falha(502, e.message);
+    return falha(502, "Falha ao falar com o Asaas.");
+  }
   return { ok: true };
 }

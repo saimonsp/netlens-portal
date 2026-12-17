@@ -24,6 +24,7 @@ import {
   avisarResumoSLA,
   avisarEventoAutomacao,
   avisarSLAVencendo,
+  avisarAssinaturaVencendo,
   avisarVisitasPrecisando,
   enviarEmailTexto,
   montarTextoRelatorio,
@@ -31,7 +32,11 @@ import {
 import { visitasPrecisandoReagendar } from "../application/servicedesk";
 import { reprocessarEntregasWebhook } from "../application/webhooks";
 import { limparLimitesAntigos } from "./limite-repository";
-import { listarTenantsAtivos } from "./tenant-repository";
+import {
+  listarAssinaturasParaAviso,
+  listarTenantsAtivos,
+  marcarAssinaturaAvisada,
+} from "./tenant-repository";
 import { limparSessoesETokensVencidos } from "./usuario-repository";
 
 /**
@@ -185,6 +190,24 @@ export async function executarCron(env: Env, agora: Date): Promise<ResultadoCron
     }
   } catch (e) {
     console.error("cron agenda: erro", e);
+  }
+
+  try {
+    const limite = new Date(agora.getTime() + 3 * 86_400_000).toISOString();
+    const corteAviso = new Date(agora.getTime() - 20 * 3600_000).toISOString();
+    const aVencer = await listarAssinaturasParaAviso(env.DB, limite, corteAviso);
+    for (const tenant of aVencer) {
+      await avisarAssinaturaVencendo(env, {
+        tenantId: tenant.id,
+        nome: tenant.nome,
+        status: tenant.assinatura_status,
+        expiraEm: tenant.assinatura_expira_em ?? agora.toISOString(),
+      });
+      await marcarAssinaturaAvisada(env.DB, tenant.id, agora.toISOString());
+    }
+    if (aVencer.length > 0) console.log(`cron assinaturas: ${aVencer.length} aviso(s) de vencimento`);
+  } catch (e) {
+    console.error("cron assinaturas aviso: erro", e);
   }
 
   try {
