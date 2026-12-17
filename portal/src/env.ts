@@ -29,6 +29,10 @@ export interface Env {
   ASSINATURA_WEBHOOK_SECRET?: string;
   /** Token do webhook do Asaas (header asaas-access-token). Vazio = webhook do Asaas desligado (503). */
   ASAAS_WEBHOOK_TOKEN?: string;
+  /** API key do Asaas (cobrança/assinatura). Vazio = integração desligada. */
+  ASAAS_API_KEY?: string;
+  /** Base da API do Asaas; vazio = https://api.asaas.com/v3 (sandbox: https://api-sandbox.asaas.com/v3). */
+  ASAAS_API_URL?: string;
   /** Overrides dos endpoints Google (testes/IdP alternativo); vazios = Google real. */
   GOOGLE_AUTH_URL?: string;
   GOOGLE_TOKEN_URL?: string;

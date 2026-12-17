@@ -52,6 +52,7 @@ import { paginaLinkInvalido, servirAsset } from "./http/assets";
 import {
   atualizarConfigTenant,
   atualizarCobranca,
+  criarAssinaturaNoAsaas,
   criarTenant,
   criarUsuarioDoTenant,
   dashboardPlataforma,
@@ -425,6 +426,10 @@ export default {
     const cobrancaMatch = pathname.match(/^\/api\/admin\/tenants\/(\d+)\/cobranca$/);
     if (cobrancaMatch && request.method === "POST") {
       return atualizarCobranca(request, env, Number(cobrancaMatch[1]));
+    }
+    const assinaturaTenantMatch = pathname.match(/^\/api\/admin\/tenants\/(\d+)\/assinatura$/);
+    if (assinaturaTenantMatch && request.method === "POST") {
+      return criarAssinaturaNoAsaas(request, env, Number(assinaturaTenantMatch[1]));
     }
     const bloqueioMatch = pathname.match(
       /^\/api\/admin\/tenants\/(\d+)\/(bloquear|desbloquear)$/,

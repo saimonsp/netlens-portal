@@ -15,6 +15,8 @@ import {
 } from "../application/tenants";
 import { resolverTenantPadraoId } from "../infra/tenant-repository";
 import { listarTenantsAtivos } from "../infra/tenant-repository";
+import { assinarTenantNoAsaas } from "../application/cobranca-asaas";
+import { configAsaasDoEnv } from "../infra/asaas-client";
 import { servirAsset } from "./assets";
 import { erro, json } from "../util";
 
@@ -151,6 +153,27 @@ export async function atualizarCobranca(
   const r = await atualizarCobrancaDoTenant(env.DB, identidade, tenantId, entrada);
   if (!r.ok) return erro(r.status, r.erro);
   return json({ tenant: r.tenant });
+}
+
+/**
+ * POST /api/admin/tenants/:id/assinatura — cria a assinatura no Asaas
+ * (valor/vencimento/forma/e-mail) e devolve o link da primeira cobrança.
+ */
+export async function criarAssinaturaNoAsaas(
+  request: Request,
+  env: Env,
+  tenantId: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const cfg = configAsaasDoEnv(env);
+  if (!cfg) return erro(503, "Asaas não configurado (ASAAS_API_KEY).");
+  const entrada = await corpoJsonOpcional(request);
+  const r = await assinarTenantNoAsaas(env.DB, cfg, identidade, tenantId, entrada);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json(
+    { gatewayAssinaturaId: r.gatewayAssinaturaId, linkPagamento: r.linkPagamento },
+    201,
+  );
 }
 
 /** POST /api/admin/tenants/:id/bloquear|desbloquear — bloqueio manual de acesso. */

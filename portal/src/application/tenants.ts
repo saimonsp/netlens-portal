@@ -50,6 +50,7 @@ export interface TenantPublico {
   assinaturaStatus: string;
   trialTerminaEm: string | null;
   assinaturaExpiraEm: string | null;
+  gatewayAssinaturaId: string | null;
   alertaEmailPara: string | null;
   alertaWhatsappPara: string | null;
   slaHorarioInicio: string | null;
@@ -87,6 +88,7 @@ function resumoTenant(t: TenantRow): TenantPublico {
     assinaturaStatus: t.assinatura_status,
     trialTerminaEm: t.trial_termina_em,
     assinaturaExpiraEm: t.assinatura_expira_em,
+    gatewayAssinaturaId: t.gateway_assinatura_id,
     alertaEmailPara: t.alerta_email_to,
     alertaWhatsappPara: t.alerta_whatsapp_to,
     slaHorarioInicio: t.sla_horario_inicio,
@@ -96,7 +98,7 @@ function resumoTenant(t: TenantRow): TenantPublico {
   };
 }
 
-async function negarSeNaoAdminDaPlataforma(
+export async function negarSeNaoAdminDaPlataforma(
   db: D1Database,
   identidade: Identidade | null,
 ): Promise<Falha | null> {
@@ -244,6 +246,7 @@ export async function criarTenant(
       assinaturaStatus: "trial",
       trialTerminaEm,
       assinaturaExpiraEm: null,
+      gatewayAssinaturaId: null,
       alertaEmailPara: null,
       alertaWhatsappPara: null,
       slaHorarioInicio,

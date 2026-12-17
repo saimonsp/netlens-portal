@@ -338,8 +338,10 @@ Comandos de conferência (em `portal/`): `npm test`,
    por webhook/e-mail do tenant quando configurados; recurso segue desligado.
 4. **Domínio próprio** quando disponível: anexar ao Worker, `workers_dev: false`
    e redeploy (hoje só o `workers.dev`).
-5. **Gateway de pagamento**: escolher (Asaas/Stripe/...) e ligar ao webhook
-   de assinaturas (contrato fail-closed pronto).
+5. **Gateway de pagamento**: ✅ escolhido Asaas (2026-12-17) e integrado no
+   código (webhook idempotente, API do Asaas, tela Admin → Cobrança,
+   reconciliação no Cron). Falta criar a conta do Asaas e configurar
+   `ASAAS_API_KEY`/`ASAAS_WEBHOOK_TOKEN` para operar de verdade.
 6. **Coletor na rede do provedor** (`portal/coletor/coletor.py --coletas`) para
    as coletas remotas concluírem de verdade.
 

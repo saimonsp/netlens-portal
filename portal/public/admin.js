@@ -435,11 +435,17 @@ function selecionarCobranca(id) {
   $("cob-status").value = t.assinaturaStatus || "trial";
   $("cob-expira").value = t.assinaturaExpiraEm ? t.assinaturaExpiraEm.slice(0, 16) : "";
   $("wrap-cobranca").hidden = false;
+  $("wrap-asaas").hidden = false;
+  $("asaas-gateway").textContent = t.gatewayAssinaturaId
+    ? `Assinatura no gateway: ${t.gatewayAssinaturaId}`
+    : "Sem assinatura no gateway ainda.";
+  $("asaas-resultado").hidden = true;
   renderizarCobLista();
 }
 
 $("btn-cancelar-cobranca").addEventListener("click", () => {
   $("wrap-cobranca").hidden = true;
+  $("wrap-asaas").hidden = true;
   $("cob-id").value = "";
   renderizarCobLista();
 });
@@ -475,6 +481,38 @@ $("cob-desbloquear").addEventListener("click", () =>
   acaoCobranca(`/api/admin/tenants/${$("cob-id").value}/desbloquear`, {}, "Acesso desbloqueado."));
 $("cob-trial").addEventListener("click", () =>
   acaoCobranca(`/api/admin/tenants/${$("cob-id").value}/trial`, { dias: 14 }, "Trial de 14 dias aberto."));
+
+$("form-asaas").addEventListener("submit", async (evento) => {
+  evento.preventDefault();
+  const id = $("cob-id").value;
+  erroAdmin("");
+  try {
+    const dados = await lerJson(await fetch(`/api/admin/tenants/${id}/assinatura`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        valor: Number($("asaas-valor").value),
+        vencimento: $("asaas-vencimento").value,
+        formaPagamento: $("asaas-forma").value,
+        email: $("asaas-email").value.trim(),
+      }),
+    }));
+    okAdmin("Assinatura criada no Asaas.");
+    await carregarTenants();
+    selecionarCobranca(Number(id));
+    const p = $("asaas-resultado");
+    p.hidden = false;
+    p.textContent = `Assinatura criada: ${dados.gatewayAssinaturaId}. `;
+    if (dados.linkPagamento) {
+      const a = document.createElement("a");
+      a.href = dados.linkPagamento;
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.textContent = "Abrir link de pagamento";
+      p.appendChild(a);
+    }
+  } catch (e) { erroAdmin(e.message); }
+});
 
 // ---- usuários dos provedores: lista primeiro, formulário ao clicar ----
 async function carregarUsuariosDoProvedor() {

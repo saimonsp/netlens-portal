@@ -301,6 +301,36 @@
             </div>
           </form>
         </section>
+
+        <section class="cartao" id="wrap-asaas" hidden>
+          <form id="form-asaas">
+            <div class="admin-form-cabecalho">
+              <h3>Assinatura no Asaas</h3>
+            </div>
+            <p class="chamado-meta" id="asaas-gateway"></p>
+            <label class="campo">Valor mensal (R$)
+              <input type="number" id="asaas-valor" min="1" max="100000" step="0.01" required>
+            </label>
+            <label class="campo">Primeiro vencimento
+              <input type="date" id="asaas-vencimento" required>
+            </label>
+            <label class="campo">Forma de pagamento
+              <select id="asaas-forma">
+                <option value="UNDEFINED">Cliente escolhe na fatura</option>
+                <option value="PIX">Pix</option>
+                <option value="BOLETO">Boleto</option>
+                <option value="CREDIT_CARD">Cartão de crédito</option>
+              </select>
+            </label>
+            <label class="campo">E-mail do cliente no Asaas
+              <input type="email" id="asaas-email" maxlength="120" required autocomplete="off">
+            </label>
+            <div class="admin-acoes-form">
+              <button type="submit" class="botao-gradiente">Criar assinatura no Asaas</button>
+            </div>
+            <p class="chamado-meta" id="asaas-resultado" hidden></p>
+          </form>
+        </section>
       </section>
 
       <!-- ============ USUÁRIOS ADMIN ============ -->

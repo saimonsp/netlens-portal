@@ -5,6 +5,8 @@ import {
   registrarMetricasDiarias,
 } from "../limpeza";
 import { aplicarBloqueios } from "../application/assinatura";
+import { reconciliarAssinaturasAsaas } from "../application/reconciliacao-asaas";
+import { configAsaasDoEnv } from "./asaas-client";
 import { executarAutomacoes } from "../application/automacoes";
 import {
   finalizarConfirmacoesExpiradas,
@@ -98,6 +100,19 @@ export async function executarCron(env: Env, agora: Date): Promise<ResultadoCron
     }
   } catch (e) {
     console.error("cron assinaturas: erro", e);
+  }
+
+  try {
+    const reconciliados = await reconciliarAssinaturasAsaas(
+      env.DB,
+      configAsaasDoEnv(env),
+      agora,
+    );
+    if (reconciliados > 0) {
+      console.log(`cron assinaturas: ${reconciliados} reconciliado(s) com o Asaas`);
+    }
+  } catch (e) {
+    console.error("cron assinaturas reconciliacao: erro", e);
   }
 
   try {

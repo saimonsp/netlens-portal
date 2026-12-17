@@ -153,11 +153,20 @@ bloqueio por cron de 3 dias de graça já cobre a falta de dunning.
    `src/application/assinatura-asaas.ts` (§5), com fallback de tenant por
    `gateway_assinatura_id`; smoke local cobriu 401, pagamento→ativa,
    reentrega→duplicado, evento velho→ignorado e evento não mapeado→200.
-3. Tela do tenant (Admin → Cobrança) para criar a assinatura no gateway
-   e mostrar o link de pagamento/boleto/QR Pix.
-4. Reconciliação diária no Cron.
-5. Teste local com sandbox do Asaas (`BASE_URL` configurável no adaptador)
-   e testes unitários do mapeamento de eventos.
+3. ✅ **Feito em 2026-12-17:** Admin → Cobrança → “Assinatura no Asaas”
+   (`POST /api/admin/tenants/:id/assinatura`): cria cliente + assinatura
+   mensal no Asaas (valor, vencimento, forma de pagamento, e-mail) e mostra
+   o link da primeira cobrança. Config: `ASAAS_API_KEY` (secret) e
+   `ASAAS_API_URL` (padrão produção; sandbox
+   `https://api-sandbox.asaas.com/v3`).
+4. ✅ **Feito em 2026-12-17:** reconciliação diária no Cron
+   (`reconciliarAssinaturasAsaas`): consulta o Asaas para tenants em
+   `past_due`/`bloqueada` com assinatura no gateway e corrige estado perdido
+   (pagamento confirmado → ativa; assinatura inativa → cancelada). Sem API
+   key, não faz nada; falha por tenant não interrompe os outros.
+5. ✅ Base URL configurável + testes unitários (cliente, caso de uso,
+   reconciliação); ⏳ falta o teste com o sandbox real do Asaas, quando a
+   conta existir.
 
 ## Fontes
 

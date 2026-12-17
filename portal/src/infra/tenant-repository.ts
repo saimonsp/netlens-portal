@@ -140,6 +140,34 @@ export async function criarTenant(
   return Number(inserido.meta.last_row_id);
 }
 
+/** Vincula a assinatura criada no gateway ao tenant (sem tocar no status). */
+export async function atualizarGatewayAssinatura(
+  db: D1Database,
+  id: number,
+  gatewayAssinaturaId: string,
+  agora: string,
+): Promise<void> {
+  await db
+    .prepare(
+      "UPDATE tenants SET gateway_assinatura_id = ?, atualizado_em = ? WHERE id = ?",
+    )
+    .bind(gatewayAssinaturaId, agora, id)
+    .run();
+}
+
+/** Tenants com assinatura no gateway que podem estar dessincronizados. */
+export async function listarTenantsParaReconciliar(db: D1Database): Promise<TenantRow[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT ${COLUNAS} FROM tenants
+        WHERE ativo = 1 AND gateway_assinatura_id IS NOT NULL
+          AND assinatura_status IN ('past_due', 'bloqueada')
+        ORDER BY id`,
+    )
+    .all<TenantRow>();
+  return results;
+}
+
 export async function atualizarStatusAssinatura(
   db: D1Database,
   id: number,
