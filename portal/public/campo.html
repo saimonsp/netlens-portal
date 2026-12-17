@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Registro de campo — NetLens</title>
   <link rel="stylesheet" href="/style.css">
+  <link rel="manifest" href="/campo-manifest.json">
+  <meta name="theme-color" content="#0a294f">
+  <link rel="apple-touch-icon" href="/icone-campo-192.png">
   <script>(function(){try{var t=localStorage.getItem("netlens-tema");if(t){document.documentElement.dataset.tema=t;}else if(window.matchMedia("(prefers-color-scheme: dark)").matches){document.documentElement.dataset.tema="escuro";}}catch(e){}})();</script>
 </head>
 <body>
@@ -180,5 +183,10 @@
   </main>
   <script type="module" src="/campo.js"></script>
   <script src="/tema.js" defer></script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => navigator.serviceWorker.register("/campo-sw.js").catch(() => {}));
+    }
+  </script>
 </body>
 </html>

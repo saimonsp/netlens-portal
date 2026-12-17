@@ -117,7 +117,7 @@
         <button type="button" id="btn-menu" class="btn-hamburguer" aria-label="Abrir menu" aria-expanded="false" aria-controls="sidebar">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
         </button>
-        <h2 id="titulo-tela">Visão geral</h2>
+        <h1 id="titulo-tela">Visão geral</h1>
         <div class="topbar-acoes" id="topbar-acoes">
           <button type="button" id="btn-topo-atualizar" class="secundario">Atualizar</button>
           <a class="secundario" href="/atendimento/api/exportar.csv">Exportar CSV</a>
@@ -817,7 +817,7 @@
       </details>
 
       <div class="cartao">
-        <div id="agenda-grade" class="agenda-grade"></div>
+        <div id="agenda-grade" class="agenda-grade" tabindex="0" role="region" aria-label="Calendário semanal de visitas"></div>
         <p id="agenda-vazia" class="chamado-meta" hidden>Nenhuma visita nesta semana.</p>
       </div>
 

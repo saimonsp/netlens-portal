@@ -952,7 +952,7 @@ button.menu-item.ativa .aba-badge { background: rgba(255, 255, 255, 0.25); }
   display: flex; align-items: center; flex-wrap: wrap; gap: 10px 12px;
   padding: 16px 0 8px;
 }
-.app-topbar h2 { margin: 0; font-size: 1.35rem; flex: 1; min-width: 0; }
+.app-topbar h1, .app-topbar h2 { margin: 0; font-size: 1.35rem; flex: 1; min-width: 0; }
 .topbar-acoes { display: flex; gap: 8px; flex: none; margin-left: auto; }
 .topbar-acoes[hidden] { display: none; }
 .topbar-acoes .secundario { min-height: 36px; padding: 6px 12px; font-size: 0.85rem; }

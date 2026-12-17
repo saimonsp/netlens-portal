@@ -7,6 +7,22 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.20.0] - 2026-12-17
+
+### Adicionado
+
+- **PWA offline no `/campo`:** manifest com ícones próprios e service
+  worker que guarda o shell da tela, permitindo reabrir o Registro de
+  campo sem rede (a fila offline em IndexedDB continua sincronizando
+  quando a conexão volta).
+
+### Corrigido
+
+- **Auditoria axe (WCAG 2.1 AA + boas práticas) zerada:** o painel e o
+  `/admin` ganharam `h1` de página e a grade semanal da agenda virou
+  região focável (`tabindex`), eliminando todas as violações nas telas
+  de login, painel (visão/chamados/agenda), campo e admin.
+
 ## [0.19.0] - 2026-12-17
 
 ### Adicionado
