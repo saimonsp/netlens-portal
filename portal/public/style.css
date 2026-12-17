@@ -1657,3 +1657,40 @@ ul.lista-cobrancas li .secundario { min-height: var(--btn-altura-peq); padding: 
 @media (prefers-reduced-motion: reduce) {
   .esqueleto-linha { animation: none; }
 }
+
+
+/* ---- P1 de usabilidade ---- */
+.pular-conteudo {
+  position: absolute; left: -9999px; top: 0; z-index: 200;
+  background: var(--cor-destaque); color: var(--cor-sobre-destaque);
+  padding: 10px 16px; border-radius: 0 0 10px 0; font-weight: 700;
+}
+.pular-conteudo:focus { left: 0; }
+#conteudo:focus { outline: none; }
+
+dialog.dialogo {
+  border: 1px solid var(--cor-borda); border-radius: 14px;
+  background: var(--cor-cartao); color: var(--cor-texto);
+  box-shadow: 0 12px 40px rgba(10, 41, 79, 0.25);
+  padding: 18px 20px; max-width: min(440px, 92vw); width: 100%;
+}
+dialog.dialogo::backdrop { background: rgba(7, 19, 34, 0.55); }
+dialog.dialogo h3 { margin: 0 0 8px; }
+dialog.dialogo p { margin: 0 0 12px; color: var(--cor-suave); }
+.dialogo-campo { width: 100%; }
+.dialogo-acoes { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; flex-wrap: wrap; }
+button.perigo { background: var(--cor-erro); border-color: var(--cor-erro); color: #fff; }
+
+.campo-secao {
+  border: 1px solid var(--cor-borda); border-radius: 12px;
+  margin: 14px 0; padding: 10px 14px;
+}
+.campo-secao > summary { font-weight: 700; cursor: pointer; padding: 2px 0; }
+.campo-secao[open] > summary { margin-bottom: 8px; }
+
+.campo-acoes {
+  position: sticky; bottom: 0; z-index: 20;
+  display: flex; gap: 8px; flex-wrap: wrap;
+  padding: 10px 0; margin-top: 8px;
+  background: var(--cor-cartao); border-top: 1px solid var(--cor-borda);
+}

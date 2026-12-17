@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+  <a class="pular-conteudo" href="#conteudo">Pular para o conteúdo</a>
   <div class="app-overlay" id="app-overlay" hidden></div>
   <main class="app-layout">
     <!-- ============ MENU LATERAL ============ -->
@@ -111,7 +112,7 @@
     </aside>
 
     <!-- ============ TELAS ============ -->
-    <div class="app-main">
+    <div class="app-main" id="conteudo" tabindex="-1">
       <header class="app-topbar">
         <button type="button" id="btn-menu" class="btn-hamburguer" aria-label="Abrir menu" aria-expanded="false" aria-controls="sidebar">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
@@ -320,7 +321,7 @@
       <section class="cartao" id="secao-detalhe" hidden aria-labelledby="titulo-detalhe">
         <div class="detalhe-topo">
           <button type="button" id="btn-voltar-lista" class="secundario">‹ Voltar aos chamados</button>
-          <h2 id="titulo-detalhe">Detalhe do chamado</h2>
+          <h2 id="titulo-detalhe" tabindex="-1">Detalhe do chamado</h2>
         </div>
         <nav class="detalhe-acoes" aria-label="Ações do chamado">
           <span class="detalhe-acoes-info" id="detalhe-acoes-info">Chamado</span>

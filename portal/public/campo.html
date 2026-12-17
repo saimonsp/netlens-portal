@@ -12,7 +12,7 @@
     <header class="topo">
       <h1>Registro de campo</h1>
       <p class="subtitulo">Funciona sem internet: salva no aparelho, usa os contratos recentes já consultados e sincroniza quando a rede voltar.</p>
-      <p><a href="/">← Voltar ao painel</a></p>
+      <p><a class="secundario" href="/">← Voltar ao painel</a></p>
     </header>
       <p><button type="button" class="secundario" data-tema-toggle><span data-tema-rotulo>Tema escuro</span></button></p>
 
@@ -70,8 +70,8 @@
           </select>
         </div>
 
-        <fieldset id="bloco-equipamento">
-          <legend>Equipamento e medições</legend>
+        <details id="bloco-equipamento" class="campo-secao" open>
+          <summary>Equipamento e medições</summary>
           <div class="coleta-form">
             <label class="campo">Sinal antes (dBm)
               <input type="number" id="campo-sinal-antes" step="0.1" min="-60" max="20" placeholder="Ex.: -25.5">
@@ -140,7 +140,7 @@
               <input type="number" id="campo-upload" min="0" max="100000" placeholder="Opcional">
             </label>
           </div>
-        </fieldset>
+        </details>
 
         <label for="campo-leitura">Leitura complementar (texto livre)</label>
         <input id="campo-leitura" name="leitura" maxlength="120" autocomplete="off">
@@ -154,9 +154,11 @@
           <option>Encerrar o chamado após aprovação</option>
           <option>Pedido de material/equipamento</option>
         </select>
-        <p><button type="submit" class="botao-gradiente">Salvar neste aparelho</button>
-        <button type="button" id="btn-sincronizar" class="secundario">Sincronizar agora</button></p>
         <p id="campo-status" role="status" aria-live="polite"></p>
+        <div class="campo-acoes">
+          <button type="submit" class="botao-gradiente">Salvar neste aparelho</button>
+          <button type="button" id="btn-sincronizar" class="secundario">Sincronizar agora</button>
+        </div>
       </form>
     </section>
 

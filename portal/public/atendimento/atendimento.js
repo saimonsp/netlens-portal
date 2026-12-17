@@ -13,6 +13,74 @@
     }
     return corpo;
   }
+  function abrirDialogo({
+    titulo = "Confirmar",
+    texto = "",
+    campo = false,
+    valorInicial = "",
+    confirmar = "Confirmar",
+    perigo = false
+  } = {}) {
+    return new Promise((resolve) => {
+      const dlg = document.createElement("dialog");
+      dlg.className = "dialogo";
+      const h = document.createElement("h3");
+      h.textContent = titulo;
+      dlg.appendChild(h);
+      if (texto) {
+        const p = document.createElement("p");
+        p.textContent = texto;
+        dlg.appendChild(p);
+      }
+      const form = document.createElement("form");
+      form.method = "dialog";
+      let input = null;
+      if (campo) {
+        input = document.createElement("input");
+        input.type = "text";
+        input.className = "dialogo-campo";
+        input.maxLength = 60;
+        input.value = valorInicial;
+        input.setAttribute("aria-label", titulo);
+        form.appendChild(input);
+      }
+      const acoes = document.createElement("div");
+      acoes.className = "dialogo-acoes";
+      const btnCancelar = document.createElement("button");
+      btnCancelar.value = "cancelar";
+      btnCancelar.className = "secundario";
+      btnCancelar.textContent = "Cancelar";
+      const btnOk = document.createElement("button");
+      btnOk.value = "ok";
+      btnOk.className = perigo ? "perigo" : "botao-gradiente";
+      btnOk.textContent = confirmar;
+      acoes.append(btnCancelar, btnOk);
+      form.appendChild(acoes);
+      dlg.appendChild(form);
+      document.body.appendChild(dlg);
+      dlg.addEventListener("close", () => {
+        const ok = dlg.returnValue === "ok";
+        const valor = ok ? input ? input.value.trim() : true : campo ? null : false;
+        dlg.remove();
+        resolve(valor);
+      });
+      if (input) {
+        input.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            dlg.close("ok");
+          }
+        });
+      }
+      dlg.showModal();
+      if (input) {
+        input.focus();
+        input.select();
+      } else {
+        btnOk.focus();
+      }
+    });
+  }
 
   // front/atendimento/analytics.js
   function pctTexto(valor) {
@@ -182,7 +250,13 @@
   }
   var obterEmail = () => "";
   async function cancelarAssinatura() {
-    if (!confirm("Cancelar a assinatura no Asaas? O acesso continua at\xE9 o fim do per\xEDodo j\xE1 pago.")) return;
+    const confirmou = await abrirDialogo({
+      titulo: "Cancelar assinatura",
+      texto: "Cancelar a assinatura no Asaas? O acesso continua at\xE9 o fim do per\xEDodo j\xE1 pago.",
+      confirmar: "Cancelar assinatura",
+      perigo: true
+    });
+    if (!confirmou) return;
     try {
       await lerJson(await fetch("/atendimento/api/minha-assinatura/cancelar", { method: "POST" }));
       await carregarMinhaAssinatura();
@@ -764,6 +838,20 @@
       lightboxFotoEl.addEventListener("click", (e) => {
         if (e.target === lightboxFotoEl) fecharZoomFoto();
       });
+      lightboxFotoEl.addEventListener("keydown", (e) => {
+        if (e.key !== "Tab") return;
+        const focaveis = [...lightboxFotoEl.querySelectorAll("button, a, [tabindex]:not([tabindex='-1'])")];
+        if (!focaveis.length) return;
+        const primeiro = focaveis[0];
+        const ultimo = focaveis[focaveis.length - 1];
+        if (e.shiftKey && document.activeElement === primeiro) {
+          e.preventDefault();
+          ultimo.focus();
+        } else if (!e.shiftKey && document.activeElement === ultimo) {
+          e.preventDefault();
+          primeiro.focus();
+        }
+      });
       document.addEventListener("keydown", (e) => {
         if (e.key === "Escape") fecharZoomFoto();
       });
@@ -775,6 +863,7 @@
     lightboxFotoEl.querySelector(".foto-lightbox-legenda").textContent = legendaTexto;
     lightboxFotoEl.hidden = false;
     document.body.classList.add("sem-rolagem");
+    lightboxFotoEl.querySelector(".foto-lightbox-fechar")?.focus();
   }
   function caixaProblemaClasses(el) {
     el.className = "cartao-analise";
@@ -1873,11 +1962,16 @@
     secao.hidden = false;
     secao.scrollIntoView({ behavior: "smooth", block: "start" });
   }
+  var focoAntesDoDetalhe = null;
+  var chamadoParaFocarAoFechar = null;
   async function abrirDetalhe(id) {
+    if (document.activeElement instanceof HTMLElement) focoAntesDoDetalhe = document.activeElement;
+    chamadoParaFocarAoFechar = id;
     try {
       const corpo = await lerJson2(await fetch(`/atendimento/api/chamados/${id}`));
       mostrarDetalhe(corpo.chamado, corpo.submissao, corpo.fotos, corpo.testes, corpo.fechamento, corpo.equipamento, corpo.analiseOperador, corpo.coletas, corpo.equipamentosProvedor, corpo.timeline, corpo.visitas, corpo.artigosVinculados, corpo.problema, corpo.problemasAbertos, corpo.anexos, corpo.grupoNome, corpo.grupos);
       renderizarLista();
+      $2("titulo-detalhe")?.focus();
     } catch (e) {
       $2("area-lista").hidden = false;
       $2("secao-detalhe").hidden = true;
@@ -2152,8 +2246,13 @@
       box.append(btn, remover, " ");
     }
   }
-  $2("btn-salvar-visao")?.addEventListener("click", () => {
-    const nome = (prompt("Nome da vis\xE3o:") || "").trim();
+  $2("btn-salvar-visao")?.addEventListener("click", async () => {
+    const nome = (await abrirDialogo({
+      titulo: "Salvar vis\xE3o",
+      texto: "D\xEA um nome para a combina\xE7\xE3o atual de filtros.",
+      campo: true,
+      confirmar: "Salvar"
+    }) || "").trim();
     if (!nome) return;
     const visoes = lerVisoesSalvas();
     visoes[nome] = estadoAtualDosFiltros();
@@ -2268,6 +2367,7 @@
       const efetivo = statusEfetivo(c);
       const li = document.createElement("li");
       li.className = `card-chamado card-${efetivo}` + (c.id === chamadoAtualId ? " selecionado" : "");
+      li.dataset.chamadoId = String(c.id);
       li.title = `Criado em ${formatarData2(c.criadoEm)} \xB7 link at\xE9 ${formatarData2(c.tokenExpiraEm)}`;
       const ponto = document.createElement("span");
       ponto.className = `ponto-legenda ${c.tecnologia === "radio" ? "seg-radio" : "seg-fibra"}`;
@@ -3148,10 +3248,17 @@ ${preview.corpo}`;
     irPara(`/chamado/${id}`);
   }
   function fecharDetalhe() {
+    const voltarPara = focoAntesDoDetalhe;
+    focoAntesDoDetalhe = null;
+    const idParaFocar = chamadoParaFocarAoFechar;
+    chamadoParaFocarAoFechar = null;
     $2("secao-detalhe").hidden = true;
     $2("area-lista").hidden = false;
     chamadoAtualId = null;
     renderizarLista();
+    const cardDoChamado = idParaFocar !== null ? document.querySelector(`ul.lista-chamados li.card-chamado[data-chamado-id="${idParaFocar}"]`) : null;
+    if (cardDoChamado) cardDoChamado.focus();
+    else if (voltarPara && document.contains(voltarPara)) voltarPara.focus();
   }
   function fecharDrawer() {
     $2("sidebar").classList.remove("aberta");
@@ -3604,8 +3711,13 @@ ${preview.corpo}`;
       switchTexto.className = "usuario-switch-texto";
       switchTexto.textContent = u.ativo ? "Ativo" : "Inativo";
       switchBtn.append(switchTrilho, switchTexto);
-      switchBtn.addEventListener("click", () => {
-        if (u.ativo && !window.confirm(`Desativar ${u.nome}? As sess\xF5es dele ser\xE3o encerradas.`)) {
+      switchBtn.addEventListener("click", async () => {
+        if (u.ativo && !await abrirDialogo({
+          titulo: "Desativar usu\xE1rio",
+          texto: `Desativar ${u.nome}? As sess\xF5es dele ser\xE3o encerradas.`,
+          confirmar: "Desativar",
+          perigo: true
+        })) {
           return;
         }
         atualizarUsuario(u.id, { ativo: !u.ativo });

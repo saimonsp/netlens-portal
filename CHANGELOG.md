@@ -7,6 +7,22 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.19.0] - 2026-12-17
+
+### Adicionado
+
+- **Melhorias de usabilidade (P1 da análise de UX):** diálogo modal
+  estilizado no lugar de `confirm`/`prompt` (com foco preso e Esc),
+  link "Pular para o conteúdo", foco indo ao título ao abrir o detalhe e
+  voltando ao card ao fechar, foco preso no visualizador de fotos, e
+  `/campo` com seção de equipamento recolhível e barra de ações fixa
+  ("Salvar neste aparelho"/"Sincronizar agora" sempre ao alcance).
+
+### Alterado
+
+- "Voltar ao painel" padronizado como botão secundário (não mais link
+  cru) nas páginas fora do app.
+
 ## [0.18.0] - 2026-12-17
 
 ### Adicionado
