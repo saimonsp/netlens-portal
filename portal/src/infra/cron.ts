@@ -29,6 +29,8 @@ import {
   montarTextoRelatorio,
 } from "../notificacao";
 import { visitasPrecisandoReagendar } from "../application/servicedesk";
+import { reprocessarEntregasWebhook } from "../application/webhooks";
+import { limparLimitesAntigos } from "./limite-repository";
 import { listarTenantsAtivos } from "./tenant-repository";
 import { limparSessoesETokensVencidos } from "./usuario-repository";
 
@@ -50,6 +52,7 @@ export interface ResultadoCron {
     fotosCampoRemovidas: number;
   } | null;
   visitasPrecisandoReagendar: number | null;
+  webhooksReenviados: number | null;
   relatorioEnviado: boolean;
 }
 
@@ -59,6 +62,7 @@ export async function executarCron(env: Env, agora: Date): Promise<ResultadoCron
     metricasDias: null,
     limpeza: null,
     visitasPrecisandoReagendar: null,
+    webhooksReenviados: null,
     relatorioEnviado: false,
   };
 
@@ -181,6 +185,20 @@ export async function executarCron(env: Env, agora: Date): Promise<ResultadoCron
     }
   } catch (e) {
     console.error("cron agenda: erro", e);
+  }
+
+  try {
+    const reenviados = await reprocessarEntregasWebhook(env, agora);
+    resultado.webhooksReenviados = reenviados;
+    if (reenviados > 0) console.log(`cron webhooks: ${reenviados} entrega(s) retomada(s)`);
+  } catch (e) {
+    console.error("cron webhooks: erro", e);
+  }
+
+  try {
+    await limparLimitesAntigos(env.DB, new Date(agora.getTime() - 7 * 86_400_000).toISOString());
+  } catch (e) {
+    console.error("cron limites: erro", e);
   }
 
   try {

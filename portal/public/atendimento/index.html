@@ -51,6 +51,10 @@
 
       <div class="sidebar-nav" id="bloco-admin" hidden>
         <span class="sidebar-titulo">Configurações (admin)</span>
+        <button type="button" class="menu-item" data-rota="/assinatura">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
+          <span>Minha assinatura</span>
+        </button>
         <button type="button" class="menu-item" data-rota="/usuarios">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
           <span>Usuários</span>
@@ -269,6 +273,8 @@
             <option value="sla">Prazo de SLA (vencendo primeiro)</option>
             <option value="prioridade">Prioridade</option>
           </select>
+          <input type="date" id="filtro-de" aria-label="Aberto a partir de">
+          <input type="date" id="filtro-ate" aria-label="Aberto até">
           <button type="button" id="btn-atualizar" class="secundario">Atualizar</button>
         </div>
         <div class="visoes-rapidas" role="group" aria-label="Visões rápidas">
@@ -277,7 +283,29 @@
           <button type="button" class="chip-visao" data-visao="atrasados">Atrasados</button>
           <button type="button" class="chip-visao" data-visao="sem-responsavel">Sem responsável</button>
         </div>
+        <div class="visoes-rapidas" id="visoes-salvas" role="group" aria-label="Minhas visões salvas"></div>
+        <p>
+          <button type="button" id="btn-salvar-visao" class="secundario">Salvar visão atual</button>
+          <span class="chamado-meta">Atalhos: / busca · n novo · c chamados · a agenda · Esc fecha o detalhe</span>
+        </p>
         <p class="chamado-meta" id="chamados-contador" aria-live="polite"></p>
+        <div class="barra-lote" id="barra-lote" hidden aria-label="Ações em lote">
+          <strong id="lote-contagem">0 selecionados</strong>
+          <select id="lote-grupo" aria-label="Grupo para os selecionados"></select>
+          <input type="text" id="lote-responsavel" maxlength="80" placeholder="Responsável (e-mail)" aria-label="Responsável para os selecionados">
+          <select id="lote-prioridade" aria-label="Prioridade para os selecionados">
+            <option value="">Prioridade…</option>
+            <option value="baixa">Baixa</option>
+            <option value="normal">Normal</option>
+            <option value="alta">Alta</option>
+            <option value="urgente">Urgente</option>
+          </select>
+          <button type="button" id="btn-aplicar-lote" class="botao-gradiente">Aplicar</button>
+          <button type="button" id="btn-exportar-lote" class="secundario">Exportar CSV</button>
+          <button type="button" id="btn-limpar-lote" class="secundario">Limpar seleção</button>
+          <span id="lote-status" class="chamado-meta" role="status"></span>
+        </div>
+        <label class="marcar-todos"><input type="checkbox" id="marcar-todos"> Selecionar todos os filtrados</label>
         <p class="mensagem-erro" id="erro-lista" role="alert"></p>
         <ul class="lista-chamados" id="lista"></ul>
         <div class="paginacao" id="lista-paginacao" hidden>
@@ -793,6 +821,49 @@
       <div class="cartao" id="agenda-detalhe" hidden>
         <h3>Visita selecionada</h3>
         <ul id="agenda-detalhe-lista" class="coletas-lista"></ul>
+      </div>
+    </section>
+
+    <section id="aba-assinatura" aria-labelledby="titulo-assinatura" hidden>
+      <div class="secao-topo">
+        <div>
+          <h2 id="titulo-assinatura">Minha assinatura</h2>
+          <p class="chamado-meta">Plano, mensalidade e pagamento do seu provedor no NetLens.</p>
+        </div>
+      </div>
+      <div class="cartao">
+        <h3>Estado atual</h3>
+        <p id="minha-assinatura-status" class="chamado-meta" role="status">Carregando…</p>
+        <ul id="minha-assinatura-cobrancas" class="coletas-lista"></ul>
+        <p id="minha-assinatura-cobrancas-erro" class="chamado-meta"></p>
+      </div>
+      <div class="cartao" id="wrap-minha-assinatura-form" hidden>
+        <h3>Assinar a mensalidade</h3>
+        <p class="chamado-meta">O valor do plano é definido pela plataforma. O pagamento é processado pelo Asaas (PIX, boleto ou cartão).</p>
+        <form id="form-minha-assinatura">
+          <label class="campo">CPF/CNPJ do provedor
+            <input type="text" id="mina-cpf" maxlength="20" inputmode="numeric" required autocomplete="off" placeholder="só números">
+          </label>
+          <label class="campo">E-mail para cobrança
+            <input type="email" id="mina-email" maxlength="120" required autocomplete="off">
+          </label>
+          <div class="coleta-form">
+            <label class="campo">Forma de pagamento
+              <select id="mina-forma">
+                <option value="UNDEFINED" selected>Escolher no link</option>
+                <option value="PIX">PIX</option>
+                <option value="BOLETO">Boleto</option>
+                <option value="CREDIT_CARD">Cartão de crédito</option>
+              </select>
+            </label>
+            <label class="campo">Primeiro vencimento
+              <input type="date" id="mina-vencimento">
+            </label>
+          </div>
+          <button type="submit" class="botao-gradiente">Assinar agora</button>
+          <p id="minha-assinatura-resultado" class="mensagem-ok" role="status"></p>
+          <p id="minha-assinatura-erro" class="mensagem-erro" role="alert"></p>
+        </form>
       </div>
     </section>
 

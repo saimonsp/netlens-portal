@@ -9,6 +9,8 @@ export interface Env {
   WHATSAPP_NUMBER?: string;
   /** URL https que recebe POST JSON quando o cliente envia um chamado. Vazio = desligado. */
   WEBHOOK_URL?: string;
+  /** Segredo global p/ assinar webhooks (o do tenant tem precedência). */
+  WEBHOOK_SECRET?: string;
   /** Dias de retenção antes da exclusão automática. Ausente/inválido = 30. */
   RETENCAO_DIAS?: string;
   /** Segredo do coletor de equipamentos (header x-netlens-secret). Vazio = ingestão desligada. */

@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { assinarTenantNoAsaas, historicoPagamentosDoTenant } from "./cobranca-asaas";
+import {
+  assinarProprioTenantNoAsaas,
+  assinarTenantNoAsaas,
+  historicoPagamentosDoTenant,
+  minhaAssinaturaDoTenant,
+} from "./cobranca-asaas";
 import type { Identidade } from "./identidade";
 
 const ADMIN: Identidade = {
@@ -160,5 +165,118 @@ describe("assinarTenantNoAsaas", () => {
       status: 502,
       erro: "Asaas: conta inválida",
     });
+  });
+});
+
+// ---- Assinatura self-service do provedor ----
+
+function dbSelfService(
+  opts: {
+    tenant?: Record<string, unknown> | null;
+    valorPlano?: string | null;
+  } = {},
+) {
+  const stmts: { sql: string; binds: unknown[] }[] = [];
+  const tenant = opts.tenant === undefined ? TENANT : opts.tenant;
+  const executar = (sql: string) => ({
+    first: async () => tenant,
+    all: async () =>
+      sql.includes("config_plataforma") && opts.valorPlano
+        ? { results: [{ chave: "PLANO_VALOR_MENSAL", valor: opts.valorPlano }] }
+        : { results: [] },
+    run: async () => ({ success: true, meta: { last_row_id: 1 } }),
+  });
+  const db = {
+    prepare: (sql: string) => ({
+      ...executar(sql),
+      bind: (...binds: unknown[]) => {
+        stmts.push({ sql, binds });
+        return { ...executar(sql) };
+      },
+    }),
+  } as unknown as D1Database;
+  return { db, stmts };
+}
+
+const CORPO_CHECKOUT = {
+  corpoValido: true,
+  corpo: { cpfCnpj: "123.456.789-09", email: "dono@provedor.ex", formaPagamento: "PIX" },
+};
+
+describe("assinarProprioTenantNoAsaas (self-service)", () => {
+  it("401 sem identidade; 403 não-admin; 400 sem valor do plano; 409 com gateway; 400 CPF", async () => {
+    const { impl } = fetchSequencia([]);
+    const cfg = CFG(impl);
+    expect(await assinarProprioTenantNoAsaas(dbSelfService().db, cfg, null, CORPO_CHECKOUT)).toMatchObject({
+      ok: false,
+      status: 401,
+    });
+    expect(
+      await assinarProprioTenantNoAsaas(
+        dbSelfService({ valorPlano: "199" }).db,
+        cfg,
+        { ...ADMIN, papel: "atendente" },
+        CORPO_CHECKOUT,
+      ),
+    ).toMatchObject({ ok: false, status: 403 });
+    expect(
+      await assinarProprioTenantNoAsaas(dbSelfService().db, cfg, ADMIN, CORPO_CHECKOUT),
+    ).toMatchObject({ ok: false, status: 400, erro: expect.stringContaining("Valor do plano") });
+    expect(
+      await assinarProprioTenantNoAsaas(
+        dbSelfService({ valorPlano: "199", tenant: { ...TENANT, gateway_assinatura_id: "sub_old" } }).db,
+        cfg,
+        ADMIN,
+        CORPO_CHECKOUT,
+      ),
+    ).toMatchObject({ ok: false, status: 409 });
+    expect(
+      await assinarProprioTenantNoAsaas(dbSelfService({ valorPlano: "199" }).db, cfg, ADMIN, {
+        corpoValido: true,
+        corpo: { ...CORPO_CHECKOUT.corpo, cpfCnpj: "123" },
+      }),
+    ).toMatchObject({ ok: false, status: 400, erro: expect.stringContaining("CPF/CNPJ") });
+  });
+
+  it("sucesso: usa o valor da plataforma, vincula o gateway e devolve o link", async () => {
+    const { db, stmts } = dbSelfService({ valorPlano: "149.9" });
+    const { impl, chamadas } = fetchSequencia([
+      { id: "cus_9" },
+      { id: "sub_9" },
+      { data: [{ id: "pay_9", status: "PENDING", dueDate: "2026-12-24", invoiceUrl: "https://asaas/f/9" }] },
+    ]);
+    const r = await assinarProprioTenantNoAsaas(db, CFG(impl), ADMIN, CORPO_CHECKOUT);
+    expect(r).toEqual({ ok: true, gatewayAssinaturaId: "sub_9", linkPagamento: "https://asaas/f/9" });
+    const assinaturaPost = chamadas().find((c) => String(c[0]).endsWith("/subscriptions"));
+    const corpo = JSON.parse(String((assinaturaPost?.[1] as { body?: string })?.body ?? "{}")) as Record<string, unknown>;
+    expect(corpo).toMatchObject({ value: 149.9, billingType: "PIX", customer: "cus_9" });
+    const upd = stmts.find((s) => s.sql.includes("gateway_assinatura_id = ?"));
+    expect(upd?.binds).toEqual(["sub_9", expect.any(String), 1]);
+  });
+});
+
+describe("minhaAssinaturaDoTenant", () => {
+  it("403 não-admin; sem gateway informa pendência; com gateway consulta cobranças", async () => {
+    const { impl } = fetchSequencia([
+      { data: [{ id: "pay_1", status: "PENDING", dueDate: "2026-12-24", invoiceUrl: "https://asaas/f/1" }] },
+    ]);
+    expect(
+      await minhaAssinaturaDoTenant(dbSelfService().db, CFG(impl), { ...ADMIN, papel: "atendente" }),
+    ).toMatchObject({ ok: false, status: 403 });
+
+    const sem = await minhaAssinaturaDoTenant(dbSelfService().db, CFG(impl), ADMIN);
+    expect(sem.ok).toBe(true);
+    if (sem.ok) {
+      expect(sem.assinatura.cobrancas).toBeNull();
+      expect(sem.assinatura.cobrancasErro).toContain("Sem assinatura");
+    }
+
+    const com = await minhaAssinaturaDoTenant(
+      dbSelfService({ tenant: { ...TENANT, gateway_assinatura_id: "sub_1" } }).db,
+      CFG(impl),
+      ADMIN,
+    );
+    expect(com.ok).toBe(true);
+    if (com.ok) expect(com.assinatura.cobrancas?.[0]).toMatchObject({ id: "pay_1" });
   });
 });

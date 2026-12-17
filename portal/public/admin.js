@@ -250,6 +250,7 @@ async function carregarIntegracoes() {
       (a.ultimoEventoEm ? ` · último em ${new Date(a.ultimoEventoEm).toLocaleString("pt-BR")}` : "");
     $("int-webhook-url").textContent = a.webhookUrl;
     $("int-api-url").value = a.apiUrl;
+    $("int-plano-valor").value = a.planoValorMensal ?? "";
   } catch (e) { erroAdmin(`Integrações indisponíveis: ${e.message || ""}`); }
 }
 
@@ -263,6 +264,7 @@ $("form-integracoes").addEventListener("submit", async (evento) => {
   if (chave) corpo.apiKey = chave;
   const token = $("int-webhook-token").value.trim();
   if (token) corpo.webhookToken = token;
+  corpo.planoValorMensal = $("int-plano-valor").value.trim() === "" ? null : Number($("int-plano-valor").value);
   if ($("int-limpar").checked) corpo.limpar = ["ASAAS_API_KEY", "ASAAS_API_URL", "ASAAS_WEBHOOK_TOKEN"];
   try {
     await lerJson(await fetch("/api/admin/integracoes", {
@@ -444,6 +446,8 @@ function abrirConfig(tnt) {
   $("adm-access").checked = !!tnt.accessAtivo;
   $("adm-google").checked = !!tnt.googlePermitirCadastro;
   $("adm-segredo").value = "";
+  $("adm-webhook-secret").value = "";
+  void carregarEntregasWebhook(tnt.id);
   $("cob-plano").value = tnt.plano || "";
   $("cob-status").value = tnt.assinaturaStatus || "trial";
   $("cob-expira").value = tnt.assinaturaExpiraEm ? tnt.assinaturaExpiraEm.slice(0, 16) : "";
@@ -454,6 +458,54 @@ function abrirConfig(tnt) {
   $("wrap-tenant-config").hidden = false;
   $("wrap-tenant-novo").hidden = true;
   $("adm-nome").focus();
+}
+
+const ENTREGA_ROTULO = { entregue: "Entregue", pendente: "Pendente", falhou: "Falhou" };
+
+async function carregarEntregasWebhook(tenantId) {
+  const ul = $("adm-entregas");
+  ul.innerHTML = "";
+  try {
+    const dados = await lerJson(await fetch(`/api/admin/tenants/${tenantId}/webhook-entregas`));
+    const lista = dados.entregas || [];
+    $("adm-entregas-vazia").hidden = lista.length > 0;
+    for (const e of lista) {
+      const li = document.createElement("li");
+      li.className = "admin-item";
+      const main = document.createElement("div");
+      main.className = "admin-item-main";
+      const titulo = document.createElement("div");
+      titulo.className = "admin-item-titulo";
+      const nome = document.createElement("span");
+      nome.textContent = e.tipo;
+      const badge = document.createElement("span");
+      badge.className = `badge ${e.status === "entregue" ? "badge-admin-ativa" : e.status === "falhou" ? "badge-admin-bloqueada" : "badge-admin-trial"}`;
+      badge.textContent = `${ENTREGA_ROTULO[e.status] || e.status}${e.respostaStatus ? ` · HTTP ${e.respostaStatus}` : ""}`;
+      titulo.append(nome, badge);
+      const meta = document.createElement("div");
+      meta.className = "admin-item-meta";
+      meta.textContent =
+        `${new Date(e.criadoEm).toLocaleString("pt-BR")} · ${e.tentativas} tentativa(s)` +
+        (e.erro ? ` · ${e.erro}` : "");
+      main.append(titulo, meta);
+      li.appendChild(main);
+      if (e.status !== "entregue") {
+        const acoes = document.createElement("div");
+        acoes.className = "admin-item-acoes";
+        acoes.appendChild(botaoSecundario("Reenviar", async () => {
+          try {
+            await lerJson(await fetch(`/api/admin/tenants/${tenantId}/webhook-entregas/${e.id}/reenviar`, { method: "POST" }));
+            okAdmin("Entrega reenfileirada.");
+            await carregarEntregasWebhook(tenantId);
+          } catch (err) { erroAdmin(err.message); }
+        }));
+        li.appendChild(acoes);
+      }
+      ul.appendChild(li);
+    }
+  } catch (e) {
+    if (e.message) erroAdmin(e.message);
+  }
 }
 
 $("btn-novo-provedor").addEventListener("click", () => {
@@ -472,6 +524,7 @@ $("form-tenant-config").addEventListener("submit", async (evento) => {
   evento.preventDefault();
   erroAdmin("");
   const segredoValor = $("adm-segredo").value.trim();
+  const webhookSecretValor = $("adm-webhook-secret").value.trim();
   try {
     await lerJson(await fetch(`/api/admin/tenants/${$("adm-id").value}/config`, {
       method: "POST",
@@ -491,6 +544,7 @@ $("form-tenant-config").addEventListener("submit", async (evento) => {
         accessAtivo: $("adm-access").checked,
         googlePermitirCadastro: $("adm-google").checked,
         ...(segredoValor ? { equipamentosSecret: segredoValor } : {}),
+        ...(webhookSecretValor ? { webhookSecret: webhookSecretValor } : {}),
       }),
     }));
     okAdmin("Configuração salva.");

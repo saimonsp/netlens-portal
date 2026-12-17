@@ -1,5 +1,6 @@
 import type { Env } from "./env";
 import { buscarTenantPorId } from "./infra/tenant-repository";
+import { despacharEventoWebhook } from "./application/webhooks";
 
 /**
  * Alertas opcionais ao provedor quando o cliente envia um chamado:
@@ -66,29 +67,14 @@ async function postJson(
  * Webhook de saída por evento do ciclo de vida (ERP/CRM do provedor):
  * chamado_atribuido, chamado_fechado, visita_agendada, visita_reagendada,
  * visita_concluida, visita_cancelada, registro_campo_decidido.
- * URL do tenant tem precedência sobre WEBHOOK_URL do ambiente; sem URL
- * configurada, nenhum envio acontece. Timeout curto (3s) para nunca
- * travar a resposta — falha de rede é engolida (best-effort).
+ * A entrega é registrada em webhook_entregas, assinada com HMAC quando
+ * há segredo e reenviada pelo Cron em caso de falha (ver application/webhooks).
  */
 export async function emitirEventoTenant(
   env: Env,
   evento: { tenantId: number; tipo: string; dados: Record<string, unknown> },
 ): Promise<boolean> {
-  const tenant = await buscarTenantPorId(env.DB, evento.tenantId).catch(() => null);
-  const webhookUrl = tenant?.webhook_url?.trim() || env.WEBHOOK_URL?.trim();
-  if (!webhookUrl) return false;
-  await postJson(
-    webhookUrl,
-    {
-      tipo: evento.tipo,
-      tenantId: evento.tenantId,
-      ocorridoEm: new Date().toISOString(),
-      dados: evento.dados,
-    },
-    {},
-    AbortSignal.timeout(3000),
-  );
-  return true;
+  return despacharEventoWebhook(env, evento);
 }
 
 /** Envia e-mail texto via Resend, se configurado (chave + de + para). */

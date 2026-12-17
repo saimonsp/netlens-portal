@@ -7,6 +7,7 @@ import {
   type CobrancaAsaas,
 } from "../infra/asaas-client";
 import {
+  buscarConfiguracoes,
   listarEventosGatewayPorTenant,
   type EventoGateway,
 } from "../infra/config-repository";
@@ -163,6 +164,141 @@ export async function historicoPagamentosDoTenant(
         trialTerminaEm: tenant.trial_termina_em,
         gatewayAssinaturaId: tenant.gateway_assinatura_id,
       },
+      eventos,
+      cobrancas,
+      cobrancasErro,
+    },
+  };
+}
+
+// ---- Assinatura self-service do provedor --------------------------------
+
+/** Valor mensal do plano definido pela plataforma (Admin → Integrações). */
+export async function valorMensalDoPlano(db: D1Database): Promise<number | null> {
+  const config = await buscarConfiguracoes(db, ["PLANO_VALOR_MENSAL"]);
+  const valor = Number(config.PLANO_VALOR_MENSAL);
+  return Number.isFinite(valor) && valor > 0 ? valor : null;
+}
+
+/**
+ * O administrador do próprio provedor assina a mensalidade direto pelo
+ * painel: cria cliente + assinatura no Asaas com o valor do plano
+ * configurado pela plataforma e devolve o link da primeira cobrança.
+ * O webhook mantém o status depois (mesmas regras do fluxo do /admin).
+ */
+export async function assinarProprioTenantNoAsaas(
+  db: D1Database,
+  cfg: AsaasConfig,
+  identidade: Identidade | null,
+  entrada: EntradaAssinaturaAsaas,
+): Promise<
+  { ok: true; gatewayAssinaturaId: string; linkPagamento: string | null } | Falha
+> {
+  if (!identidade) return falha(401, "Não autenticado.");
+  if (identidade.papel !== "admin") {
+    return falha(403, "Só o administrador do provedor assina a cobrança.");
+  }
+  const tenant = await buscarTenantPorId(db, identidade.tenantId);
+  if (!tenant) return falha(404, "Provedor não encontrado.");
+  if (!entrada.corpoValido) return falha(400, "Corpo inválido: esperado JSON.");
+  if (tenant.gateway_assinatura_id) {
+    return falha(409, "Este provedor já tem assinatura no gateway.");
+  }
+  const valor = await valorMensalDoPlano(db);
+  if (valor === null) {
+    return falha(400, "Valor do plano não configurado pela plataforma (Admin → Integrações).");
+  }
+  const corpo = entrada.corpo ?? {};
+  const cpfCnpj = String(corpo.cpfCnpj ?? "").replace(/\D/g, "");
+  if (cpfCnpj.length !== 11 && cpfCnpj.length !== 14) {
+    return falha(400, "Informe CPF/CNPJ (11 ou 14 dígitos).");
+  }
+  const email = String(corpo.email ?? identidade.email ?? "").trim().toLowerCase().slice(0, 120);
+  if (!email.includes("@")) return falha(400, "E-mail inválido.");
+  const forma = String(corpo.formaPagamento ?? "UNDEFINED").trim().toUpperCase() as Forma;
+  if (!FORMAS.includes(forma)) return falha(400, "Forma de pagamento inválida.");
+  let vencimento = String(corpo.vencimento ?? "").trim();
+  if (!vencimento) {
+    vencimento = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(vencimento) || Number.isNaN(new Date(vencimento).getTime())) {
+    return falha(400, "Vencimento inválido (use AAAA-MM-DD).");
+  }
+  try {
+    const cliente = await criarClienteAsaas(cfg, {
+      nome: tenant.nome,
+      email,
+      cpfCnpj,
+      externalReference: `tenant:${tenant.id}`,
+    });
+    const assinatura = await criarAssinaturaAsaas(cfg, {
+      customer: cliente.id,
+      valor,
+      vencimento,
+      formaPagamento: forma,
+      descricao: `NetLens ${tenant.nome}`,
+      externalReference: `tenant:${tenant.id}`,
+    });
+    await atualizarGatewayAssinatura(db, tenant.id, assinatura.id, agoraIso());
+    const cobrancas = await listarCobrancasDaAssinatura(cfg, assinatura.id);
+    const link =
+      (cobrancas.find((c) => c.status === "PENDING") ?? cobrancas[0])?.invoiceUrl ?? null;
+    return { ok: true, gatewayAssinaturaId: assinatura.id, linkPagamento: link };
+  } catch (e) {
+    if (e instanceof ErroAsaas) return falha(502, e.message);
+    return falha(502, "Falha ao falar com o Asaas.");
+  }
+}
+
+export interface MinhaAssinatura {
+  nome: string;
+  plano: string;
+  status: string;
+  trialTerminaEm: string | null;
+  expiraEm: string | null;
+  gatewayAssinaturaId: string | null;
+  valorMensal: number | null;
+  eventos: EventoGateway[];
+  cobrancas: CobrancaAsaas[] | null;
+  cobrancasErro: string | null;
+}
+
+/** Tela "Minha assinatura" do painel do provedor (admin do próprio tenant). */
+export async function minhaAssinaturaDoTenant(
+  db: D1Database,
+  cfg: AsaasConfig | null,
+  identidade: Identidade | null,
+): Promise<{ ok: true; assinatura: MinhaAssinatura } | Falha> {
+  if (!identidade) return falha(401, "Não autenticado.");
+  if (identidade.papel !== "admin") {
+    return falha(403, "Só o administrador do provedor vê a assinatura.");
+  }
+  const tenant = await buscarTenantPorId(db, identidade.tenantId);
+  if (!tenant) return falha(404, "Provedor não encontrado.");
+  const eventos = await listarEventosGatewayPorTenant(db, tenant.id).catch(() => []);
+  let cobrancas: CobrancaAsaas[] | null = null;
+  let cobrancasErro: string | null = null;
+  if (!tenant.gateway_assinatura_id) {
+    cobrancasErro = "Sem assinatura no gateway ainda.";
+  } else if (!cfg) {
+    cobrancasErro = "Asaas não configurado pela plataforma.";
+  } else {
+    try {
+      cobrancas = await listarCobrancasDaAssinatura(cfg, tenant.gateway_assinatura_id);
+    } catch (e) {
+      cobrancasErro = e instanceof ErroAsaas ? e.message : "Falha ao consultar o Asaas.";
+    }
+  }
+  return {
+    ok: true,
+    assinatura: {
+      nome: tenant.nome,
+      plano: tenant.plano,
+      status: tenant.assinatura_status,
+      trialTerminaEm: tenant.trial_termina_em,
+      expiraEm: tenant.assinatura_expira_em,
+      gatewayAssinaturaId: tenant.gateway_assinatura_id,
+      valorMensal: await valorMensalDoPlano(db),
       eventos,
       cobrancas,
       cobrancasErro,

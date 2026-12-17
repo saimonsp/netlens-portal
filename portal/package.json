@@ -1,12 +1,13 @@
 {
   "name": "netlens-portal",
   "private": true,
-  "version": "0.13.0",
+  "version": "0.14.0",
   "type": "module",
   "scripts": {
     "build:client": "esbuild src/cliente-main.ts --bundle --format=esm --platform=browser --target=es2022 --minify --outfile=public/cliente-bundle.js",
-    "dev": "npm run build:client && wrangler dev --local --port 8899",
-    "deploy": "npm run build:client && wrangler deploy",
+    "build:atendimento": "esbuild front/atendimento/main.js --bundle --format=iife --platform=browser --target=es2022 --outfile=public/atendimento/atendimento.js",
+    "dev": "npm run build:client && npm run build:atendimento && wrangler dev --local --port 8899",
+    "deploy": "npm run build:client && npm run build:atendimento && wrangler deploy",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.client.json",
     "test": "vitest run",
     "db:migrate:local": "wrangler d1 migrations apply netlens-portal --local",

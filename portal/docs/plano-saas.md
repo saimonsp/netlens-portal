@@ -324,6 +324,8 @@ descartado: criaria histórico falso e arriscado para ganho nulo.
 
 | 2026-12-17 | Admin + painel do provedor | ✅ Asaas homologado de ponta a ponta no sandbox (assinatura criada pela API, pagamento simulado, webhook 200 com idempotência comprovada); Admin → Integrações com saúde do Asaas e dados persistentes no D1 (0028); Saúde em cards por serviço + alerta no dashboard; Cobrança virou visão de pagamentos com histórico por provedor; configuração de cobrança movida para Provedores → Configurar; menus de configuração do painel do provedor separados por tela e restritos a admin (rotas também exigem admin). `develop` publicado no workers.dev, 248/248 testes |
 
+| 2026-12-17 | Release 0.13.0 | ✅ `develop` (21 commits desde a 0.12.0: gateway Asaas, Admin → Integrações, dashboard e cobrança do /admin, configuração do painel do provedor restrita a admins) mergeada na `main` com tag `v0.13.0`; 249/249 testes, typecheck limpo e produção servindo os mesmos assets da `develop` |
+
 Comandos de conferência (em `portal/`): `npm test`,
 `npm run typecheck`, `npm run build:client`, `./iniciar.sh` (smoke local),
 `./parar.sh`. Após editar `public/` com servidor antigo no ar: reiniciar.

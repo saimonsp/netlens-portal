@@ -1565,3 +1565,21 @@ ul.lista-chamados li.card-chamado:hover { transform: none; }
   outline: 2px solid var(--cor-destaque); outline-offset: 3px;
   border-radius: 12px; transition: outline-color 0.4s ease;
 }
+
+
+/* ---- Ações em lote e visões salvas na lista ---------- */
+.barra-lote {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  border: 1px solid var(--cor-destaque); border-radius: 12px;
+  background: var(--cor-destaque-fundo); padding: 10px 12px; margin: 8px 0;
+}
+.barra-lote select, .barra-lote input[type="text"] {
+  width: auto; flex: 1 1 160px; min-height: var(--btn-altura-peq); margin: 0;
+  padding: 5px 10px; font-size: 0.88rem;
+}
+.barra-lote button { min-height: var(--btn-altura-peq); padding: 5px 12px; font-size: 0.85rem; }
+.marca-chamado { width: 18px; height: 18px; flex: none; margin: 0 2px 0 0; accent-color: var(--cor-destaque); cursor: pointer; }
+.marcar-todos {
+  display: inline-flex; gap: 6px; align-items: center;
+  font-size: 0.85rem; color: var(--cor-suave); margin: 4px 0;
+}

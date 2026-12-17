@@ -382,6 +382,14 @@ export async function atualizarConfigTenant(
     }
     equipamentosSecret = v;
   }
+  let webhookSecret: string | null = null;
+  if ("webhookSecret" in corpo && corpo.webhookSecret) {
+    const v = String(corpo.webhookSecret).trim();
+    if (v.length < 8 || v.length > 200) {
+      return falha(400, "Segredo do webhook inválido (8 a 200 caracteres).");
+    }
+    webhookSecret = v;
+  }
 
   const agora = agoraIso();
   await atualizarConfigTenantRepo(db, tenantId, {
@@ -399,6 +407,7 @@ export async function atualizarConfigTenant(
     slaDias,
     slaFuso,
     equipamentosSecret,
+    webhookSecret,
     agora,
   });
 

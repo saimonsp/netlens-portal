@@ -25,6 +25,11 @@ import {
   listarRegrasDoTenant,
 } from "../application/automacoes";
 import {
+  assinarProprioTenantNoAsaas,
+  minhaAssinaturaDoTenant,
+} from "../application/cobranca-asaas";
+import { resolverConfigAsaas } from "../infra/asaas-client";
+import {
   criarTokenApi,
   gerarLinkPortal,
   listarTokensApi,
@@ -431,4 +436,24 @@ export async function coletorTelemetria(request: Request, env: Env): Promise<Res
   const r = await registrarTelemetriaExterna(env.DB, resolvido.tenantId, entrada);
   if (!r.ok) return erro(r.status, r.erro);
   return json({ id: r.id, status: r.status }, 201);
+}
+
+/** GET /atendimento/api/minha-assinatura — estado do plano do próprio provedor. */
+export async function minhaAssinatura(request: Request, env: Env): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const cfg = await resolverConfigAsaas(env);
+  const r = await minhaAssinaturaDoTenant(env.DB, cfg, identidade);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ assinatura: r.assinatura });
+}
+
+/** POST /atendimento/api/minha-assinatura/assinar — checkout self-service no Asaas. */
+export async function assinarMinhaAssinatura(request: Request, env: Env): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const cfg = await resolverConfigAsaas(env);
+  if (!cfg) return erro(503, "Cobrança online não configurada pela plataforma ainda.");
+  const entrada = await corpoJsonOpcional(request);
+  const r = await assinarProprioTenantNoAsaas(env.DB, cfg, identidade, entrada);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ gatewayAssinaturaId: r.gatewayAssinaturaId, linkPagamento: r.linkPagamento }, 201);
 }

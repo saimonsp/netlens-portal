@@ -64,8 +64,10 @@ import {
   definirBloqueio,
   exportarTenant,
   listarTenants,
+  listarEntregasWebhook,
   listarUsuariosDoTenant,
   paginaAdmin,
+  reenviarEntregaWebhook,
   saudeDetalhada,
   trialDoTenant,
 } from "./http/admin";
@@ -90,6 +92,8 @@ import {
   guardarFuncao,
   listarAgenda,
   listarAnexosDoChamado,
+  minhaAssinatura,
+  assinarMinhaAssinatura,
   listarArtigos,
   listarCategorias,
   listarGrupos,
@@ -125,11 +129,16 @@ import {
   registrarCampo,
 } from "./http/campo";
 import { bloquearSeAssinaturaVencida, tenantBloqueado } from "./http/bloqueio";
+import { limitarRotaPublica } from "./http/limite";
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const { pathname } = url;
+
+    // ---- Rate-limit dos endpoints públicos (link, portal, webhook) ----
+    const limiteExcedido = await limitarRotaPublica(request, env);
+    if (limiteExcedido) return limiteExcedido;
 
     // ---- API do atendente (sessão de login; Access cadastrado também vale) ----
     if (pathname.startsWith("/atendimento/api/")) {
@@ -253,6 +262,12 @@ export default {
       }
       if (pathname === "/atendimento/api/kb" && request.method === "POST") {
         return criarArtigo(request, env);
+      }
+      if (pathname === "/atendimento/api/minha-assinatura" && request.method === "GET") {
+        return minhaAssinatura(request, env);
+      }
+      if (pathname === "/atendimento/api/minha-assinatura/assinar" && request.method === "POST") {
+        return assinarMinhaAssinatura(request, env);
       }
       if (pathname === "/atendimento/api/agenda" && request.method === "GET") {
         return listarAgenda(request, env);
@@ -482,6 +497,23 @@ export default {
         Number(ativoUsuarioMatch[1]),
         Number(ativoUsuarioMatch[2]),
         ativoUsuarioMatch[3] as "ativar" | "desativar",
+      );
+    }
+    const entregasWebhookMatch = pathname.match(
+      /^\/api\/admin\/tenants\/(\d+)\/webhook-entregas$/,
+    );
+    if (entregasWebhookMatch && request.method === "GET") {
+      return listarEntregasWebhook(request, env, Number(entregasWebhookMatch[1]));
+    }
+    const reenviarEntregaMatch = pathname.match(
+      /^\/api\/admin\/tenants\/(\d+)\/webhook-entregas\/(\d+)\/reenviar$/,
+    );
+    if (reenviarEntregaMatch && request.method === "POST") {
+      return reenviarEntregaWebhook(
+        request,
+        env,
+        Number(reenviarEntregaMatch[1]),
+        Number(reenviarEntregaMatch[2]),
       );
     }
     const configTenant = pathname.match(/^\/api\/admin\/tenants\/(\d+)\/config$/);
