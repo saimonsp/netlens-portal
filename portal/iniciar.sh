@@ -29,6 +29,7 @@ echo "Aplicando migrations locais…"
 npm run db:migrate:local >/dev/null 2>&1 || npm run db:migrate:local
 echo "Gerando o bundle do cliente…"
 npm run build:client >/dev/null
+npm run build:atendimento >/dev/null
 
 if ss -ltn 2>/dev/null | grep -q ":${PORTA} "; then
   echo "A porta ${PORTA} está ocupada por outro processo. Pare-o antes (ex.: ./parar.sh)." >&2
