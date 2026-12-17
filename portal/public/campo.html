@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Registro de campo — NetLens</title>
   <link rel="stylesheet" href="/style.css">
+  <script>(function(){try{var t=localStorage.getItem("netlens-tema");if(t){document.documentElement.dataset.tema=t;}else if(window.matchMedia("(prefers-color-scheme: dark)").matches){document.documentElement.dataset.tema="escuro";}}catch(e){}})();</script>
 </head>
 <body>
   <main class="container">
@@ -13,6 +14,7 @@
       <p class="subtitulo">Funciona sem internet: salva no aparelho, usa os contratos recentes já consultados e sincroniza quando a rede voltar.</p>
       <p><a href="/">← Voltar ao painel</a></p>
     </header>
+      <p><button type="button" class="secundario" data-tema-toggle><span data-tema-rotulo>Tema escuro</span></button></p>
 
     <section class="cartao">
       <h2>Atendimento</h2>
@@ -175,5 +177,6 @@
     </footer>
   </main>
   <script type="module" src="/campo.js"></script>
+  <script src="/tema.js" defer></script>
 </body>
 </html>

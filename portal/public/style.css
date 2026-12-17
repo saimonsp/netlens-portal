@@ -1,17 +1,23 @@
+/* Identidade visual inspirada no padrão "NOC de provedor": navy profundo
+   como cor primária, cartões arredondados e pílulas. Dois temas completos
+   (claro e escuro), com o do sistema como padrão e alternância manual. */
+/* Identidade visual inspirada no padrão "NOC de provedor": navy profundo
+   como cor primária, cartões arredondados e pílulas. Dois temas completos
+   (claro e escuro), com o do sistema como padrão e alternância manual. */
 :root {
-  --cor-texto: #1a1a1a;
-  --cor-fundo: #f6f7f8;
+  --cor-texto: #10233f;
+  --cor-fundo: #f2f5fa;
   --cor-cartao: #ffffff;
-  --cor-borda: #c9ced4;
-  --cor-suave: #4a5058;
-  --cor-destaque: #0b5cad;
-  --cor-destaque-fundo: #e3eef9;
+  --cor-borda: #c6d2e2;
+  --cor-suave: #4b5c74;
+  --cor-destaque: #0a294f;
+  --cor-destaque-fundo: #e3ecf7;
   --cor-sobre-destaque: #ffffff;
-  --sombra: 0 1px 3px rgba(16, 24, 40, 0.07);
-  --brilho: rgba(59, 130, 246, 0.07);
-  --gradiente: linear-gradient(90deg, #3b82f6, #8b5cf6);
+  --sombra: 0 1px 3px rgba(10, 41, 79, 0.10);
+  --brilho: rgba(30, 95, 168, 0.10);
+  --gradiente: linear-gradient(90deg, #0a294f, #1e5fa8);
   --cor-aviso-fundo: #fff4e5;
-  --cor-aviso-borda: #d9a441;
+  --cor-aviso-borda: #c98a1b;
   --cor-erro: #b3261e;
   --cor-ok: #14632c;
   color-scheme: light;
@@ -20,17 +26,17 @@
 /* Tema escuro automático (sistema) */
 @media (prefers-color-scheme: dark) {
   :root {
-    --cor-texto: #e8edf7;
-    --cor-fundo: #0a0e1a;
-    --cor-cartao: #0f1729;
-    --cor-borda: #223152;
-    --cor-suave: #8fa1bd;
-    --cor-destaque: #6ea8ff;
-    --cor-destaque-fundo: #172a47;
-  --cor-sobre-destaque: #0b1c2c;
-  --sombra: 0 1px 3px rgba(0, 0, 0, 0.45);
-  --brilho: rgba(110, 140, 255, 0.10);
-  --gradiente: linear-gradient(90deg, #3b82f6, #8b5cf6);
+    --cor-texto: #e6eef9;
+    --cor-fundo: #071322;
+    --cor-cartao: #0c1d33;
+    --cor-borda: #1f3554;
+    --cor-suave: #93a7c2;
+    --cor-destaque: #79b2ff;
+    --cor-destaque-fundo: #122a47;
+    --cor-sobre-destaque: #06172b;
+    --sombra: 0 1px 3px rgba(0, 0, 0, 0.5);
+    --brilho: rgba(121, 178, 255, 0.10);
+    --gradiente: linear-gradient(90deg, #0a294f, #1e5fa8);
     --cor-aviso-fundo: #2b2110;
     --cor-aviso-borda: #d9a441;
     --cor-erro: #ff8a80;
@@ -41,17 +47,17 @@
 
 /* Tema escuro manual (botão) — vale mesmo com sistema claro */
 :root[data-tema="escuro"] {
-  --cor-texto: #e8edf7;
-  --cor-fundo: #0a0e1a;
-  --cor-cartao: #0f1729;
-  --cor-borda: #223152;
-  --cor-suave: #8fa1bd;
-  --cor-destaque: #6ea8ff;
-  --cor-destaque-fundo: #172a47;
-  --cor-sobre-destaque: #0b1c2c;
-  --sombra: 0 1px 3px rgba(0, 0, 0, 0.45);
-  --brilho: rgba(110, 140, 255, 0.10);
-  --gradiente: linear-gradient(90deg, #3b82f6, #8b5cf6);
+  --cor-texto: #e6eef9;
+  --cor-fundo: #071322;
+  --cor-cartao: #0c1d33;
+  --cor-borda: #1f3554;
+  --cor-suave: #93a7c2;
+  --cor-destaque: #79b2ff;
+  --cor-destaque-fundo: #122a47;
+  --cor-sobre-destaque: #06172b;
+  --sombra: 0 1px 3px rgba(0, 0, 0, 0.5);
+  --brilho: rgba(121, 178, 255, 0.10);
+  --gradiente: linear-gradient(90deg, #0a294f, #1e5fa8);
   --cor-aviso-fundo: #2b2110;
   --cor-aviso-borda: #d9a441;
   --cor-erro: #ff8a80;
@@ -61,19 +67,19 @@
 
 /* Tema claro manual (botão) — vale mesmo com sistema escuro */
 :root[data-tema="claro"] {
-  --cor-texto: #1a1a1a;
-  --cor-fundo: #f6f7f8;
+  --cor-texto: #10233f;
+  --cor-fundo: #f2f5fa;
   --cor-cartao: #ffffff;
-  --cor-borda: #c9ced4;
-  --cor-suave: #4a5058;
-  --cor-destaque: #0b5cad;
-  --cor-destaque-fundo: #e3eef9;
+  --cor-borda: #c6d2e2;
+  --cor-suave: #4b5c74;
+  --cor-destaque: #0a294f;
+  --cor-destaque-fundo: #e3ecf7;
   --cor-sobre-destaque: #ffffff;
-  --sombra: 0 1px 3px rgba(16, 24, 40, 0.07);
-  --brilho: rgba(59, 130, 246, 0.07);
-  --gradiente: linear-gradient(90deg, #3b82f6, #8b5cf6);
+  --sombra: 0 1px 3px rgba(10, 41, 79, 0.10);
+  --brilho: rgba(30, 95, 168, 0.10);
+  --gradiente: linear-gradient(90deg, #0a294f, #1e5fa8);
   --cor-aviso-fundo: #fff4e5;
-  --cor-aviso-borda: #d9a441;
+  --cor-aviso-borda: #c98a1b;
   --cor-erro: #b3261e;
   --cor-ok: #14632c;
   color-scheme: light;
@@ -1126,6 +1132,7 @@ ul.lista-chamados li.card-expirado { border-left-color: var(--cor-erro); }
 }
 
 .metrica { overflow: hidden; padding: 18px; }
+.metrica > * { position: relative; z-index: 1; }
 .metrica::after {
   content: "";
   position: absolute;
