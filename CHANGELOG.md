@@ -7,6 +7,49 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.16.0] - 2026-12-17
+
+### Adicionado
+
+- **Tema claro e escuro em todas as telas:** alternador compartilhado
+  (`/tema.js`) no painel, `/admin`, `/campo`, portal do cliente e login,
+  com preferência do sistema como padrão e escolha do usuário persistida
+  por aparelho.
+
+### Alterado
+
+- **Nova identidade visual inspirada no padrão de sistemas de NOC de
+  provedor:** navy profundo (`#0A294F`) como cor primária, cartões e
+  pílulas arredondados, paletas claro e escuro completas e revisadas
+  (texto, borda, destaque, avisos, erro e sucesso) em todas as variantes
+  de tema.
+
+### Corrigido
+
+- Círculo decorativo dos KPIs cobria o ícone nos cards de métrica.
+
+## [0.15.0] - 2026-12-17
+
+### Adicionado
+
+- **Assinatura acessível mesmo bloqueada:** a tela Minha assinatura e as
+  rotas de pagamento seguem funcionando com a assinatura bloqueada
+  (página `/assinatura` + link "Pagar e regularizar agora" na tela de
+  bloqueio) — antes o provedor bloqueado não conseguia pagar.
+- **Pagamento em aberto em destaque:** a cobrança pendente/vencida mais
+  antiga aparece em card próprio com valor, vencimento e botão Pagar.
+- **Cancelar assinatura pelo provedor:** remove a assinatura no Asaas e
+  desvincula o gateway do tenant, mantendo o acesso até o fim do período
+  já pago.
+
+### Alterado
+
+- **Minha assinatura redesenhada:** estado em cards com selo de status
+  (em vez de uma linha longa), cobranças com selos de situação e links,
+  últimos eventos do gateway e vencimentos do Asaas sem deslocamento de
+  fuso.
+- `analytics` e `assinatura` extraídos do `main.js` para módulos ES.
+
 ## [0.14.0] - 2026-12-17
 
 ### Adicionado
