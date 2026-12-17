@@ -47,6 +47,17 @@ async function corpoJsonOpcional(
   }
 }
 
+/**
+ * Configurações do provedor (grupos, automações, tokens, categorias) são
+ * só do administrador do tenant; a leitura operacional (categorias/KB na
+ * triagem) segue liberada.
+ */
+function negarSeNaoAdmin(identidade: { papel: string } | null): Response | null {
+  if (!identidade) return erro(401, "Não autenticado.");
+  if (identidade.papel !== "admin") return erro(403, "Só administradores do provedor.");
+  return null;
+}
+
 /** GET /atendimento/api/categorias */
 export async function listarCategorias(request: Request, env: Env): Promise<Response> {
   const identidade = await identidadeAtendente(request, env);
@@ -58,6 +69,8 @@ export async function listarCategorias(request: Request, env: Env): Promise<Resp
 /** POST /atendimento/api/categorias */
 export async function criarCategoria(request: Request, env: Env): Promise<Response> {
   const identidade = await identidadeAtendente(request, env);
+  const negado = negarSeNaoAdmin(identidade);
+  if (negado) return negado;
   const entrada = await corpoJsonOpcional(request);
   const r = await criarCategoriaApp(env.DB, identidade, entrada);
   if (!r.ok) return erro(r.status, r.erro);
@@ -186,6 +199,8 @@ export async function criarArtigo(request: Request, env: Env): Promise<Response>
 /** GET /atendimento/api/grupos */
 export async function listarGrupos(request: Request, env: Env): Promise<Response> {
   const identidade = await identidadeAtendente(request, env);
+  const negado = negarSeNaoAdmin(identidade);
+  if (negado) return negado;
   const r = await listarGruposDoTenant(env.DB, identidade);
   if (!r.ok) return erro(r.status, r.erro);
   return json({ grupos: r.grupos });
@@ -194,6 +209,8 @@ export async function listarGrupos(request: Request, env: Env): Promise<Response
 /** POST /atendimento/api/grupos */
 export async function criarGrupo(request: Request, env: Env): Promise<Response> {
   const identidade = await identidadeAtendente(request, env);
+  const negado = negarSeNaoAdmin(identidade);
+  if (negado) return negado;
   const entrada = await corpoJsonOpcional(request);
   const r = await criarGrupoApp(env.DB, identidade, entrada);
   if (!r.ok) return erro(r.status, r.erro);
@@ -340,6 +357,8 @@ export async function guardarFuncao(request: Request, env: Env): Promise<Respons
 /** GET /atendimento/api/regras-automacao */
 export async function listarRegras(request: Request, env: Env): Promise<Response> {
   const identidade = await identidadeAtendente(request, env);
+  const negado = negarSeNaoAdmin(identidade);
+  if (negado) return negado;
   const r = await listarRegrasDoTenant(env.DB, identidade);
   if (!r.ok) return erro(r.status, r.erro);
   return json({ regras: r.regras });
@@ -348,6 +367,8 @@ export async function listarRegras(request: Request, env: Env): Promise<Response
 /** POST /atendimento/api/regras-automacao */
 export async function criarRegra(request: Request, env: Env): Promise<Response> {
   const identidade = await identidadeAtendente(request, env);
+  const negado = negarSeNaoAdmin(identidade);
+  if (negado) return negado;
   const entrada = await corpoJsonOpcional(request);
   const r = await criarRegraAutomacao(env.DB, identidade, entrada);
   if (!r.ok) return erro(r.status, r.erro);
@@ -357,6 +378,8 @@ export async function criarRegra(request: Request, env: Env): Promise<Response> 
 /** GET /atendimento/api/api-tokens (admin) */
 export async function listarTokens(request: Request, env: Env): Promise<Response> {
   const identidade = await identidadeAtendente(request, env);
+  const negado = negarSeNaoAdmin(identidade);
+  if (negado) return negado;
   const r = await listarTokensApi(env.DB, identidade);
   if (!r.ok) return erro(r.status, r.erro);
   return json({ tokens: r.tokens });
@@ -365,6 +388,8 @@ export async function listarTokens(request: Request, env: Env): Promise<Response
 /** POST /atendimento/api/api-tokens (admin) — o token cru aparece uma única vez. */
 export async function criarToken(request: Request, env: Env): Promise<Response> {
   const identidade = await identidadeAtendente(request, env);
+  const negado = negarSeNaoAdmin(identidade);
+  if (negado) return negado;
   const entrada = await corpoJsonOpcional(request);
   const r = await criarTokenApi(env.DB, identidade, entrada);
   if (!r.ok) return erro(r.status, r.erro);
@@ -378,6 +403,8 @@ export async function revogarToken(
   tokenId: number,
 ): Promise<Response> {
   const identidade = await identidadeAtendente(request, env);
+  const negado = negarSeNaoAdmin(identidade);
+  if (negado) return negado;
   const r = await revogarTokenApi(env.DB, identidade, tokenId);
   if (!r.ok) return erro(r.status, r.erro);
   return json({ id: r.id, ativo: false });
