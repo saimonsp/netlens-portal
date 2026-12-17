@@ -7,6 +7,15 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.21.0] - 2026-12-17
+
+### Adicionado
+
+- **Tipografia Rubik embarcada:** a fonte da referência de identidade
+  (licença OFL, arquivo variável 100–900 com o texto da licença junto)
+  agora é servida pelo próprio Worker e usada em todas as telas —
+  sem dependência de CDN e compatível com a CSP restrita.
+
 ## [0.20.0] - 2026-12-17
 
 ### Adicionado
