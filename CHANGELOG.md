@@ -7,6 +7,31 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.14.0] - 2026-12-17
+
+### Adicionado
+
+- **Segurança:** CSP e anti-clickjacking em páginas e APIs, rate-limit
+  dos endpoints públicos (60/min por IP; webhook 300/min) e webhooks de
+  saída assinados (HMAC-SHA256) com histórico de entregas e retry.
+- **UX do painel:** filtro por período de abertura, seleção múltipla com
+  ações em lote (grupo/responsável/prioridade, CSV da seleção), visões
+  salvas de filtros e atalhos de teclado.
+- **Assinatura self-service:** o administrador do provedor vê plano,
+  mensalidade e cobranças, e assina direto pelo painel (checkout Asaas)
+  com o valor do plano definido pela plataforma em Admin → Integrações.
+
+### Alterado
+
+- **Refatoração do front do painel:** `atendimento.js` passou a ser
+  gerado pelo esbuild a partir de módulos ES (`front/atendimento/`,
+  com a agenda extraída) mantendo o mesmo artefato publicado.
+
+### Corrigido
+
+- Entrega de webhooks deixou de ser best-effort silenciosa: falhas
+  ficam registradas no D1 e são reenviadas pelo Cron com backoff.
+
 ## [0.13.0] - 2026-12-17
 
 ### Adicionado
