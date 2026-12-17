@@ -5,7 +5,10 @@ import { erro, json } from "../util";
 /**
  * POST /api/assinaturas/webhook — porta do gateway de pagamento.
  * Segredo em ASSINATURA_WEBHOOK_SECRET (fail-closed 503 sem ele);
- * o corpo é validado em application/assinatura.ts.
+ * o corpo é validado em application/assinatura.ts. Além de
+ * { tenantId, status, assinaturaExpiraEm?, gatewayAssinaturaId? },
+ * aceita { gateway?, eventId?, ocorridoEm? } para idempotência e
+ * descarte de evento fora de ordem (ver docs/comparativo-gateways.md).
  */
 export async function webhookAssinatura(request: Request, env: Env): Promise<Response> {
   const segredo = env.ASSINATURA_WEBHOOK_SECRET?.trim();
@@ -21,5 +24,11 @@ export async function webhookAssinatura(request: Request, env: Env): Promise<Res
   }
   const r = await processarWebhookAssinatura(env.DB, corpo);
   if (!r.ok) return erro(r.status, r.erro);
-  return json({ ok: true, tenantId: r.tenantId, status: r.status });
+  return json({
+    ok: true,
+    tenantId: r.tenantId,
+    status: r.status,
+    ...(r.duplicado ? { duplicado: true } : {}),
+    ...(r.ignorado ? { ignorado: true } : {}),
+  });
 }

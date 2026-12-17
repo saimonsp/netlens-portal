@@ -140,7 +140,11 @@ bloqueio por cron de 3 dias de graça já cobre a falta de dunning.
 
 ## 9. Próximos passos técnicos (depois da decisão)
 
-1. Migration `eventos_gateway` + coluna `gateway_evento_em` no tenant.
+1. ✅ **Feito em 2026-12-17 (agnóstico de gateway):** migration
+   `0027_eventos_gateway` (`eventos_gateway` com `UNIQUE(gateway, event_id)`
+   + coluna `tenants.gateway_evento_em`); o webhook interno aceita
+   `gateway`/`eventId`/`ocorridoEm` e descarta reentrega (`duplicado`) e
+   evento fora de ordem (`ignorado`).
 2. Adaptador `src/http/assinatura-asaas.ts`: valida `asaas-access-token`,
    mapeia eventos (§5), chama o caso de uso com idempotência.
 3. Tela do tenant (Admin → Cobrança) para criar a assinatura no gateway

@@ -21,6 +21,7 @@ export interface TenantRow {
   trial_termina_em: string | null;
   assinatura_expira_em: string | null;
   gateway_assinatura_id: string | null;
+  gateway_evento_em: string | null;
   alerta_email_to: string | null;
   alerta_whatsapp_to: string | null;
   sla_horario_inicio: string | null;
@@ -33,7 +34,7 @@ export interface TenantRow {
 }
 
 const COLUNAS =
-  "id, nome, slug, asn, whatsapp_number, webhook_url, medicao_url, access_ativo, google_permitir_cadastro, equipamentos_secret, plano, assinatura_status, trial_termina_em, assinatura_expira_em, gateway_assinatura_id, alerta_email_to, alerta_whatsapp_to, sla_horario_inicio, sla_horario_fim, sla_dias, sla_fuso, ativo, criado_em, atualizado_em";
+  "id, nome, slug, asn, whatsapp_number, webhook_url, medicao_url, access_ativo, google_permitir_cadastro, equipamentos_secret, plano, assinatura_status, trial_termina_em, assinatura_expira_em, gateway_assinatura_id, gateway_evento_em, alerta_email_to, alerta_whatsapp_to, sla_horario_inicio, sla_horario_fim, sla_dias, sla_fuso, ativo, criado_em, atualizado_em";
 
 /** Tenant-semente: primeiro ativo por id (o provedor atual). */
 export async function buscarTenantPadrao(db: D1Database): Promise<TenantRow | null> {
@@ -145,6 +146,7 @@ export async function atualizarAssinaturaCompleta(
     status: string;
     assinaturaExpiraEm: string | null;
     gatewayAssinaturaId: string | null;
+    gatewayEventoEm?: string | null;
     agora: string;
   },
 ): Promise<void> {
@@ -154,6 +156,7 @@ export async function atualizarAssinaturaCompleta(
          assinatura_status = ?,
          assinatura_expira_em = COALESCE(?, assinatura_expira_em),
          gateway_assinatura_id = COALESCE(?, gateway_assinatura_id),
+         gateway_evento_em = COALESCE(?, gateway_evento_em),
          atualizado_em = ?
        WHERE id = ?`,
     )
@@ -161,10 +164,28 @@ export async function atualizarAssinaturaCompleta(
       dados.status,
       dados.assinaturaExpiraEm,
       dados.gatewayAssinaturaId,
+      dados.gatewayEventoEm ?? null,
       dados.agora,
       id,
     )
     .run();
+}
+
+/**
+ * Registra o evento do gateway antes de processá-lo. Devolve false quando o
+ * evento já foi recebido (entrega "at least once" → ignorar duplicata).
+ */
+export async function registrarEventoGateway(
+  db: D1Database,
+  dados: { gateway: string; eventId: string; tenantId: number; recebidoEm: string },
+): Promise<boolean> {
+  const r = await db
+    .prepare(
+      "INSERT OR IGNORE INTO eventos_gateway (gateway, event_id, tenant_id, recebido_em) VALUES (?, ?, ?, ?)",
+    )
+    .bind(dados.gateway, dados.eventId, dados.tenantId, dados.recebidoEm)
+    .run();
+  return (r.meta.changes ?? 0) > 0;
 }
 
 export interface ConfigTenantDados {
