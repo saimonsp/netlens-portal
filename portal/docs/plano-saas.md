@@ -322,6 +322,8 @@ descartado: criaria histórico falso e arriscado para ganho nulo.
 
 | 2026-12-17 | Gateway Asaas | ✅ Decidido **Asaas** (comparativo em `docs/comparativo-gateways.md`); webhook interno com idempotência/ordem (0027), adaptador do webhook do Asaas, cliente da API, criação de assinatura pelo Admin → Cobrança e reconciliação diária no Cron; **241/241 testes**, smoke local E2E com Asaas falso e 503 fail-closed sem API key; migration 0027 aplicada no D1 remoto e deploy workers.dev com smoke de produção verde (`/saude`, `/login`, `/` 302, API 401, webhook 503). Falta a conta real do Asaas para `ASAAS_API_KEY`/`ASAAS_WEBHOOK_TOKEN` |
 
+| 2026-12-17 | Admin + painel do provedor | ✅ Asaas homologado de ponta a ponta no sandbox (assinatura criada pela API, pagamento simulado, webhook 200 com idempotência comprovada); Admin → Integrações com saúde do Asaas e dados persistentes no D1 (0028); Saúde em cards por serviço + alerta no dashboard; Cobrança virou visão de pagamentos com histórico por provedor; configuração de cobrança movida para Provedores → Configurar; menus de configuração do painel do provedor separados por tela e restritos a admin (rotas também exigem admin). `develop` publicado no workers.dev, 248/248 testes |
+
 Comandos de conferência (em `portal/`): `npm test`,
 `npm run typecheck`, `npm run build:client`, `./iniciar.sh` (smoke local),
 `./parar.sh`. Após editar `public/` com servidor antigo no ar: reiniciar.

@@ -165,8 +165,11 @@ bloqueio por cron de 3 dias de graça já cobre a falta de dunning.
    (pagamento confirmado → ativa; assinatura inativa → cancelada). Sem API
    key, não faz nada; falha por tenant não interrompe os outros.
 5. ✅ Base URL configurável + testes unitários (cliente, caso de uso,
-   reconciliação); ⏳ falta o teste com o sandbox real do Asaas, quando a
-   conta existir.
+   reconciliação); ✅ sandbox real do Asaas homologado em 2026-12-17
+   (conta sandbox criada pelo dono, assinatura criada pela API, pagamento
+   simulado, webhook recebido com 200 e reentrega descartada como
+   duplicada). Os segredos ficam no `.dev.vars`/`wrangler secret put`,
+   nunca no chat.
 
 ## Fontes
 
