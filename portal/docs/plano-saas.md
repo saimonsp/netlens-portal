@@ -320,6 +320,8 @@ descartado: criaria histórico falso e arriscado para ganho nulo.
 
 | 2026-12-17 | Conferência de retomada | ✅ `develop` @ `8ba5e4b` limpo e sincronizado com `origin` (versão 0.12.0); **219/219 testes** (33 arquivos), typecheck e `build:client` verdes; servidor local no ar (8899) e produção (`workers.dev`) respondendo `/saude` 200; smoke de API local (criar→listar→detalhe) verde e registro de teste removido do D1 local; `verificar:producao` aponta só os placeholders do dono (ASN, WhatsApp, branding). Resta só a operação do §7 |
 
+| 2026-12-17 | Gateway Asaas | ✅ Decidido **Asaas** (comparativo em `docs/comparativo-gateways.md`); webhook interno com idempotência/ordem (0027), adaptador do webhook do Asaas, cliente da API, criação de assinatura pelo Admin → Cobrança e reconciliação diária no Cron; **241/241 testes**, smoke local E2E com Asaas falso e 503 fail-closed sem API key; migration 0027 aplicada no D1 remoto e deploy workers.dev com smoke de produção verde (`/saude`, `/login`, `/` 302, API 401, webhook 503). Falta a conta real do Asaas para `ASAAS_API_KEY`/`ASAAS_WEBHOOK_TOKEN` |
+
 Comandos de conferência (em `portal/`): `npm test`,
 `npm run typecheck`, `npm run build:client`, `./iniciar.sh` (smoke local),
 `./parar.sh`. Após editar `public/` com servidor antigo no ar: reiniciar.
