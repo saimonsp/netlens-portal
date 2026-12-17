@@ -50,10 +50,30 @@
       </nav>
 
       <div class="sidebar-nav" id="bloco-admin" hidden>
-        <span class="sidebar-titulo">Administração</span>
+        <span class="sidebar-titulo">Configurações (admin)</span>
         <button type="button" class="menu-item" data-rota="/usuarios">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
           <span>Usuários</span>
+        </button>
+        <button type="button" class="menu-item" data-rota="/grupos">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="4"/><path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/><circle cx="17" cy="7" r="3"/><path d="M21 21v-2a3 3 0 0 0-2-2.8"/></svg>
+          <span>Grupos/filas</span>
+        </button>
+        <button type="button" class="menu-item" data-rota="/categorias">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.2" fill="currentColor"/></svg>
+          <span>Categorias</span>
+        </button>
+        <button type="button" class="menu-item" data-rota="/kb">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          <span>Base de conhecimento</span>
+        </button>
+        <button type="button" class="menu-item" data-rota="/automacoes">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/></svg>
+          <span>Automações</span>
+        </button>
+        <button type="button" class="menu-item" data-rota="/tokens">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+          <span>Tokens de API</span>
         </button>
       </div>
 
@@ -419,7 +439,7 @@
       </ol>
 
       <section class="cartao">
-        <h2 id="titulo-novo">Novo chamado</h2>
+        <h2 id="titulo-novo" class="sr-only">Novo chamado</h2>
         <form id="form-novo" novalidate>
           <div class="passo-novo" data-passo="1">
             <label class="campo">Código do contrato
@@ -543,7 +563,7 @@
     <section id="aba-usuarios" aria-labelledby="titulo-usuarios" hidden>
       <div class="secao-topo">
         <div>
-          <h2 id="titulo-usuarios">Usuários do sistema</h2>
+          <h2 id="titulo-usuarios" class="sr-only">Usuários do sistema</h2>
           <p class="chamado-meta">Quem pode entrar neste painel. Só administradores veem e alteram esta lista.</p>
         </div>
         <button type="button" id="btn-novo-usuario" class="botao-gradiente" aria-expanded="false" aria-controls="cartao-form-usuario">+ Novo usuário</button>
@@ -591,68 +611,6 @@
           </form>
         </section>
 
-        <section class="cartao" aria-label="Grupos de atendimento">
-          <h3>Grupos/filas de atendimento</h3>
-          <form id="form-grupo">
-            <label class="campo">Nome do grupo
-              <input type="text" id="grupo-nome-novo" required maxlength="80" autocomplete="off" placeholder="Ex.: Campo, Rede, Suporte N1">
-            </label>
-            <button type="submit" class="secundario">Cadastrar grupo</button>
-            <p class="mensagem-ok" id="grupo-ok" role="status"></p>
-            <p class="mensagem-erro" id="grupo-erro" role="alert"></p>
-          </form>
-          <ul id="lista-grupos" class="coletas-lista"></ul>
-        </section>
-
-        <section class="cartao" aria-label="Automações">
-          <h3>Automações (escalonamento)</h3>
-          <form id="form-regra">
-            <label class="campo">Nome da regra
-              <input type="text" id="regra-nome" required maxlength="120" autocomplete="off">
-            </label>
-            <label class="campo">Evento
-              <select id="regra-evento">
-                <option value="sla_vencido">SLA vencido</option>
-                <option value="sem_responsavel_24h">Sem responsável há 24h</option>
-              </select>
-            </label>
-            <label class="campo">Ação
-              <select id="regra-acao">
-                <option value="notificar">Apenas avisar (webhook/e-mail)</option>
-                <option value="atribuir_grupo">Escalar para o grupo e avisar</option>
-              </select>
-            </label>
-            <label class="campo">Grupo destino (se escalar)
-              <select id="regra-grupo"><option value="">Sem grupo</option></select>
-            </label>
-            <button type="submit" class="secundario">Salvar regra</button>
-            <p class="mensagem-ok" id="regra-ok" role="status"></p>
-            <p class="mensagem-erro" id="regra-erro" role="alert"></p>
-          </form>
-          <ul id="lista-regras" class="coletas-lista"></ul>
-        </section>
-
-        <section class="cartao" aria-label="Tokens de API">
-          <h3>Tokens de API (integrações)</h3>
-          <p class="chamado-meta">Para o ERP/CRM abrir e consultar chamados via API (header <code>Authorization: Bearer &lt;token&gt;</code>). O valor aparece uma única vez.</p>
-          <form id="form-token">
-            <label class="campo">Nome do token
-              <input type="text" id="token-nome" required maxlength="80" autocomplete="off" placeholder="Ex.: ERP principal">
-            </label>
-            <label class="campo"><input type="checkbox" id="token-ler" checked> chamados:ler (consultar)</label>
-            <label class="campo"><input type="checkbox" id="token-criar" checked> chamados:criar (abrir chamados)</label>
-            <button type="submit" class="secundario">Gerar token</button>
-            <p class="mensagem-erro" id="token-erro" role="alert"></p>
-          </form>
-          <div id="token-gerado-box" hidden>
-            <label class="campo">Token gerado (copie agora — não será exibido de novo)
-              <input type="text" id="token-gerado-valor" readonly>
-            </label>
-            <button type="button" id="btn-copiar-token" class="secundario">Copiar token</button>
-          </div>
-          <ul id="lista-tokens" class="coletas-lista"></ul>
-        </section>
-
         <section class="cartao" aria-label="Lista de usuários">
           <label class="campo">Buscar usuário
             <input type="search" id="busca-usuario" placeholder="Nome ou e-mail…" autocomplete="off">
@@ -663,11 +621,147 @@
       </div>
     </section>
 
+    <!-- ============ GRUPOS ============ -->
+    <section id="aba-grupos" aria-labelledby="titulo-grupos" hidden>
+      <div class="secao-topo">
+        <div>
+          <h2 id="titulo-grupos" class="sr-only">Grupos/filas</h2>
+          <p class="chamado-meta">Filas de atendimento e destino dos escalonamentos. Só administradores.</p>
+        </div>
+      </div>
+      <section class="cartao" aria-label="Grupos de atendimento">
+        <form id="form-grupo">
+          <label class="campo">Nome do grupo
+            <input type="text" id="grupo-nome-novo" required maxlength="80" autocomplete="off" placeholder="Ex.: Campo, Rede, Suporte N1">
+          </label>
+          <button type="submit" class="secundario">Cadastrar grupo</button>
+          <p class="mensagem-ok" id="grupo-ok" role="status"></p>
+          <p class="mensagem-erro" id="grupo-erro" role="alert"></p>
+        </form>
+        <ul id="lista-grupos" class="coletas-lista"></ul>
+      </section>
+    </section>
+
+    <!-- ============ AUTOMAÇÕES ============ -->
+    <section id="aba-automacoes" aria-labelledby="titulo-automacoes" hidden>
+      <div class="secao-topo">
+        <div>
+          <h2 id="titulo-automacoes" class="sr-only">Automações</h2>
+          <p class="chamado-meta">Regras de escalonamento executadas pelo Cron. Só administradores.</p>
+        </div>
+      </div>
+      <section class="cartao" aria-label="Automações">
+        <form id="form-regra">
+          <label class="campo">Nome da regra
+            <input type="text" id="regra-nome" required maxlength="120" autocomplete="off">
+          </label>
+          <label class="campo">Evento
+            <select id="regra-evento">
+              <option value="sla_vencido">SLA vencido</option>
+              <option value="sem_responsavel_24h">Sem responsável há 24h</option>
+            </select>
+          </label>
+          <label class="campo">Ação
+            <select id="regra-acao">
+              <option value="notificar">Apenas avisar (webhook/e-mail)</option>
+              <option value="atribuir_grupo">Escalar para o grupo e avisar</option>
+            </select>
+          </label>
+          <label class="campo">Grupo destino (se escalar)
+            <select id="regra-grupo"><option value="">Sem grupo</option></select>
+          </label>
+          <button type="submit" class="secundario">Salvar regra</button>
+          <p class="mensagem-ok" id="regra-ok" role="status"></p>
+          <p class="mensagem-erro" id="regra-erro" role="alert"></p>
+        </form>
+        <ul id="lista-regras" class="coletas-lista"></ul>
+      </section>
+    </section>
+
+    <!-- ============ TOKENS DE API ============ -->
+    <section id="aba-tokens" aria-labelledby="titulo-tokens" hidden>
+      <div class="secao-topo">
+        <div>
+          <h2 id="titulo-tokens" class="sr-only">Tokens de API</h2>
+          <p class="chamado-meta">Para o ERP/CRM abrir e consultar chamados via API. Só administradores.</p>
+        </div>
+      </div>
+      <section class="cartao" aria-label="Tokens de API">
+        <form id="form-token">
+          <label class="campo">Nome do token
+            <input type="text" id="token-nome" required maxlength="80" autocomplete="off" placeholder="Ex.: ERP principal">
+          </label>
+          <label class="campo"><input type="checkbox" id="token-ler" checked> chamados:ler (consultar)</label>
+          <label class="campo"><input type="checkbox" id="token-criar" checked> chamados:criar (abrir chamados)</label>
+          <button type="submit" class="secundario">Gerar token</button>
+          <p class="mensagem-erro" id="token-erro" role="alert"></p>
+        </form>
+        <div id="token-gerado-box" hidden>
+          <label class="campo">Token gerado (copie agora — não será exibido de novo)
+            <input type="text" id="token-gerado-valor" readonly>
+          </label>
+          <button type="button" id="btn-copiar-token" class="secundario">Copiar token</button>
+        </div>
+        <ul id="lista-tokens" class="coletas-lista"></ul>
+      </section>
+    </section>
+
+    <!-- ============ CATEGORIAS ============ -->
+    <section id="aba-categorias" aria-labelledby="titulo-categorias" hidden>
+      <div class="secao-topo">
+        <div>
+          <h2 id="titulo-categorias" class="sr-only">Categorias</h2>
+          <p class="chamado-meta">Categorias e subcategorias da triagem. Só administradores.</p>
+        </div>
+      </div>
+      <section class="cartao" aria-label="Categorias">
+        <form id="form-categoria-admin">
+          <label class="campo">Categoria
+            <input type="text" id="categoria-admin-nome" required maxlength="80" autocomplete="off" placeholder="Ex.: Rede">
+          </label>
+          <label class="campo">Subcategoria (opcional)
+            <input type="text" id="categoria-admin-sub" maxlength="80" autocomplete="off" placeholder="Ex.: Wi-Fi lento">
+          </label>
+          <button type="submit" class="secundario">Cadastrar categoria</button>
+          <p class="mensagem-ok" id="categoria-admin-ok" role="status"></p>
+          <p class="mensagem-erro" id="categoria-admin-erro" role="alert"></p>
+        </form>
+        <ul id="lista-categorias-admin" class="coletas-lista"></ul>
+      </section>
+    </section>
+
+    <!-- ============ BASE DE CONHECIMENTO ============ -->
+    <section id="aba-kb" aria-labelledby="titulo-kb" hidden>
+      <div class="secao-topo">
+        <div>
+          <h2 id="titulo-kb" class="sr-only">Base de conhecimento</h2>
+          <p class="chamado-meta">Artigos de ajuda usados na triagem e no portal do cliente. Só administradores.</p>
+        </div>
+      </div>
+      <section class="cartao" aria-label="Base de conhecimento">
+        <form id="form-kb-admin">
+          <label class="campo">Título
+            <input type="text" id="kb-admin-titulo" required maxlength="160" autocomplete="off">
+          </label>
+          <label class="campo">Conteúdo
+            <textarea id="kb-admin-conteudo" rows="4" required></textarea>
+          </label>
+          <label class="campo">Tags (separadas por vírgula)
+            <input type="text" id="kb-admin-tags" maxlength="200" autocomplete="off" placeholder="wifi, onu, cabo">
+          </label>
+          <button type="submit" class="secundario">Salvar artigo</button>
+          <p class="mensagem-ok" id="kb-admin-ok" role="status"></p>
+          <p class="mensagem-erro" id="kb-admin-erro" role="alert"></p>
+        </form>
+        <ul id="lista-kb-admin" class="coletas-lista"></ul>
+      </section>
+    </section>
+
     <!-- ============ CONTA ============ -->
     <section id="aba-agenda" role="tabpanel" aria-labelledby="titulo-agenda" hidden>
       <div class="secao-topo">
         <div>
-          <h2 id="titulo-agenda">Agenda de visitas</h2>
+          <h2 id="titulo-agenda" class="sr-only">Agenda de visitas</h2>
           <p class="chamado-meta">Calendário semanal — clique numa visita para concluir, cancelar ou reagendar.</p>
         </div>
       </div>
@@ -705,7 +799,7 @@
     <section id="aba-conta" aria-labelledby="titulo-conta" hidden>
       <div class="secao-topo">
         <div>
-          <h2 id="titulo-conta">Alterar minha senha</h2>
+          <h2 id="titulo-conta" class="sr-only">Alterar minha senha</h2>
           <p class="chamado-meta">Depois de salvar, as outras sessões são encerradas e você entra de novo com a nova senha.</p>
         </div>
       </div>

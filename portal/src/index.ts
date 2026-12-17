@@ -52,7 +52,12 @@ import { paginaLinkInvalido, servirAsset } from "./http/assets";
 import {
   atualizarConfigTenant,
   atualizarCobranca,
+  criarAssinaturaNoAsaas,
   criarTenant,
+  historicoPagamentos,
+  obterIntegracoes,
+  salvarIntegracoes,
+  testarIntegracaoAsaas,
   criarUsuarioDoTenant,
   dashboardPlataforma,
   definirAtivoUsuario,
@@ -109,6 +114,7 @@ import {
   responderPortal,
 } from "./http/portal";
 import { webhookAssinatura } from "./http/assinatura";
+import { webhookAsaas } from "./http/assinatura-asaas";
 import {
   contextoContrato,
   decidirCampo,
@@ -425,6 +431,23 @@ export default {
     if (cobrancaMatch && request.method === "POST") {
       return atualizarCobranca(request, env, Number(cobrancaMatch[1]));
     }
+    const historicoTenantMatch = pathname.match(/^\/api\/admin\/tenants\/(\d+)\/historico$/);
+    if (historicoTenantMatch && request.method === "GET") {
+      return historicoPagamentos(request, env, Number(historicoTenantMatch[1]));
+    }
+    const assinaturaTenantMatch = pathname.match(/^\/api\/admin\/tenants\/(\d+)\/assinatura$/);
+    if (assinaturaTenantMatch && request.method === "POST") {
+      return criarAssinaturaNoAsaas(request, env, Number(assinaturaTenantMatch[1]));
+    }
+    if (pathname === "/api/admin/integracoes" && request.method === "GET") {
+      return obterIntegracoes(request, env);
+    }
+    if (pathname === "/api/admin/integracoes" && request.method === "POST") {
+      return salvarIntegracoes(request, env);
+    }
+    if (pathname === "/api/admin/integracoes/asaas/testar" && request.method === "POST") {
+      return testarIntegracaoAsaas(request, env);
+    }
     const bloqueioMatch = pathname.match(
       /^\/api\/admin\/tenants\/(\d+)\/(bloquear|desbloquear)$/,
     );
@@ -530,6 +553,9 @@ export default {
     // ---- Webhook de assinaturas (gateway; segredo próprio) ----
     if (pathname === "/api/assinaturas/webhook" && request.method === "POST") {
       return webhookAssinatura(request, env);
+    }
+    if (pathname === "/api/assinaturas/webhook/asaas" && request.method === "POST") {
+      return webhookAsaas(request, env);
     }
 
     // ---- Alvos de medição do teste de velocidade (mesma origem) ----

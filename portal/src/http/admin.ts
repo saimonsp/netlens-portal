@@ -15,6 +15,13 @@ import {
 } from "../application/tenants";
 import { resolverTenantPadraoId } from "../infra/tenant-repository";
 import { listarTenantsAtivos } from "../infra/tenant-repository";
+import { assinarTenantNoAsaas, historicoPagamentosDoTenant } from "../application/cobranca-asaas";
+import {
+  obterIntegracoesPlataforma,
+  salvarIntegracoesPlataforma,
+  testarConexaoAsaasPlataforma,
+} from "../application/integracoes-plataforma";
+import { resolverConfigAsaas, resolverTokenWebhookAsaas } from "../infra/asaas-client";
 import { servirAsset } from "./assets";
 import { erro, json } from "../util";
 
@@ -94,25 +101,127 @@ export async function paginaAdmin(request: Request, env: Env): Promise<Response>
   return servirAsset(env, new URL("/admin.html", request.url));
 }
 
-/** GET /api/admin/saude — saúde detalhada (DB + tenants ativos) p/ operação. */
+interface ServicoSaude {
+  id: string;
+  nome: string;
+  estado: "ok" | "aviso" | "erro";
+  detalhe: string;
+}
+
+/**
+ * GET /api/admin/saude — saúde dos serviços da plataforma: backend
+ * (Worker respondendo), banco (D1), armazenamento (R2), frontend (assets),
+ * integrações (Asaas/e-mail/WhatsApp/Google) e Cron.
+ */
 export async function saudeDetalhada(request: Request, env: Env): Promise<Response> {
   const plataforma = await identidadePlataforma(request, env);
   if (!plataforma) {
     const identidade = await identidadeAtendente(request, env);
     return identidade ? erro(403, "Só o administrador da plataforma.") : erro(401, "Não autenticado.");
   }
+
+  const servicos: ServicoSaude[] = [
+    { id: "worker", nome: "Backend (Worker)", estado: "ok", detalhe: "respondendo a esta requisição" },
+  ];
+
+  let tenantsAtivos = 0;
   try {
     await env.DB.prepare("SELECT 1 AS ok").first();
-    const tenants = await listarTenantsAtivos(env.DB);
-    return json({
-      ok: true,
-      db: "ok",
-      tenantsAtivos: tenants.length,
-      geradoEm: new Date().toISOString(),
+    tenantsAtivos = (await listarTenantsAtivos(env.DB)).length;
+    servicos.push({
+      id: "banco",
+      nome: "Banco de dados (D1)",
+      estado: "ok",
+      detalhe: `${tenantsAtivos} tenant(s) ativo(s)`,
     });
   } catch {
-    return json({ ok: false, db: "erro", geradoEm: new Date().toISOString() }, 500);
+    servicos.push({ id: "banco", nome: "Banco de dados (D1)", estado: "erro", detalhe: "consulta falhou" });
   }
+
+  try {
+    await env.PHOTOS.head("__saude__");
+    servicos.push({ id: "r2", nome: "Armazenamento (R2)", estado: "ok", detalhe: "binding acessível" });
+  } catch {
+    servicos.push({ id: "r2", nome: "Armazenamento (R2)", estado: "erro", detalhe: "binding inacessível" });
+  }
+
+  try {
+    const r = await env.ASSETS.fetch(new Request(new URL("/admin.html", request.url)));
+    servicos.push({
+      id: "assets",
+      nome: "Frontend (assets)",
+      estado: r.ok ? "ok" : "erro",
+      detalhe: r.ok ? "admin.html servido" : `falha ao servir (HTTP ${r.status})`,
+    });
+  } catch {
+    servicos.push({ id: "assets", nome: "Frontend (assets)", estado: "erro", detalhe: "erro ao acessar" });
+  }
+
+  const cfgAsaas = await resolverConfigAsaas(env);
+  const tokenAsaas = await resolverTokenWebhookAsaas(env);
+  servicos.push({
+    id: "asaas",
+    nome: "Integração Asaas",
+    estado: cfgAsaas ? (tokenAsaas ? "ok" : "aviso") : "aviso",
+    detalhe: cfgAsaas
+      ? `${cfgAsaas.baseUrl.includes("sandbox") ? "sandbox" : "produção"}${tokenAsaas ? " · webhook ok" : " · sem token de webhook"}`
+      : "não configurada (Admin → Integrações)",
+  });
+
+  const emailOk = !!(env.RESEND_API_KEY && env.ALERTA_EMAIL_FROM);
+  servicos.push({
+    id: "email",
+    nome: "E-mail (Resend)",
+    estado: emailOk ? "ok" : "aviso",
+    detalhe: emailOk ? "configurado" : "opcional, não configurado",
+  });
+
+  const whatsOk = !!(env.WHATSAPP_API_TOKEN && env.WHATSAPP_PHONE_ID);
+  servicos.push({
+    id: "whatsapp",
+    nome: "WhatsApp Cloud API",
+    estado: whatsOk ? "ok" : "aviso",
+    detalhe: whatsOk ? "configurado" : "opcional, não configurado",
+  });
+
+  const googleOk = !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+  servicos.push({
+    id: "google",
+    nome: "Login com Google",
+    estado: googleOk ? "ok" : "aviso",
+    detalhe: googleOk ? "configurado" : "opcional, não configurado",
+  });
+
+  try {
+    const ultima = await env.DB.prepare("SELECT MAX(dia) AS dia FROM metricas_diarias").first<{
+      dia: string | null;
+    }>();
+    const diasSemCron = ultima?.dia
+      ? Math.floor((Date.now() - new Date(`${ultima.dia}T00:00:00Z`).getTime()) / 86_400_000)
+      : null;
+    servicos.push({
+      id: "cron",
+      nome: "Cron diário",
+      estado: diasSemCron === null || diasSemCron <= 2 ? "ok" : "aviso",
+      detalhe: ultima?.dia
+        ? `última métrica em ${ultima.dia}${diasSemCron !== null ? ` (${diasSemCron} dia(s))` : ""}`
+        : "sem métricas registradas ainda",
+    });
+  } catch {
+    servicos.push({ id: "cron", nome: "Cron diário", estado: "aviso", detalhe: "não verificado" });
+  }
+
+  const ok = !servicos.some((s) => s.estado === "erro");
+  return json(
+    {
+      ok,
+      db: ok ? "ok" : "erro",
+      tenantsAtivos,
+      servicos,
+      geradoEm: new Date().toISOString(),
+    },
+    ok ? 200 : 500,
+  );
 }
 
 /** GET /api/admin/tenants/:id/exportar — exportação completa (LGPD), sem segredos. */
@@ -151,6 +260,77 @@ export async function atualizarCobranca(
   const r = await atualizarCobrancaDoTenant(env.DB, identidade, tenantId, entrada);
   if (!r.ok) return erro(r.status, r.erro);
   return json({ tenant: r.tenant });
+}
+
+/** GET /api/admin/integracoes — saúde e configuração das integrações da plataforma. */
+export async function obterIntegracoes(request: Request, env: Env): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await obterIntegracoesPlataforma(env, identidade, new URL(request.url).origin);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json(r.integracoes);
+}
+
+/** POST /api/admin/integracoes — salva API key/token/URL do Asaas no D1. */
+export async function salvarIntegracoes(request: Request, env: Env): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const entrada = await corpoJsonOpcional(request);
+  const r = await salvarIntegracoesPlataforma(
+    env,
+    identidade,
+    new URL(request.url).origin,
+    entrada,
+  );
+  if (!r.ok) return erro(r.status, r.erro);
+  return json(r.integracoes);
+}
+
+/** POST /api/admin/integracoes/asaas/testar — valida credenciais contra o Asaas. */
+export async function testarIntegracaoAsaas(request: Request, env: Env): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await testarConexaoAsaasPlataforma(env, identidade);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ ok: true, ambiente: r.ambiente });
+}
+
+/**
+ * POST /api/admin/tenants/:id/assinatura — cria a assinatura no Asaas
+ * (valor/vencimento/forma/e-mail) e devolve o link da primeira cobrança.
+ */
+export async function criarAssinaturaNoAsaas(
+  request: Request,
+  env: Env,
+  tenantId: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const cfg = await resolverConfigAsaas(env);
+  if (!cfg) return erro(503, "Asaas não configurado (ASAAS_API_KEY).");
+  const entrada = await corpoJsonOpcional(request);
+  const r = await assinarTenantNoAsaas(env.DB, cfg, identidade, tenantId, entrada);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json(
+    { gatewayAssinaturaId: r.gatewayAssinaturaId, linkPagamento: r.linkPagamento },
+    201,
+  );
+}
+
+/**
+ * GET /api/admin/tenants/:id/historico — histórico de pagamentos do
+ * provedor (eventos do webhook + cobranças no Asaas), só daquele tenant.
+ */
+export async function historicoPagamentos(
+  request: Request,
+  env: Env,
+  tenantId: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await historicoPagamentosDoTenant(
+    env.DB,
+    await resolverConfigAsaas(env),
+    identidade,
+    tenantId,
+  );
+  if (!r.ok) return erro(r.status, r.erro);
+  return json(r.historico);
 }
 
 /** POST /api/admin/tenants/:id/bloquear|desbloquear — bloqueio manual de acesso. */

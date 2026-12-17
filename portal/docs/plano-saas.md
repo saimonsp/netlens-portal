@@ -66,7 +66,7 @@ Conferido nesta sessão — não assuma sem reconferir (`git status`, porta, tes
 
 | Decisão | Fase | Estado |
 |---|---|---|
-| Gateway de pagamento (Stripe/Asaas/outro), planos, trial e período de graça do bloqueio | E | ⏳ pendente — não presumir |
+| Gateway de pagamento (Stripe/Asaas/outro), planos, trial e período de graça do bloqueio | E | ✅ gateway decidido 2026-12-17: **Asaas** (adaptador `src/http/assinatura-asaas.ts`; comparativo em `portal/docs/comparativo-gateways.md`). Preço do plano, trial e graça seguem configuráveis/pendentes de definição comercial |
 | E-mail único global ou único por tenant; slug/domínio por tenant | D | ✅ decidido 2026-12-14: **único por tenant**; **sem slug agora** (tenant pelo usuário/token; slug/domínio só na Fase F) |
 | Cloudflare Access: vira camada opcional/legada ou sai? Hoje protege produção; o login próprio (0009) já é a identidade principal em dev | D | ✅ decidido 2026-12-14: **opcional por tenant** (`tenants.access_ativo`, padrão desligado); login próprio é a identidade principal — nunca ligar `DEV_MODE` em prod |
 | Papéis do fluxo de aprovação em campo (quem aprova/rejeita) | E | ✅ MVP 2026-12-14: atendente/admin logado aprova (técnico usa a mesma conta); papel dedicado fica para depois |
@@ -318,6 +318,12 @@ descartado: criaria histórico falso e arriscado para ganho nulo.
 
 | 2026-12-15 | Pós-F (Sprint 6) | ✅ Portal `/admin` com menu (Dashboard KPIs/uso, Provedores, Cobrança/bloqueio/trial, Usuários por provedor, Saúde); 194/194 testes, smoke local 14/14, deploy workers.dev |
 
+| 2026-12-17 | Conferência de retomada | ✅ `develop` @ `8ba5e4b` limpo e sincronizado com `origin` (versão 0.12.0); **219/219 testes** (33 arquivos), typecheck e `build:client` verdes; servidor local no ar (8899) e produção (`workers.dev`) respondendo `/saude` 200; smoke de API local (criar→listar→detalhe) verde e registro de teste removido do D1 local; `verificar:producao` aponta só os placeholders do dono (ASN, WhatsApp, branding). Resta só a operação do §7 |
+
+| 2026-12-17 | Gateway Asaas | ✅ Decidido **Asaas** (comparativo em `docs/comparativo-gateways.md`); webhook interno com idempotência/ordem (0027), adaptador do webhook do Asaas, cliente da API, criação de assinatura pelo Admin → Cobrança e reconciliação diária no Cron; **241/241 testes**, smoke local E2E com Asaas falso e 503 fail-closed sem API key; migration 0027 aplicada no D1 remoto e deploy workers.dev com smoke de produção verde (`/saude`, `/login`, `/` 302, API 401, webhook 503). Falta a conta real do Asaas para `ASAAS_API_KEY`/`ASAAS_WEBHOOK_TOKEN` |
+
+| 2026-12-17 | Admin + painel do provedor | ✅ Asaas homologado de ponta a ponta no sandbox (assinatura criada pela API, pagamento simulado, webhook 200 com idempotência comprovada); Admin → Integrações com saúde do Asaas e dados persistentes no D1 (0028); Saúde em cards por serviço + alerta no dashboard; Cobrança virou visão de pagamentos com histórico por provedor; configuração de cobrança movida para Provedores → Configurar; menus de configuração do painel do provedor separados por tela e restritos a admin (rotas também exigem admin). `develop` publicado no workers.dev, 248/248 testes |
+
 Comandos de conferência (em `portal/`): `npm test`,
 `npm run typecheck`, `npm run build:client`, `./iniciar.sh` (smoke local),
 `./parar.sh`. Após editar `public/` com servidor antigo no ar: reiniciar.
@@ -336,8 +342,10 @@ Comandos de conferência (em `portal/`): `npm test`,
    por webhook/e-mail do tenant quando configurados; recurso segue desligado.
 4. **Domínio próprio** quando disponível: anexar ao Worker, `workers_dev: false`
    e redeploy (hoje só o `workers.dev`).
-5. **Gateway de pagamento**: escolher (Asaas/Stripe/...) e ligar ao webhook
-   de assinaturas (contrato fail-closed pronto).
+5. **Gateway de pagamento**: ✅ escolhido Asaas (2026-12-17) e integrado no
+   código (webhook idempotente, API do Asaas, tela Admin → Cobrança,
+   reconciliação no Cron). Falta criar a conta do Asaas e configurar
+   `ASAAS_API_KEY`/`ASAAS_WEBHOOK_TOKEN` para operar de verdade.
 6. **Coletor na rede do provedor** (`portal/coletor/coletor.py --coletas`) para
    as coletas remotas concluírem de verdade.
 

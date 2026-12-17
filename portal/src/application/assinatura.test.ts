@@ -71,6 +71,8 @@ describe("avaliarAssinatura", () => {
 function dbFalso(opts: {
   tenant?: Record<string, unknown> | null;
   lista?: Record<string, unknown>[];
+  /** `meta.changes` do run(); 0 simula INSERT OR IGNORE não inserindo (duplicata). */
+  runChanges?: number;
 } = {}) {
   const stmts: { sql: string; binds: unknown[] }[] = [];
   const db = {
@@ -82,7 +84,10 @@ function dbFalso(opts: {
           ...stmt,
           first: async () => opts.tenant ?? null,
           all: async () => ({ results: opts.lista ?? [] }),
-          run: async () => ({ success: true, meta: { last_row_id: 1 } }),
+          run: async () => ({
+            success: true,
+            meta: { last_row_id: 1, changes: opts.runChanges ?? 1 },
+          }),
         };
       },
       first: async () => opts.tenant ?? null,
@@ -132,9 +137,66 @@ describe("processarWebhookAssinatura", () => {
       "past_due",
       "2027-01-01T00:00:00.000Z",
       "gw_1",
+      null,
       expect.any(String),
       5,
     ]);
+  });
+
+  it("eventId: registra o evento antes e não reprocessa reentrega", async () => {
+    const novo = dbFalso({ tenant: { id: 5 } });
+    const r1 = await processarWebhookAssinatura(novo.db, {
+      tenantId: 5,
+      status: "ativa",
+      gateway: "asaas",
+      eventId: "evt_1",
+    });
+    expect(r1).toEqual({ ok: true, tenantId: 5, status: "ativa" });
+    const ins = novo.stmts.find((s) => s.sql.includes("INSERT OR IGNORE INTO eventos_gateway"));
+    expect(ins?.binds).toEqual(["asaas", "evt_1", 5, expect.any(String)]);
+    expect(novo.stmts.some((s) => s.sql.includes("UPDATE tenants"))).toBe(true);
+
+    const repetido = dbFalso({ tenant: { id: 5, assinatura_status: "ativa" }, runChanges: 0 });
+    const r2 = await processarWebhookAssinatura(repetido.db, {
+      tenantId: 5,
+      status: "bloqueada",
+      gateway: "asaas",
+      eventId: "evt_1",
+    });
+    expect(r2).toMatchObject({ ok: true, duplicado: true, status: "ativa" });
+    expect(repetido.stmts.some((s) => s.sql.includes("UPDATE tenants"))).toBe(false);
+  });
+
+  it("ocorridoEm: evento mais velho que o último aplicado é ignorado", async () => {
+    const velho = dbFalso({
+      tenant: { id: 5, assinatura_status: "ativa", gateway_evento_em: "2026-12-15T00:00:00.000Z" },
+    });
+    const r = await processarWebhookAssinatura(velho.db, {
+      tenantId: 5,
+      status: "past_due",
+      ocorridoEm: "2026-12-14T00:00:00.000Z",
+    });
+    expect(r).toMatchObject({ ok: true, ignorado: true, status: "ativa" });
+    expect(velho.stmts.some((s) => s.sql.includes("UPDATE tenants"))).toBe(false);
+
+    const novo = dbFalso({
+      tenant: { id: 5, assinatura_status: "past_due", gateway_evento_em: "2026-12-14T00:00:00.000Z" },
+    });
+    const r2 = await processarWebhookAssinatura(novo.db, {
+      tenantId: 5,
+      status: "ativa",
+      ocorridoEm: "2026-12-15T00:00:00.000Z",
+    });
+    expect(r2).toEqual({ ok: true, tenantId: 5, status: "ativa" });
+    const upd = novo.stmts.find((s) => s.sql.includes("UPDATE tenants"));
+    expect(upd?.binds).toContain("2026-12-15T00:00:00.000Z");
+  });
+
+  it("ocorridoEm inválido: 400", async () => {
+    const { db } = dbFalso({ tenant: { id: 5 } });
+    expect(
+      await processarWebhookAssinatura(db, { tenantId: 5, status: "ativa", ocorridoEm: "ontem" }),
+    ).toMatchObject({ ok: false, status: 400, erro: "ocorridoEm inválido." });
   });
 });
 

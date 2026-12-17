@@ -26,6 +26,77 @@ a.menu-item { text-decoration: none; }
 .admin-item-meta { color: var(--cor-suave); font-size: 0.85rem; margin-top: 2px; }
 .admin-item-acoes { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 
+/* Cards do dashboard clicáveis: levam à tela/filtro com os dados do card. */
+.metrica-clicavel { cursor: pointer; }
+.metrica-clicavel:hover { border-color: var(--cor-destaque); }
+.metrica-clicavel:focus-visible { outline: 2px solid var(--cor-destaque); outline-offset: 2px; }
+
+/* Cards-resumo da cobrança: clicáveis, funcionam como filtro da lista. */
+.cob-filtros { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 12px 0; }
+.cob-filtro {
+  display: flex; flex-direction: column; gap: 2px; align-items: flex-start;
+  border: 1px solid var(--cor-borda); border-radius: 12px; background: var(--cor-cartao);
+  box-shadow: var(--sombra); padding: 10px 12px; cursor: pointer;
+  font: inherit; color: inherit; text-align: left;
+}
+.cob-filtro:hover { border-color: var(--cor-destaque); }
+.cob-filtro.ativo { border-color: var(--cor-destaque); background: var(--cor-destaque-fundo); }
+.cob-filtro-numero { font-size: 1.35rem; font-weight: 800; line-height: 1.1; }
+.cob-filtro-numero.ok { color: var(--cor-ok); }
+.cob-filtro-numero.aviso { color: var(--cor-aviso-borda); }
+.cob-filtro-numero.erro { color: var(--cor-erro); }
+.cob-filtro-rotulo { font-size: 0.76rem; font-weight: 700; }
+
+/* Dashboard compacto: todos os cards visíveis sem rolar a tela. */
+#sec-dashboard .metricas {
+  gap: 8px; margin: 10px 0 8px;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+#sec-dashboard .metrica { padding: 9px 11px; gap: 1px; border-radius: 12px; }
+#sec-dashboard .metrica-numero { font-size: 1.35rem; }
+#sec-dashboard .metrica-rotulo { font-size: 0.76rem; }
+#sec-dashboard .metrica-sub {
+  font-size: 0.7rem;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#sec-dashboard .metrica-icone { margin-bottom: 3px; }
+#sec-dashboard .metrica-icone svg { width: 15px; height: 15px; }
+
+/* Bloco de cobrança dentro da configuração do provedor. */
+.grupo-config {
+  border: 1px solid var(--cor-borda); border-radius: 12px;
+  padding: 12px; margin-top: 14px;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.grupo-config legend { font-weight: 700; padding: 0 6px; }
+.grupo-config h4 { margin: 10px 0 0; }
+
+/* Alerta de saúde no dashboard: aparece só quando algum serviço não está OK. */
+.alerta-saude {
+  display: flex; gap: 10px; align-items: center; width: 100%;
+  border: 1px solid var(--cor-aviso-borda); background: var(--cor-aviso-fundo);
+  color: var(--cor-texto); border-radius: 12px; padding: 10px 14px;
+  margin-bottom: 12px; cursor: pointer; text-align: left; font: inherit;
+}
+.alerta-saude.erro { border-color: var(--cor-erro); }
+.alerta-saude-icone { font-size: 1.1rem; }
+.alerta-saude-acao { margin-left: auto; color: var(--cor-destaque); font-weight: 700; white-space: nowrap; }
+
+/* Saúde em cards: tudo visível de uma vez, sem rolar. */
+.saude-grid {
+  list-style: none; padding: 0; margin: 12px 0 0;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px;
+}
+.saude-card {
+  border: 1px solid var(--cor-borda); border-radius: 12px;
+  background: var(--cor-cartao); box-shadow: var(--sombra);
+  padding: 12px; display: flex; flex-direction: column; gap: 6px;
+}
+.saude-card.aviso { border-color: var(--cor-aviso-borda); }
+.saude-card.erro { border-color: var(--cor-erro); }
+.saude-card-topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 700; }
+.saude-card p { margin: 0; color: var(--cor-suave); font-size: 0.85rem; }
+
 .admin-acoes-form { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .admin-form-cabecalho {
   display: flex; align-items: center; justify-content: space-between;

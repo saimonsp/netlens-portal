@@ -6,6 +6,23 @@
 
 const $ = (id) => document.getElementById(id);
 
+// Mensagens de validação nativas do navegador em pt-BR.
+document
+  .querySelectorAll("input[required], select[required], textarea[required]")
+  .forEach((el) => {
+    el.addEventListener("invalid", () => {
+      el.setCustomValidity(
+        el.validity.valueMissing
+          ? "Preencha este campo."
+          : el.validity.typeMismatch
+            ? "Valor inválido para este campo."
+            : "Valor inválido.",
+      );
+    });
+    el.addEventListener("input", () => el.setCustomValidity(""));
+    el.addEventListener("change", () => el.setCustomValidity(""));
+  });
+
 async function lerJson(resp) {
   const corpo = await resp.json().catch(() => ({}));
   if (resp.status === 401) window.location.href = "/login";
@@ -87,8 +104,13 @@ function fecharDrawer() {
 }
 
 function mostrarSecao(alvo) {
-  document.querySelectorAll("#sec-dashboard,#sec-provedores,#sec-cobranca,#sec-usuarios,#sec-saude")
+  document.querySelectorAll("#sec-dashboard,#sec-provedores,#sec-cobranca,#sec-integracoes,#sec-usuarios,#sec-saude")
     .forEach((s) => { s.hidden = s.id !== alvo; });
+  if (alvo === "sec-integracoes") carregarIntegracoes();
+  if (alvo === "sec-cobranca") {
+    renderizarCobranca();
+    carregarEventosGateway();
+  }
   document.querySelectorAll("[data-alvo]").forEach((btn) => {
     const ativa = btn.dataset.alvo === alvo;
     btn.classList.toggle("ativa", ativa);
@@ -134,22 +156,136 @@ async function carregarUsuarioAtual() {
 }
 
 // ---- saúde + barra de status ----
+function badgeEstado(estado) {
+  const span = document.createElement("span");
+  span.className = `badge ${estado === "ok" ? "badge-admin-ativa" : estado === "aviso" ? "badge-admin-trial" : "badge-admin-bloqueada"}`;
+  span.textContent = estado === "ok" ? "OK" : estado === "aviso" ? "Aviso" : "Erro";
+  return span;
+}
+
 async function carregarSaude() {
+  const ul = $("saude-servicos");
   try {
-    const d = await lerJson(await fetch("/api/admin/saude"));
-    $("admin-saude").textContent =
-      `Banco: ${d.db} · tenants ativos: ${d.tenantsAtivos} · gerado em ${new Date(d.geradoEm).toLocaleString("pt-BR")}`;
+    const resp = await fetch("/api/admin/saude");
+    if (resp.status === 401) { window.location.href = "/login"; return; }
+    const d = await resp.json().catch(() => ({}));
+    ul.innerHTML = "";
+    for (const s of d.servicos || []) {
+      const li = document.createElement("li");
+      li.className = `saude-card ${s.estado}`;
+      const topo = document.createElement("div");
+      topo.className = "saude-card-topo";
+      const nome = document.createElement("span");
+      nome.textContent = s.nome;
+      topo.append(nome, badgeEstado(s.estado));
+      const det = document.createElement("p");
+      det.textContent = s.detalhe;
+      li.append(topo, det);
+      ul.appendChild(li);
+    }
+    $("admin-saude").textContent = `Gerado em ${new Date(d.geradoEm).toLocaleString("pt-BR")}`;
+    const banco = (d.servicos || []).find((s) => s.id === "banco");
     const badge = $("status-db");
-    badge.textContent = `Banco ${d.db}`;
-    badge.className = `badge ${d.db === "ok" ? "badge-admin-ativa" : "badge-admin-bloqueada"}`;
+    badge.textContent = `Banco ${banco && banco.estado === "ok" ? "ok" : "erro"}`;
+    badge.className = `badge ${banco && banco.estado === "ok" ? "badge-admin-ativa" : "badge-admin-bloqueada"}`;
+
+    // Alerta no dashboard: erro em qualquer serviço ou aviso em serviço essencial
+    // (integrações opcionais não configuradas não devem virar alerta fixo).
+    const ESSENCIAIS = ["worker", "banco", "r2", "assets", "asaas", "cron"];
+    const problemas = (d.servicos || []).filter(
+      (s) => s.estado === "erro" || (s.estado === "aviso" && ESSENCIAIS.includes(s.id)),
+    );
+    const alerta = $("alerta-saude");
+    if (problemas.length) {
+      const temErro = problemas.some((s) => s.estado === "erro");
+      alerta.hidden = false;
+      alerta.className = `alerta-saude ${temErro ? "erro" : "aviso"}`;
+      $("alerta-saude-texto").textContent =
+        `${problemas.length} serviço(s) com atenção: ` +
+        problemas.map((s) => `${s.nome} (${s.estado === "erro" ? "erro" : "aviso"})`).join(", ") + ".";
+    } else {
+      alerta.hidden = true;
+    }
+    const badgeSaude = $("badge-saude");
+    badgeSaude.hidden = !problemas.length;
+    badgeSaude.textContent = String(problemas.length);
+
+    // card de serviços no dashboard (saudáveis × não saudáveis no mesmo card)
+    const servicos = d.servicos || [];
+    const saudaveis = servicos.filter((s) => s.estado === "ok");
+    const naoSaudaveis = servicos.filter((s) => s.estado !== "ok");
+    const numServicos = $("kpi-servicos-ok");
+    numServicos.textContent = String(saudaveis.length);
+    numServicos.className = `metrica-numero ${
+      naoSaudaveis.some((s) => s.estado === "erro") ? "erro" : naoSaudaveis.length ? "aviso" : "ok"
+    }`;
+    const textoServicos = naoSaudaveis.length
+      ? `${naoSaudaveis.length} com atenção: ${naoSaudaveis.map((s) => s.nome).join(", ")}`
+      : "todos os serviços respondendo";
+    $("kpi-servicos-ruins").textContent = textoServicos;
+    $("kpi-servicos-ruins").title = textoServicos;
   } catch (e) {
     $("admin-saude").textContent = `Saúde indisponível: ${e.message || ""}`;
     const badge = $("status-db");
     badge.textContent = "Banco erro";
     badge.className = "badge badge-admin-bloqueada";
+    $("alerta-saude").hidden = true;
+    $("badge-saude").hidden = true;
   }
 }
 $("btn-saude").addEventListener("click", carregarSaude);
+$("alerta-saude").addEventListener("click", () => mostrarSecao("sec-saude"));
+
+// ---- integrações (Asaas etc.) ----
+async function carregarIntegracoes() {
+  try {
+    const d = await lerJson(await fetch("/api/admin/integracoes"));
+    const a = d.asaas;
+    const amb = $("int-asaas-ambiente");
+    amb.textContent = a.ambiente === "sandbox" ? "Sandbox" : "Produção";
+    amb.className = `badge ${a.ambiente === "sandbox" ? "badge-admin-past_due" : "badge-admin-ativa"}`;
+    const origem = (c) => c.configurado ? `${c.final} (${c.origem === "painel" ? "painel" : "ambiente"})` : "não configurada";
+    $("int-asaas-resumo").textContent =
+      `Chave: ${origem(a.apiKey)} · Webhook: ${origem(a.webhookToken)} · ${a.tenantsComAssinatura} provedor(es) com assinatura · ${a.eventosRecebidos} evento(s) recebido(s)` +
+      (a.ultimoEventoEm ? ` · último em ${new Date(a.ultimoEventoEm).toLocaleString("pt-BR")}` : "");
+    $("int-webhook-url").textContent = a.webhookUrl;
+    $("int-api-url").value = a.apiUrl;
+  } catch (e) { erroAdmin(`Integrações indisponíveis: ${e.message || ""}`); }
+}
+
+$("btn-integracoes").addEventListener("click", carregarIntegracoes);
+
+$("form-integracoes").addEventListener("submit", async (evento) => {
+  evento.preventDefault();
+  erroAdmin("");
+  const corpo = { apiUrl: $("int-api-url").value.trim() };
+  const chave = $("int-api-key").value.trim();
+  if (chave) corpo.apiKey = chave;
+  const token = $("int-webhook-token").value.trim();
+  if (token) corpo.webhookToken = token;
+  if ($("int-limpar").checked) corpo.limpar = ["ASAAS_API_KEY", "ASAAS_API_URL", "ASAAS_WEBHOOK_TOKEN"];
+  try {
+    await lerJson(await fetch("/api/admin/integracoes", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(corpo),
+    }));
+    $("int-api-key").value = "";
+    $("int-webhook-token").value = "";
+    $("int-limpar").checked = false;
+    okAdmin("Integração salva.");
+    await carregarIntegracoes();
+    await carregarSaude();
+  } catch (e) { erroAdmin(e.message); }
+});
+
+$("int-testar").addEventListener("click", async () => {
+  erroAdmin("");
+  try {
+    const d = await lerJson(await fetch("/api/admin/integracoes/asaas/testar", { method: "POST" }));
+    okAdmin(`Conexão com o Asaas OK (${d.ambiente}).`);
+  } catch (e) { erroAdmin(e.message); }
+});
 
 // ---- dashboard ----
 async function carregarDashboard() {
@@ -164,6 +300,8 @@ async function carregarDashboard() {
     $("kpi-chamados").textContent = d.totalChamados;
     $("kpi-chamados-sub").textContent = "em todos os provedores";
     $("kpi-usuarios").textContent = d.totalUsuarios;
+    $("kpi-usuarios-sub").textContent =
+      `${d.usuariosAtivos ?? 0} ativos · ${d.usuariosInativos ?? 0} inativos`;
     $("kpi-fotos").textContent = d.totalFotos;
     $("kpi-fotos-sub").textContent = formatarBytes(d.bytesFotos);
 
@@ -223,45 +361,6 @@ async function carregarDashboard() {
 // ---- provedores: lista primeiro, formulário ao clicar ----
 let tenantsCache = [];
 
-function renderizarCobLista() {
-  const ul = $("cob-lista");
-  ul.innerHTML = "";
-  if (!tenantsCache.length) {
-    ul.appendChild(itemVazio("Nenhum provedor cadastrado ainda."));
-    return;
-  }
-  const selecionado = $("cob-id").value;
-  for (const t of tenantsCache) {
-    const li = document.createElement("li");
-    li.className = `admin-item${String(t.id) === selecionado ? " selecionado" : ""}`;
-    const main = document.createElement("div");
-    main.className = "admin-item-main";
-    const titulo = document.createElement("div");
-    titulo.className = "admin-item-titulo";
-    const nomeSpan = document.createElement("span");
-    nomeSpan.textContent = t.nome;
-    titulo.append(nomeSpan, badgeAssinatura(t.assinaturaStatus));
-    if (t.plano) {
-      const plano = document.createElement("span");
-      plano.className = "badge";
-      plano.textContent = t.plano;
-      titulo.appendChild(plano);
-    }
-    const meta = document.createElement("div");
-    meta.className = "admin-item-meta";
-    meta.textContent =
-      `ASN ${t.asn}` +
-      (t.assinaturaExpiraEm ? ` · vence ${new Date(t.assinaturaExpiraEm).toLocaleString("pt-BR")}` : " · sem expiração") +
-      (t.trialTerminaEm ? ` · trial até ${new Date(t.trialTerminaEm).toLocaleDateString("pt-BR")}` : "");
-    main.append(titulo, meta);
-    const acoes = document.createElement("div");
-    acoes.className = "admin-item-acoes";
-    acoes.appendChild(botaoSecundario("Gerenciar", () => selecionarCobranca(t.id)));
-    li.append(avatar(t.nome), main, acoes);
-    ul.appendChild(li);
-  }
-}
-
 function preencherSelectUsuarios() {
   const sel = $("usr-provedor");
   const atual = sel.value;
@@ -312,10 +411,6 @@ async function carregarTenants() {
       const acoes = document.createElement("div");
       acoes.className = "admin-item-acoes";
       acoes.appendChild(botaoSecundario("Configurar", () => abrirConfig(tnt)));
-      acoes.appendChild(botaoSecundario("Cobrança", () => {
-        mostrarSecao("sec-cobranca");
-        selecionarCobranca(tnt.id);
-      }));
       const linkExport = document.createElement("a");
       linkExport.className = "secundario";
       linkExport.href = `/api/admin/tenants/${tnt.id}/exportar`;
@@ -325,7 +420,7 @@ async function carregarTenants() {
       ul.appendChild(li);
     }
     preencherSelectUsuarios();
-    renderizarCobLista();
+    renderizarCobranca();
     await carregarUsuariosDoProvedor();
   } catch (e) {
     if (e.message) erroAdmin(e.message);
@@ -349,6 +444,13 @@ function abrirConfig(tnt) {
   $("adm-access").checked = !!tnt.accessAtivo;
   $("adm-google").checked = !!tnt.googlePermitirCadastro;
   $("adm-segredo").value = "";
+  $("cob-plano").value = tnt.plano || "";
+  $("cob-status").value = tnt.assinaturaStatus || "trial";
+  $("cob-expira").value = tnt.assinaturaExpiraEm ? tnt.assinaturaExpiraEm.slice(0, 16) : "";
+  $("cob-gateway").textContent = tnt.gatewayAssinaturaId
+    ? `Assinatura no gateway: ${tnt.gatewayAssinaturaId}`
+    : "Sem assinatura no gateway ainda.";
+  $("asaas-resultado").hidden = true;
   $("wrap-tenant-config").hidden = false;
   $("wrap-tenant-novo").hidden = true;
   $("adm-nome").focus();
@@ -425,27 +527,262 @@ $("form-tenant-novo").addEventListener("submit", async (evento) => {
   } catch (e) { erroAdmin(e.message); }
 });
 
-// ---- cobrança: lista de provedores, formulário ao selecionar ----
-function selecionarCobranca(id) {
-  const t = tenantsCache.find((x) => x.id === Number(id));
-  if (!t) return;
-  $("cob-id").value = String(t.id);
-  $("cob-titulo").textContent = `Cobrança — ${t.nome}`;
-  $("cob-plano").value = t.plano || "";
-  $("cob-status").value = t.assinaturaStatus || "trial";
-  $("cob-expira").value = t.assinaturaExpiraEm ? t.assinaturaExpiraEm.slice(0, 16) : "";
-  $("wrap-cobranca").hidden = false;
-  renderizarCobLista();
+// ---- cobrança: visão de pagamentos (quem está em dia × em atraso) ----
+function itemCobranca(t) {
+  const li = document.createElement("li");
+  li.className = "admin-item";
+  const main = document.createElement("div");
+  main.className = "admin-item-main";
+  const titulo = document.createElement("div");
+  titulo.className = "admin-item-titulo";
+  const nome = document.createElement("span");
+  nome.textContent = t.nome;
+  titulo.append(nome, badgeAssinatura(t.assinaturaStatus));
+  if (t.plano) {
+    const plano = document.createElement("span");
+    plano.className = "badge";
+    plano.textContent = t.plano;
+    titulo.appendChild(plano);
+  }
+  const meta = document.createElement("div");
+  meta.className = "admin-item-meta";
+  meta.textContent =
+    (t.assinaturaExpiraEm
+      ? `Vence ${new Date(t.assinaturaExpiraEm).toLocaleString("pt-BR")}`
+      : "Sem expiração") +
+    (t.gatewayAssinaturaId ? ` · Gateway ${t.gatewayAssinaturaId}` : " · sem assinatura no gateway") +
+    (t.trialTerminaEm ? ` · trial até ${new Date(t.trialTerminaEm).toLocaleDateString("pt-BR")}` : "");
+  main.append(titulo, meta);
+  const acoes = document.createElement("div");
+  acoes.className = "admin-item-acoes";
+  acoes.appendChild(botaoSecundario("Histórico", () => abrirHistorico(t)));
+  acoes.appendChild(botaoSecundario("Configurar", () => {
+    mostrarSecao("sec-provedores");
+    abrirConfig(t);
+  }));
+  li.append(avatar(t.nome), main, acoes);
+  return li;
 }
 
-$("btn-cancelar-cobranca").addEventListener("click", () => {
-  $("wrap-cobranca").hidden = true;
-  $("cob-id").value = "";
-  renderizarCobLista();
+// ---- histórico de pagamentos de UM provedor ----
+function itemHistorico(tituloTexto, dados, badge) {
+  const li = document.createElement("li");
+  li.className = "admin-item";
+  const main = document.createElement("div");
+  main.className = "admin-item-main";
+  const titulo = document.createElement("div");
+  titulo.className = "admin-item-titulo";
+  const nome = document.createElement("span");
+  nome.textContent = tituloTexto;
+  titulo.appendChild(nome);
+  if (badge) {
+    const b = document.createElement("span");
+    b.className = "badge";
+    b.textContent = badge;
+    titulo.appendChild(b);
+  }
+  main.appendChild(titulo);
+  for (const linha of dados) {
+    const meta = document.createElement("div");
+    meta.className = "admin-item-meta";
+    meta.textContent = linha;
+    main.appendChild(meta);
+  }
+  li.appendChild(main);
+  return li;
+}
+
+const dataCurta = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString("pt-BR");
+
+async function abrirHistorico(t) {
+  const wrap = $("wrap-historico");
+  wrap.hidden = false;
+  $("hist-titulo").textContent = `Histórico de pagamentos — ${t.nome}`;
+  $("hist-resumo").textContent = "Carregando…";
+  $("hist-cobrancas").innerHTML = "";
+  $("hist-eventos").innerHTML = "";
+  wrap.scrollIntoView({ behavior: "smooth", block: "start" });
+  try {
+    const d = await lerJson(await fetch(`/api/admin/tenants/${t.id}/historico`));
+    $("hist-resumo").textContent =
+      `Plano ${d.tenant.plano || "—"} · status ${d.tenant.status}` +
+      (d.tenant.expiraEm ? ` · expira ${new Date(d.tenant.expiraEm).toLocaleString("pt-BR")}` : " · sem expiração") +
+      (d.tenant.trialTerminaEm ? ` · trial até ${dataCurta(d.tenant.trialTerminaEm.slice(0, 10))}` : "") +
+      (d.tenant.gatewayAssinaturaId ? ` · gateway ${d.tenant.gatewayAssinaturaId}` : " · sem gateway");
+
+    const ulP = $("hist-cobrancas");
+    if (d.cobrancasErro) ulP.appendChild(itemVazio(d.cobrancasErro));
+    else if (!(d.cobrancas || []).length) ulP.appendChild(itemVazio("Nenhuma cobrança no Asaas."));
+    for (const c of d.cobrancas || []) {
+      const valor = c.value !== undefined ? ` · R$ ${Number(c.value).toFixed(2)}` : "";
+      const li = itemHistorico(
+        `Venc. ${dataCurta(c.dueDate)}${valor}`,
+        [c.paymentDate ? `Pago em ${dataCurta(c.paymentDate)}` : "Em aberto / atraso"],
+        c.status,
+      );
+      if (c.invoiceUrl) {
+        const a = document.createElement("a");
+        a.className = "secundario";
+        a.href = c.invoiceUrl;
+        a.target = "_blank";
+        a.rel = "noopener";
+        a.textContent = "Fatura";
+        li.appendChild(a);
+      }
+      ulP.appendChild(li);
+    }
+
+    const ulE = $("hist-eventos");
+    if (!(d.eventos || []).length) {
+      ulE.appendChild(itemVazio("Nenhum evento recebido para este provedor."));
+    }
+    for (const ev of d.eventos || []) {
+      ulE.appendChild(
+        itemHistorico(ev.eventId, [new Date(ev.recebidoEm).toLocaleString("pt-BR")], ev.gateway),
+      );
+    }
+  } catch (e) {
+    $("hist-resumo").textContent = `Histórico indisponível: ${e.message || ""}`;
+  }
+}
+
+$("btn-fechar-historico").addEventListener("click", () => {
+  $("wrap-historico").hidden = true;
 });
 
+function preencherListaCobranca(idUl, itens, vazio) {
+  const ul = $(idUl);
+  ul.innerHTML = "";
+  if (!itens.length) ul.appendChild(itemVazio(vazio));
+  for (const t of itens) ul.appendChild(itemCobranca(t));
+}
+
+let filtroCobranca = "todos";
+
+// Cada card-resumo é um atalho de filtro: clicar mostra só os provedores daquela situação.
+const FILTROS_COBRANCA = {
+  todos: { rotulo: "Todos os provedores", casa: () => true },
+  ativa: { rotulo: "Em dia", casa: (t) => t.assinaturaStatus === "ativa" },
+  past_due: { rotulo: "Em atraso", casa: (t) => t.assinaturaStatus === "past_due" },
+  bloqueados: {
+    rotulo: "Bloqueados / cancelados",
+    casa: (t) => t.assinaturaStatus === "bloqueada" || t.assinaturaStatus === "cancelada",
+  },
+  trial: { rotulo: "Em trial", casa: (t) => t.assinaturaStatus === "trial" },
+};
+
+function renderizarCobranca() {
+  $("cob-n-todos").textContent = String(tenantsCache.length);
+  $("cob-n-emdia").textContent = String(tenantsCache.filter(FILTROS_COBRANCA.ativa.casa).length);
+  $("cob-n-atraso").textContent = String(tenantsCache.filter(FILTROS_COBRANCA.past_due.casa).length);
+  $("cob-n-bloq").textContent = String(tenantsCache.filter(FILTROS_COBRANCA.bloqueados.casa).length);
+  $("cob-n-trial").textContent = String(tenantsCache.filter(FILTROS_COBRANCA.trial.casa).length);
+
+  const filtro = FILTROS_COBRANCA[filtroCobranca] || FILTROS_COBRANCA.todos;
+  document.querySelectorAll(".cob-filtro").forEach((botao) => {
+    const ativo = botao.dataset.filtro === filtroCobranca;
+    botao.classList.toggle("ativo", ativo);
+    if (ativo) botao.setAttribute("aria-pressed", "true");
+    else botao.removeAttribute("aria-pressed");
+  });
+  $("cob-lista-titulo").textContent = filtro.rotulo;
+  preencherListaCobranca(
+    "cob-lista-filtrada",
+    tenantsCache.filter(filtro.casa),
+    "Nenhum provedor nesta situação.",
+  );
+
+  const atrasados = tenantsCache.filter(FILTROS_COBRANCA.past_due.casa);
+  const badge = $("badge-cobranca");
+  badge.hidden = !atrasados.length;
+  badge.textContent = String(atrasados.length);
+}
+
+document.querySelectorAll(".cob-filtro").forEach((botao) => {
+  botao.addEventListener("click", () => {
+    filtroCobranca = botao.dataset.filtro || "todos";
+    renderizarCobranca();
+  });
+});
+
+// ---- cards do dashboard levam aos dados que mostram ----
+function tornarCardClicavel(el, aoClicar) {
+  if (!el) return;
+  el.classList.add("metrica-clicavel");
+  el.setAttribute("role", "button");
+  el.tabIndex = 0;
+  el.addEventListener("click", aoClicar);
+  el.addEventListener("keydown", (evento) => {
+    if (evento.key === "Enter" || evento.key === " ") {
+      evento.preventDefault();
+      aoClicar();
+    }
+  });
+}
+
+function irParaCobranca(filtro) {
+  filtroCobranca = filtro;
+  // mostrarSecao already renders the Cobrança screen with the chosen filter.
+  mostrarSecao("sec-cobranca");
+}
+
+tornarCardClicavel($("kpi-total").closest(".metrica"), () => mostrarSecao("sec-provedores"));
+tornarCardClicavel($("kpi-emdia").closest(".metrica"), () => irParaCobranca("ativa"));
+tornarCardClicavel($("kpi-atraso").closest(".metrica"), () => irParaCobranca("past_due"));
+tornarCardClicavel($("kpi-bloqueados").closest(".metrica"), () => irParaCobranca("bloqueados"));
+tornarCardClicavel($("kpi-trial").closest(".metrica"), () => irParaCobranca("trial"));
+tornarCardClicavel($("kpi-chamados").closest(".metrica"), () => mostrarSecao("sec-provedores"));
+tornarCardClicavel($("kpi-usuarios").closest(".metrica"), () => mostrarSecao("sec-usuarios"));
+tornarCardClicavel($("kpi-fotos").closest(".metrica"), () => mostrarSecao("sec-provedores"));
+tornarCardClicavel($("kpi-servicos-ok").closest(".metrica"), () => mostrarSecao("sec-saude"));
+
+async function carregarEventosGateway() {
+  const ul = $("cob-eventos");
+  try {
+    const d = await lerJson(await fetch("/api/admin/integracoes"));
+    ul.innerHTML = "";
+    const eventos = d.asaas.eventos || [];
+    if (!eventos.length) {
+      ul.appendChild(itemVazio("Nenhum evento de gateway recebido ainda."));
+      return;
+    }
+    for (const ev of eventos) {
+      const li = document.createElement("li");
+      li.className = "admin-item";
+      const main = document.createElement("div");
+      main.className = "admin-item-main";
+      const titulo = document.createElement("div");
+      titulo.className = "admin-item-titulo";
+      const nome = document.createElement("span");
+      nome.textContent = ev.eventId;
+      const g = document.createElement("span");
+      g.className = "badge";
+      g.textContent = ev.gateway;
+      titulo.append(nome, g);
+      const meta = document.createElement("div");
+      meta.className = "admin-item-meta";
+      meta.textContent =
+        new Date(ev.recebidoEm).toLocaleString("pt-BR") +
+        (ev.tenantId ? ` · provedor ${ev.tenantId}` : "");
+      main.append(titulo, meta);
+      li.appendChild(main);
+      ul.appendChild(li);
+    }
+  } catch (e) {
+    ul.innerHTML = "";
+    ul.appendChild(itemVazio(`Eventos indisponíveis: ${e.message || ""}`));
+  }
+}
+
+$("btn-cobranca").addEventListener("click", async () => {
+  await carregarTenants();
+  await carregarEventosGateway();
+});
+
+// ---- ações de cobrança dentro da configuração do provedor ----
 async function acaoCobranca(url, corpo, mensagem) {
   erroAdmin("");
+  const id = $("adm-id").value;
   try {
     await lerJson(await fetch(url, {
       method: "POST",
@@ -455,26 +792,58 @@ async function acaoCobranca(url, corpo, mensagem) {
     okAdmin(mensagem);
     await carregarTenants();
     await carregarDashboard();
-    if ($("cob-id").value) selecionarCobranca(Number($("cob-id").value));
+    const t = tenantsCache.find((x) => String(x.id) === id);
+    if (t) abrirConfig(t);
   } catch (e) { erroAdmin(e.message); }
 }
 
-$("form-cobranca").addEventListener("submit", async (evento) => {
-  evento.preventDefault();
-  const id = $("cob-id").value;
+$("cob-salvar").addEventListener("click", () => {
   const expira = $("cob-expira").value;
-  await acaoCobranca(`/api/admin/tenants/${id}/cobranca`, {
+  acaoCobranca(`/api/admin/tenants/${$("adm-id").value}/cobranca`, {
     plano: $("cob-plano").value.trim(),
     status: $("cob-status").value,
     expiraEm: expira ? new Date(expira).toISOString() : null,
   }, "Cobrança salva.");
 });
 $("cob-bloquear").addEventListener("click", () =>
-  acaoCobranca(`/api/admin/tenants/${$("cob-id").value}/bloquear`, {}, "Acesso bloqueado."));
+  acaoCobranca(`/api/admin/tenants/${$("adm-id").value}/bloquear`, {}, "Acesso bloqueado."));
 $("cob-desbloquear").addEventListener("click", () =>
-  acaoCobranca(`/api/admin/tenants/${$("cob-id").value}/desbloquear`, {}, "Acesso desbloqueado."));
+  acaoCobranca(`/api/admin/tenants/${$("adm-id").value}/desbloquear`, {}, "Acesso desbloqueado."));
 $("cob-trial").addEventListener("click", () =>
-  acaoCobranca(`/api/admin/tenants/${$("cob-id").value}/trial`, { dias: 14 }, "Trial de 14 dias aberto."));
+  acaoCobranca(`/api/admin/tenants/${$("adm-id").value}/trial`, { dias: 14 }, "Trial de 14 dias aberto."));
+
+$("asaas-criar").addEventListener("click", async () => {
+  const id = $("adm-id").value;
+  erroAdmin("");
+  try {
+    const dados = await lerJson(await fetch(`/api/admin/tenants/${id}/assinatura`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        valor: Number($("asaas-valor").value),
+        vencimento: $("asaas-vencimento").value,
+        formaPagamento: $("asaas-forma").value,
+        email: $("asaas-email").value.trim(),
+        cpfCnpj: $("asaas-documento").value.trim(),
+      }),
+    }));
+    okAdmin("Assinatura criada no Asaas.");
+    await carregarTenants();
+    const t = tenantsCache.find((x) => String(x.id) === id);
+    if (t) abrirConfig(t);
+    const p = $("asaas-resultado");
+    p.hidden = false;
+    p.textContent = `Assinatura criada: ${dados.gatewayAssinaturaId}. `;
+    if (dados.linkPagamento) {
+      const a = document.createElement("a");
+      a.href = dados.linkPagamento;
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.textContent = "Abrir link de pagamento";
+      p.appendChild(a);
+    }
+  } catch (e) { erroAdmin(e.message); }
+});
 
 // ---- usuários dos provedores: lista primeiro, formulário ao clicar ----
 async function carregarUsuariosDoProvedor() {

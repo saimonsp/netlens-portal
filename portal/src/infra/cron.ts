@@ -1,10 +1,13 @@
 import type { Env } from "../env";
 import {
   limparChamadosAntigos,
+  limparEventosGatewayAntigos,
   limparRegistrosCampoAntigos,
   registrarMetricasDiarias,
 } from "../limpeza";
 import { aplicarBloqueios } from "../application/assinatura";
+import { reconciliarAssinaturasAsaas } from "../application/reconciliacao-asaas";
+import { resolverConfigAsaas } from "./asaas-client";
 import { executarAutomacoes } from "../application/automacoes";
 import {
   finalizarConfirmacoesExpiradas,
@@ -98,6 +101,19 @@ export async function executarCron(env: Env, agora: Date): Promise<ResultadoCron
     }
   } catch (e) {
     console.error("cron assinaturas: erro", e);
+  }
+
+  try {
+    const reconciliados = await reconciliarAssinaturasAsaas(
+      env.DB,
+      await resolverConfigAsaas(env),
+      agora,
+    );
+    if (reconciliados > 0) {
+      console.log(`cron assinaturas: ${reconciliados} reconciliado(s) com o Asaas`);
+    }
+  } catch (e) {
+    console.error("cron assinaturas reconciliacao: erro", e);
   }
 
   try {
@@ -196,8 +212,9 @@ export async function executarCron(env: Env, agora: Date): Promise<ResultadoCron
       limpezaTotal.registrosCampoRemovidos += campo.registrosRemovidos;
       limpezaTotal.fotosCampoRemovidas += campo.fotosRemovidas;
     }
+    const eventosRemovidos = await limparEventosGatewayAntigos(env.DB, agora);
     console.log(
-      `cron limpeza: ${limpezaTotal.chamadosRemovidos} chamado(s), ${limpezaTotal.fotosRemovidas} foto(s)/anexo(s), ${limpezaTotal.registrosCampoRemovidos} registro(s) de campo (${limpezaTotal.fotosCampoRemovidas} foto(s)) removidos`,
+      `cron limpeza: ${limpezaTotal.chamadosRemovidos} chamado(s), ${limpezaTotal.fotosRemovidas} foto(s)/anexo(s), ${limpezaTotal.registrosCampoRemovidos} registro(s) de campo (${limpezaTotal.fotosCampoRemovidas} foto(s)), ${eventosRemovidos} evento(s) de gateway removidos`,
     );
     resultado.limpeza = limpezaTotal;
   } catch (e) {

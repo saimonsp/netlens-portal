@@ -40,13 +40,17 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
           <span>Cobrança</span><span class="aba-badge" id="badge-cobranca" hidden>0</span>
         </button>
+        <button type="button" class="menu-item" data-alvo="sec-integracoes" data-titulo="Integrações">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/><path d="M7 7h10v5a5 5 0 0 1-5 5 5 5 0 0 1-5-5z"/><path d="M12 17v4"/></svg>
+          <span>Integrações</span>
+        </button>
         <button type="button" class="menu-item" data-alvo="sec-usuarios" data-titulo="Usuários admin">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
           <span>Usuários admin</span>
         </button>
         <button type="button" class="menu-item" data-alvo="sec-saude" data-titulo="Saúde">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-          <span>Saúde</span>
+          <span>Saúde</span><span class="aba-badge" id="badge-saude" hidden>0</span>
         </button>
       </nav>
 
@@ -101,6 +105,12 @@
           </div>
         </div>
 
+        <button type="button" id="alerta-saude" class="alerta-saude" hidden>
+          <span class="alerta-saude-icone" aria-hidden="true">⚠</span>
+          <span id="alerta-saude-texto"></span>
+          <span class="alerta-saude-acao">Ver saúde →</span>
+        </button>
+
         <div class="metricas">
           <div class="metrica metrica-principal">
             <span class="metrica-icone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 21v-4h6v4M8 7h2M8 11h2M14 7h2M14 11h2"/></svg></span>
@@ -142,13 +152,19 @@
             <span class="metrica-icone neutro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
             <span class="metrica-numero" id="kpi-usuarios">—</span>
             <span class="metrica-rotulo">Usuários</span>
-            <span class="metrica-sub">em todos os provedores</span>
+            <span class="metrica-sub" id="kpi-usuarios-sub">em todos os provedores</span>
           </div>
           <div class="metrica">
             <span class="metrica-icone neutro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></span>
             <span class="metrica-numero" id="kpi-fotos">—</span>
             <span class="metrica-rotulo">Fotos guardadas</span>
             <span class="metrica-sub" id="kpi-fotos-sub">—</span>
+          </div>
+          <div class="metrica">
+            <span class="metrica-icone ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span>
+            <span class="metrica-numero ok" id="kpi-servicos-ok">—</span>
+            <span class="metrica-rotulo">Serviços saudáveis</span>
+            <span class="metrica-sub" id="kpi-servicos-ruins">—</span>
           </div>
         </div>
 
@@ -256,50 +272,159 @@
             <div class="admin-acoes-form">
               <button type="submit" class="botao-gradiente">Salvar configuração</button>
             </div>
+
+            <fieldset class="grupo-config">
+              <legend>Cobrança deste provedor</legend>
+              <p class="chamado-meta" id="cob-gateway">—</p>
+              <div class="coleta-form">
+                <label class="campo">Plano
+                  <input type="text" id="cob-plano" maxlength="40" autocomplete="off" placeholder="basico">
+                </label>
+                <label class="campo">Status da assinatura
+                  <select id="cob-status">
+                    <option value="trial">trial</option>
+                    <option value="ativa">ativa</option>
+                    <option value="past_due">past_due (em atraso)</option>
+                    <option value="bloqueada">bloqueada</option>
+                    <option value="cancelada">cancelada</option>
+                  </select>
+                </label>
+                <label class="campo">Expira em (vazio = sem expiração)
+                  <input type="datetime-local" id="cob-expira">
+                </label>
+              </div>
+              <div class="admin-acoes-form">
+                <button type="button" id="cob-salvar" class="secundario">Salvar cobrança</button>
+                <button type="button" id="cob-bloquear" class="secundario">Bloquear acesso</button>
+                <button type="button" id="cob-desbloquear" class="secundario">Desbloquear</button>
+                <button type="button" id="cob-trial" class="secundario">Trial 14 dias</button>
+              </div>
+
+              <h4>Assinatura no Asaas</h4>
+              <div class="coleta-form">
+                <label class="campo">Valor mensal (R$)
+                  <input type="number" id="asaas-valor" min="1" max="100000" step="0.01">
+                </label>
+                <label class="campo">Primeiro vencimento
+                  <input type="date" id="asaas-vencimento">
+                </label>
+                <label class="campo">Forma de pagamento
+                  <select id="asaas-forma">
+                    <option value="UNDEFINED">Cliente escolhe na fatura</option>
+                    <option value="PIX">Pix</option>
+                    <option value="BOLETO">Boleto</option>
+                    <option value="CREDIT_CARD">Cartão de crédito</option>
+                  </select>
+                </label>
+                <label class="campo">E-mail do cliente no Asaas
+                  <input type="email" id="asaas-email" maxlength="120" autocomplete="off">
+                </label>
+                <label class="campo">CPF/CNPJ (exigido pelo Asaas em alguns casos)
+                  <input type="text" id="asaas-documento" maxlength="20" inputmode="numeric" autocomplete="off" placeholder="só números">
+                </label>
+              </div>
+              <div class="admin-acoes-form">
+                <button type="button" id="asaas-criar" class="secundario">Criar assinatura no Asaas</button>
+              </div>
+              <p class="chamado-meta" id="asaas-resultado" hidden></p>
+            </fieldset>
           </form>
         </section>
       </section>
 
-      <!-- ============ COBRANÇA ============ -->
-      <section id="sec-cobranca" aria-label="Cobrança e bloqueio" hidden>
+      <!-- ============ COBRANÇA (visão de pagamentos) ============ -->
+      <section id="sec-cobranca" aria-label="Cobrança e mensalidades" hidden>
         <div class="secao-topo">
           <div>
-            <h2>Cobrança e acesso</h2>
-            <p class="chamado-meta">Escolha um provedor da lista para ajustar plano, mensalidade ou bloquear o acesso.</p>
+            <h2>Cobrança e mensalidades</h2>
+            <p class="chamado-meta">Quem está em dia e quem está em atraso. Ajustes de plano, bloqueio e assinatura ficam em Provedores → Configurar.</p>
           </div>
+          <button type="button" id="btn-cobranca" class="secundario">Atualizar</button>
         </div>
 
-        <ul id="cob-lista" class="admin-lista"></ul>
+        <div class="cob-filtros" role="group" aria-label="Filtrar provedores por situação">
+          <button type="button" class="cob-filtro ativo" data-filtro="todos">
+            <span class="cob-filtro-numero" id="cob-n-todos">0</span>
+            <span class="cob-filtro-rotulo">Todos</span>
+          </button>
+          <button type="button" class="cob-filtro" data-filtro="ativa">
+            <span class="cob-filtro-numero ok" id="cob-n-emdia">0</span>
+            <span class="cob-filtro-rotulo">Em dia</span>
+          </button>
+          <button type="button" class="cob-filtro" data-filtro="past_due">
+            <span class="cob-filtro-numero aviso" id="cob-n-atraso">0</span>
+            <span class="cob-filtro-rotulo">Em atraso</span>
+          </button>
+          <button type="button" class="cob-filtro" data-filtro="bloqueados">
+            <span class="cob-filtro-numero erro" id="cob-n-bloq">0</span>
+            <span class="cob-filtro-rotulo">Bloqueados/cancelados</span>
+          </button>
+          <button type="button" class="cob-filtro" data-filtro="trial">
+            <span class="cob-filtro-numero" id="cob-n-trial">0</span>
+            <span class="cob-filtro-rotulo">Em trial</span>
+          </button>
+        </div>
 
-        <section class="cartao" id="wrap-cobranca" hidden>
-          <form id="form-cobranca">
-            <div class="admin-form-cabecalho">
-              <h3 id="cob-titulo">Cobrança</h3>
-              <button type="button" class="secundario" id="btn-cancelar-cobranca">Cancelar</button>
-            </div>
-            <input type="hidden" id="cob-id">
-            <label class="campo">Plano
-              <input type="text" id="cob-plano" maxlength="40" autocomplete="off" placeholder="basico">
+        <section class="cartao">
+          <h3 id="cob-lista-titulo">Todos os provedores</h3>
+          <ul id="cob-lista-filtrada" class="admin-lista"></ul>
+        </section>
+        <section class="cartao">
+          <h3>Últimos eventos do gateway</h3>
+          <p class="chamado-meta">Pagamentos e mudanças de assinatura recebidos do Asaas.</p>
+          <ul id="cob-eventos" class="admin-lista"></ul>
+        </section>
+
+        <section class="cartao" id="wrap-historico" hidden>
+          <div class="admin-form-cabecalho">
+            <h3 id="hist-titulo">Histórico de pagamentos</h3>
+            <button type="button" id="btn-fechar-historico" class="secundario">Fechar</button>
+          </div>
+          <p class="chamado-meta" id="hist-resumo">Carregando…</p>
+          <h4>Cobranças no Asaas</h4>
+          <ul id="hist-cobrancas" class="admin-lista"></ul>
+          <h4>Eventos recebidos (webhook)</h4>
+          <ul id="hist-eventos" class="admin-lista"></ul>
+        </section>
+      </section>
+
+      <!-- ============ INTEGRAÇÕES ============ -->
+      <section id="sec-integracoes" aria-label="Integrações da plataforma" hidden>
+        <div class="secao-topo">
+          <div>
+            <h2>Integrações</h2>
+            <p class="chamado-meta">Saúde e dados dos serviços externos. O que é salvo aqui tem precedência sobre as variáveis do Worker.</p>
+          </div>
+          <button type="button" id="btn-integracoes" class="secundario">Recarregar</button>
+        </div>
+
+        <section class="cartao">
+          <h3>Asaas <span id="int-asaas-ambiente" class="badge">—</span></h3>
+          <p class="chamado-meta" id="int-asaas-resumo">Carregando…</p>
+          <p class="chamado-meta">URL do webhook no Asaas: <code id="int-webhook-url">—</code></p>
+          <form id="form-integracoes">
+            <label class="campo">URL da API
+              <input type="url" id="int-api-url" placeholder="https://api-sandbox.asaas.com/v3" autocomplete="off">
             </label>
-            <label class="campo">Status da assinatura
-              <select id="cob-status">
-                <option value="trial">trial</option>
-                <option value="ativa">ativa</option>
-                <option value="past_due">past_due (em atraso)</option>
-                <option value="bloqueada">bloqueada</option>
-                <option value="cancelada">cancelada</option>
-              </select>
+            <label class="campo">API key (em branco = manter a atual)
+              <input type="password" id="int-api-key" autocomplete="new-password" placeholder="••••">
             </label>
-            <label class="campo">Expira em (vazio = sem expiração)
-              <input type="datetime-local" id="cob-expira">
+            <label class="campo">Token do webhook Asaas (em branco = manter)
+              <input type="password" id="int-webhook-token" autocomplete="new-password" placeholder="••••">
+            </label>
+            <label class="chamado-meta" style="display:flex;gap:.5rem;align-items:center">
+              <input type="checkbox" id="int-limpar"> Remover valores salvos no painel (volta a usar as variáveis do Worker)
             </label>
             <div class="admin-acoes-form">
-              <button type="submit" class="botao-gradiente">Salvar cobrança</button>
-              <button type="button" id="cob-bloquear" class="secundario">Bloquear acesso</button>
-              <button type="button" id="cob-desbloquear" class="secundario">Desbloquear</button>
-              <button type="button" id="cob-trial" class="secundario">Trial 14 dias</button>
+              <button type="submit" class="botao-gradiente">Salvar integração</button>
+              <button type="button" id="int-testar" class="secundario">Testar conexão</button>
             </div>
           </form>
+        </section>
+
+        <section class="cartao">
+          <h3>Outras integrações</h3>
+          <p class="chamado-meta">E-mail, WhatsApp, coletor de equipamentos e webhook por provedor ficam em Provedores → Configurar. Google e demais segredos do Worker são variáveis de ambiente.</p>
         </section>
       </section>
 
@@ -370,7 +495,9 @@
           <button type="button" id="btn-saude" class="secundario">Verificar saúde</button>
         </div>
         <section class="cartao">
-          <p id="admin-saude" role="status">Verificando…</p>
+          <p class="chamado-meta">Backend, banco, armazenamento, frontend, integrações e Cron.</p>
+          <ul id="saude-servicos" class="saude-grid"></ul>
+          <p id="admin-saude" class="chamado-meta" role="status">Verificando…</p>
         </section>
       </section>
     </div>

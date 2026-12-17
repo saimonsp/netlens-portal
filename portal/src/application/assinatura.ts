@@ -3,6 +3,7 @@ import {
   atualizarStatusAssinatura,
   buscarTenantPorId,
   listarTenantsAtivos,
+  registrarEventoGateway,
   type TenantRow,
 } from "../infra/tenant-repository";
 
@@ -32,6 +33,8 @@ export interface TenantAssinatura {
   assinaturaStatus: string;
   trialTerminaEm: string | null;
   assinaturaExpiraEm: string | null;
+  /** Instante do último evento de gateway aplicado (proteção contra evento velho). */
+  gatewayEventoEm?: string | null;
 }
 
 export function doTenantRow(t: TenantRow): TenantAssinatura {
@@ -40,6 +43,7 @@ export function doTenantRow(t: TenantRow): TenantAssinatura {
     assinaturaStatus: t.assinatura_status,
     trialTerminaEm: t.trial_termina_em,
     assinaturaExpiraEm: t.assinatura_expira_em,
+    gatewayEventoEm: t.gateway_evento_em,
   };
 }
 
@@ -94,15 +98,30 @@ export async function aplicarBloqueios(db: D1Database, agora: Date): Promise<num
 
 type Falha = { ok: false; status: number; erro: string };
 
+export interface ResultadoWebhookAssinatura {
+  ok: true;
+  tenantId: number;
+  status: StatusAssinatura;
+  /** Evento já processado antes (idempotência por id do gateway). */
+  duplicado?: boolean;
+  /** Evento mais antigo que o último aplicado ao tenant (entrega fora de ordem). */
+  ignorado?: boolean;
+}
+
 /**
  * Webhook do gateway (segredo conferido no handler). Payload esperado:
- * { tenantId, status, assinaturaExpiraEm?, gatewayAssinaturaId? }.
- * Campos omitidos mantêm o valor atual (COALESCE no SQL).
+ * { tenantId, status, assinaturaExpiraEm?, gatewayAssinaturaId?,
+ *   gateway?, eventId?, ocorridoEm? }.
+ *
+ * Campos omitidos mantêm o valor atual (COALESCE no SQL). Com `eventId`,
+ * o evento é registrado antes de processar: reentrega vira `duplicado`.
+ * Com `ocorridoEm`, um evento mais velho que o último aplicado é
+ * descartado (`ignorado`) — gateways não garantem ordem de entrega.
  */
 export async function processarWebhookAssinatura(
   db: D1Database,
   corpo: unknown,
-): Promise<{ ok: true; tenantId: number; status: StatusAssinatura } | Falha> {
+): Promise<ResultadoWebhookAssinatura | Falha> {
   const dados = (corpo ?? {}) as Record<string, unknown>;
   const tenantId = Number(dados.tenantId);
   if (!Number.isInteger(tenantId) || tenantId < 1) {
@@ -124,15 +143,64 @@ export async function processarWebhookAssinatura(
     typeof dados.gatewayAssinaturaId === "string" && dados.gatewayAssinaturaId.trim()
       ? dados.gatewayAssinaturaId.trim().slice(0, 120)
       : null;
+  const gateway =
+    typeof dados.gateway === "string" && dados.gateway.trim()
+      ? dados.gateway.trim().toLowerCase().slice(0, 40)
+      : "interno";
+  const eventId =
+    typeof dados.eventId === "string" && dados.eventId.trim()
+      ? dados.eventId.trim().slice(0, 120)
+      : null;
+  let ocorridoEm: string | null = null;
+  if (dados.ocorridoEm !== undefined && dados.ocorridoEm !== null && dados.ocorridoEm !== "") {
+    if (
+      typeof dados.ocorridoEm !== "string" ||
+      Number.isNaN(new Date(dados.ocorridoEm).getTime())
+    ) {
+      return { ok: false, status: 400, erro: "ocorridoEm inválido." };
+    }
+    ocorridoEm = new Date(dados.ocorridoEm).toISOString();
+  }
 
   const tenant = await buscarTenantPorId(db, tenantId);
   if (!tenant) return { ok: false, status: 404, erro: "Tenant não encontrado." };
+
+  const agora = new Date().toISOString();
+  if (eventId) {
+    const novo = await registrarEventoGateway(db, {
+      gateway,
+      eventId,
+      tenantId,
+      recebidoEm: agora,
+    });
+    if (!novo) {
+      return {
+        ok: true,
+        tenantId,
+        status: tenant.assinatura_status as StatusAssinatura,
+        duplicado: true,
+      };
+    }
+  }
+  if (
+    ocorridoEm &&
+    tenant.gateway_evento_em &&
+    new Date(tenant.gateway_evento_em).getTime() > new Date(ocorridoEm).getTime()
+  ) {
+    return {
+      ok: true,
+      tenantId,
+      status: tenant.assinatura_status as StatusAssinatura,
+      ignorado: true,
+    };
+  }
 
   await atualizarAssinaturaCompleta(db, tenantId, {
     status: status as StatusAssinatura,
     assinaturaExpiraEm,
     gatewayAssinaturaId: gatewayId,
-    agora: new Date().toISOString(),
+    gatewayEventoEm: ocorridoEm,
+    agora,
   });
   return { ok: true, tenantId, status: status as StatusAssinatura };
 }
