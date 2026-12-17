@@ -63,6 +63,18 @@ export async function buscarTenantPorId(
     .first<TenantRow>();
 }
 
+/** Tenant dono de uma assinatura no gateway (fallback do webhook sem externalReference). */
+export async function buscarTenantPorGatewayAssinaturaId(
+  db: D1Database,
+  gatewayAssinaturaId: string,
+): Promise<TenantRow | null> {
+  if (!gatewayAssinaturaId) return null;
+  return db
+    .prepare(`SELECT ${COLUNAS} FROM tenants WHERE gateway_assinatura_id = ?`)
+    .bind(gatewayAssinaturaId)
+    .first<TenantRow>();
+}
+
 export async function listarTenantsAtivos(db: D1Database): Promise<TenantRow[]> {
   const { results } = await db
     .prepare(`SELECT ${COLUNAS} FROM tenants WHERE ativo = 1 ORDER BY id`)

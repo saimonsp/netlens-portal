@@ -112,6 +112,8 @@ Nos dois: `tenantId` viaja como `externalReference` (Asaas) ou
 
 ## 7. Recomendação
 
+> ✅ **Aceita pelo dono em 2026-12-17: Asaas é o gateway do NetLens.**
+
 **Asaas como gateway principal da operação brasileira**, pelos motivos:
 
 - Pix e boleto são o normal para provedores pequenos, e o Asaas os cobre
@@ -145,8 +147,12 @@ bloqueio por cron de 3 dias de graça já cobre a falta de dunning.
    + coluna `tenants.gateway_evento_em`); o webhook interno aceita
    `gateway`/`eventId`/`ocorridoEm` e descarta reentrega (`duplicado`) e
    evento fora de ordem (`ignorado`).
-2. Adaptador `src/http/assinatura-asaas.ts`: valida `asaas-access-token`,
-   mapeia eventos (§5), chama o caso de uso com idempotência.
+2. ✅ **Feito em 2026-12-17:** adaptador `src/http/assinatura-asaas.ts`
+   (`POST /api/assinaturas/webhook/asaas`, header `asaas-access-token` =
+   `ASAAS_WEBHOOK_TOKEN`, fail-closed) + mapeamento puro em
+   `src/application/assinatura-asaas.ts` (§5), com fallback de tenant por
+   `gateway_assinatura_id`; smoke local cobriu 401, pagamento→ativa,
+   reentrega→duplicado, evento velho→ignorado e evento não mapeado→200.
 3. Tela do tenant (Admin → Cobrança) para criar a assinatura no gateway
    e mostrar o link de pagamento/boleto/QR Pix.
 4. Reconciliação diária no Cron.

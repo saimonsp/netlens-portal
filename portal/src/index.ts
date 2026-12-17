@@ -109,6 +109,7 @@ import {
   responderPortal,
 } from "./http/portal";
 import { webhookAssinatura } from "./http/assinatura";
+import { webhookAsaas } from "./http/assinatura-asaas";
 import {
   contextoContrato,
   decidirCampo,
@@ -530,6 +531,9 @@ export default {
     // ---- Webhook de assinaturas (gateway; segredo próprio) ----
     if (pathname === "/api/assinaturas/webhook" && request.method === "POST") {
       return webhookAssinatura(request, env);
+    }
+    if (pathname === "/api/assinaturas/webhook/asaas" && request.method === "POST") {
+      return webhookAsaas(request, env);
     }
 
     // ---- Alvos de medição do teste de velocidade (mesma origem) ----

@@ -66,7 +66,7 @@ Conferido nesta sessão — não assuma sem reconferir (`git status`, porta, tes
 
 | Decisão | Fase | Estado |
 |---|---|---|
-| Gateway de pagamento (Stripe/Asaas/outro), planos, trial e período de graça do bloqueio | E | ⏳ pendente — não presumir; comparativo preparado em 2026-12-17: `portal/docs/comparativo-gateways.md` (recomendação: Asaas primeiro, Stripe como adaptador opcional) |
+| Gateway de pagamento (Stripe/Asaas/outro), planos, trial e período de graça do bloqueio | E | ✅ gateway decidido 2026-12-17: **Asaas** (adaptador `src/http/assinatura-asaas.ts`; comparativo em `portal/docs/comparativo-gateways.md`). Preço do plano, trial e graça seguem configuráveis/pendentes de definição comercial |
 | E-mail único global ou único por tenant; slug/domínio por tenant | D | ✅ decidido 2026-12-14: **único por tenant**; **sem slug agora** (tenant pelo usuário/token; slug/domínio só na Fase F) |
 | Cloudflare Access: vira camada opcional/legada ou sai? Hoje protege produção; o login próprio (0009) já é a identidade principal em dev | D | ✅ decidido 2026-12-14: **opcional por tenant** (`tenants.access_ativo`, padrão desligado); login próprio é a identidade principal — nunca ligar `DEV_MODE` em prod |
 | Papéis do fluxo de aprovação em campo (quem aprova/rejeita) | E | ✅ MVP 2026-12-14: atendente/admin logado aprova (técnico usa a mesma conta); papel dedicado fica para depois |
