@@ -3106,6 +3106,24 @@ async function carregarGrupos() {
   }
 }
 
+// Mensagens de validação nativas do navegador em pt-BR (o navegador pode
+// estar em inglês; o app é pt-BR).
+document
+  .querySelectorAll("input[required], select[required], textarea[required]")
+  .forEach((el) => {
+    el.addEventListener("invalid", () => {
+      el.setCustomValidity(
+        el.validity.valueMissing
+          ? "Preencha este campo."
+          : el.validity.typeMismatch
+            ? "Valor inválido para este campo."
+            : "Valor inválido.",
+      );
+    });
+    el.addEventListener("input", () => el.setCustomValidity(""));
+    el.addEventListener("change", () => el.setCustomValidity(""));
+  });
+
 // ---- categorias e base de conhecimento (configuração do admin) ----
 async function carregarCategoriasAdmin() {
   const ul = $("lista-categorias-admin");

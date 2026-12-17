@@ -6,6 +6,23 @@
 
 const $ = (id) => document.getElementById(id);
 
+// Mensagens de validação nativas do navegador em pt-BR.
+document
+  .querySelectorAll("input[required], select[required], textarea[required]")
+  .forEach((el) => {
+    el.addEventListener("invalid", () => {
+      el.setCustomValidity(
+        el.validity.valueMissing
+          ? "Preencha este campo."
+          : el.validity.typeMismatch
+            ? "Valor inválido para este campo."
+            : "Valor inválido.",
+      );
+    });
+    el.addEventListener("input", () => el.setCustomValidity(""));
+    el.addEventListener("change", () => el.setCustomValidity(""));
+  });
+
 async function lerJson(resp) {
   const corpo = await resp.json().catch(() => ({}));
   if (resp.status === 401) window.location.href = "/login";
