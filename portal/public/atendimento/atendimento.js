@@ -176,12 +176,15 @@
     const n = Number(valor);
     return Number.isFinite(n) ? n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : "\u2014";
   }
+  var eventosLimite = 10;
   async function carregarMinhaAssinatura() {
     const status = $("minha-assinatura-status");
     if (!status) return;
     status.textContent = "";
     try {
-      const dados = await lerJson(await fetch("/atendimento/api/minha-assinatura"));
+      const dados = await lerJson(
+        await fetch(`/atendimento/api/minha-assinatura?eventos=${eventosLimite}`)
+      );
       const a = dados.assinatura;
       const selo = $("minha-assinatura-selo");
       selo.className = `badge ${CLASSE_STATUS[a.status] || ""}`;
@@ -258,7 +261,15 @@
       ulEv.innerHTML = "";
       const eventos = a.eventos || [];
       $("minha-assinatura-eventos-vazio").hidden = eventos.length > 0;
-      for (const ev of eventos.slice(0, 10)) {
+      const btnMais = $("btn-mais-eventos");
+      if (btnMais) {
+        btnMais.hidden = (a.eventosTotal || 0) <= eventos.length;
+        btnMais.onclick = () => {
+          eventosLimite = Math.min(50, eventosLimite + 10);
+          void carregarMinhaAssinatura();
+        };
+      }
+      for (const ev of eventos) {
         const li = document.createElement("li");
         li.textContent = `${formatarData(ev.recebidoEm)} \xB7 ${ev.gateway} \xB7 ${ev.eventId}`;
         ulEv.appendChild(li);

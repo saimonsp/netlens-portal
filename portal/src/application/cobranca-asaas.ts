@@ -13,6 +13,7 @@ import {
 } from "../infra/asaas-client";
 import {
   buscarConfiguracoes,
+  contarEventosGatewayPorTenant,
   listarEventosGatewayPorTenant,
   type EventoGateway,
 } from "../infra/config-repository";
@@ -264,6 +265,8 @@ export interface MinhaAssinatura {
   gatewayAssinaturaId: string | null;
   valorMensal: number | null;
   eventos: EventoGateway[];
+  eventosTotal: number;
+  eventosLimite: number;
   cobrancas: CobrancaAsaas[] | null;
   cobrancasErro: string | null;
 }
@@ -273,6 +276,7 @@ export async function minhaAssinaturaDoTenant(
   db: D1Database,
   cfg: AsaasConfig | null,
   identidade: Identidade | null,
+  opcoes: { eventosLimite?: number | null } = {},
 ): Promise<{ ok: true; assinatura: MinhaAssinatura } | Falha> {
   if (!identidade) return falha(401, "Não autenticado.");
   if (identidade.papel !== "admin") {
@@ -280,7 +284,12 @@ export async function minhaAssinaturaDoTenant(
   }
   const tenant = await buscarTenantPorId(db, identidade.tenantId);
   if (!tenant) return falha(404, "Provedor não encontrado.");
-  const eventos = await listarEventosGatewayPorTenant(db, tenant.id).catch(() => []);
+  const pedido = Number(opcoes.eventosLimite);
+  const eventosLimite = Number.isInteger(pedido) ? Math.min(50, Math.max(10, pedido)) : 10;
+  const [eventos, eventosTotal] = await Promise.all([
+    listarEventosGatewayPorTenant(db, tenant.id, eventosLimite).catch(() => []),
+    contarEventosGatewayPorTenant(db, tenant.id).catch(() => 0),
+  ]);
   let cobrancas: CobrancaAsaas[] | null = null;
   let cobrancasErro: string | null = null;
   if (!tenant.gateway_assinatura_id) {
@@ -305,6 +314,8 @@ export async function minhaAssinaturaDoTenant(
       gatewayAssinaturaId: tenant.gateway_assinatura_id,
       valorMensal: await valorMensalDoPlano(db),
       eventos,
+      eventosTotal,
+      eventosLimite,
       cobrancas,
       cobrancasErro,
     },
