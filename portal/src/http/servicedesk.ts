@@ -445,7 +445,12 @@ export async function coletorTelemetria(request: Request, env: Env): Promise<Res
 export async function minhaAssinatura(request: Request, env: Env): Promise<Response> {
   const identidade = await identidadeAtendente(request, env);
   const cfg = await resolverConfigAsaas(env);
-  const r = await minhaAssinaturaDoTenant(env.DB, cfg, identidade);
+  const url = new URL(request.url);
+  const r = await minhaAssinaturaDoTenant(env.DB, cfg, identidade, {
+    eventosLimite: url.searchParams.get("eventos")
+      ? Number(url.searchParams.get("eventos"))
+      : null,
+  });
   if (!r.ok) return erro(r.status, r.erro);
   return json({ assinatura: r.assinatura });
 }

@@ -7,6 +7,14 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.23.0] - 2026-12-17
+
+### Adicionado
+
+- **Histórico de eventos do gateway com "ver mais":** em Minha
+  assinatura, a lista mostra 10 eventos e o botão carrega mais 10 por vez
+  até 50 (o total vem do servidor; ?eventos= é validado entre 10 e 50).
+
 ## [0.22.0] - 2026-12-17
 
 ### Adicionado

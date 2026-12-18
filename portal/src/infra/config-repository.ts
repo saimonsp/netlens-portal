@@ -57,6 +57,17 @@ export interface EventoGateway {
 }
 
 /** Eventos de gateway de um tenant específico (histórico do provedor). */
+export async function contarEventosGatewayPorTenant(
+  db: D1Database,
+  tenantId: number,
+): Promise<number> {
+  const row = await db
+    .prepare("SELECT COUNT(*) AS n FROM eventos_gateway WHERE tenant_id = ?")
+    .bind(tenantId)
+    .first<{ n: number }>();
+  return row?.n ?? 0;
+}
+
 export async function listarEventosGatewayPorTenant(
   db: D1Database,
   tenantId: number,

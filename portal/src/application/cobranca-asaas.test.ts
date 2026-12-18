@@ -421,3 +421,23 @@ describe("obterPixDaCobranca (2ª via PIX)", () => {
     expect(r).toMatchObject({ ok: true, payload: "00020126PIX", encodedImage: "iVBOR" });
   });
 });
+
+describe("minhaAssinaturaDoTenant — histórico de eventos", () => {
+  it("limita entre 10 e 50 e consulta o total", async () => {
+    const { db, stmts } = dbSelfService();
+    const r = await minhaAssinaturaDoTenant(db, null, ADMIN, { eventosLimite: 999 });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.assinatura.eventosLimite).toBe(50);
+    const sel = stmts.find((s) => s.sql.includes("FROM eventos_gateway"));
+    expect(sel?.binds).toEqual([1, 50]);
+
+    const r2 = await minhaAssinaturaDoTenant(db, null, ADMIN, { eventosLimite: 1 });
+    expect(r2.ok).toBe(true);
+    if (r2.ok) expect(r2.assinatura.eventosLimite).toBe(10);
+
+    const r3 = await minhaAssinaturaDoTenant(db, null, ADMIN, {});
+    expect(r3.ok).toBe(true);
+    if (r3.ok) expect(r3.assinatura.eventosLimite).toBe(10);
+  });
+});
