@@ -369,6 +369,112 @@
     });
   }
 
+  // front/atendimento/integracoes.js
+  async function carregarRegras() {
+    const ul = $("lista-regras");
+    if (!ul) return;
+    try {
+      const dados = await lerJson(await fetch("/atendimento/api/regras-automacao"));
+      ul.innerHTML = "";
+      for (const r of dados.regras || []) {
+        const li = document.createElement("li");
+        li.textContent = `${r.nome} \xB7 ${r.evento} \u2192 ${r.acao}${r.grupoId ? ` (grupo ${r.grupoId})` : ""}${r.ativo ? "" : " (inativa)"}`;
+        ul.appendChild(li);
+      }
+    } catch {
+    }
+  }
+  async function carregarTokens() {
+    const ul = $("lista-tokens");
+    if (!ul) return;
+    try {
+      const dados = await lerJson(await fetch("/atendimento/api/api-tokens"));
+      ul.innerHTML = "";
+      for (const tk of dados.tokens || []) {
+        const li = document.createElement("li");
+        const rot = document.createElement("span");
+        rot.textContent = `${tk.nome} \xB7 ${tk.escopos.join(", ")} \xB7 ${tk.ativo ? "ativo" : "revogado"}${tk.ultimoUsoEm ? ` \xB7 \xFAltimo uso ${formatarData(tk.ultimoUsoEm)}` : ""} `;
+        li.appendChild(rot);
+        if (tk.ativo) {
+          const btnRev = document.createElement("button");
+          btnRev.type = "button";
+          btnRev.className = "secundario";
+          btnRev.textContent = "Revogar";
+          btnRev.addEventListener("click", async () => {
+            try {
+              await lerJson(await fetch(`/atendimento/api/api-tokens/${tk.id}/revogar`, { method: "POST" }));
+              await carregarTokens();
+            } catch (e) {
+              $("token-erro").textContent = e.message;
+            }
+          });
+          li.appendChild(btnRev);
+        }
+        ul.appendChild(li);
+      }
+    } catch {
+    }
+  }
+  function iniciarIntegracoes() {
+    $("form-regra").addEventListener("submit", async (evento) => {
+      evento.preventDefault();
+      $("regra-erro").textContent = "";
+      $("regra-ok").textContent = "";
+      try {
+        await lerJson(
+          await fetch("/atendimento/api/regras-automacao", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              nome: $("regra-nome").value,
+              evento: $("regra-evento").value,
+              acao: $("regra-acao").value,
+              grupoId: $("regra-grupo").value ? Number($("regra-grupo").value) : null
+            })
+          })
+        );
+        $("regra-ok").textContent = "Regra salva.";
+        $("form-regra").reset();
+        await carregarRegras();
+      } catch (e) {
+        $("regra-erro").textContent = e.message;
+      }
+    });
+    $("form-token").addEventListener("submit", async (evento) => {
+      evento.preventDefault();
+      $("token-erro").textContent = "";
+      const escopos = [];
+      if ($("token-ler").checked) escopos.push("chamados:ler");
+      if ($("token-criar").checked) escopos.push("chamados:criar");
+      try {
+        const corpo = await lerJson(
+          await fetch("/atendimento/api/api-tokens", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ nome: $("token-nome").value, escopos })
+          })
+        );
+        $("token-gerado-valor").value = corpo.token;
+        $("token-gerado-box").hidden = false;
+        $("form-token").reset();
+        $("token-ler").checked = true;
+        $("token-criar").checked = true;
+        await carregarTokens();
+      } catch (e) {
+        $("token-erro").textContent = e.message;
+      }
+    });
+    $("btn-copiar-token").addEventListener("click", async () => {
+      const campo = $("token-gerado-valor");
+      campo.select();
+      try {
+        await navigator.clipboard.writeText(campo.value);
+      } catch {
+        document.execCommand("copy");
+      }
+    });
+  }
+
   // front/atendimento/agenda.js
   var abrirDetalheFn = () => {
   };
@@ -3023,108 +3129,6 @@ ${preview.corpo}`;
       $2("eq-erro").textContent = e.message;
     }
   });
-  async function carregarRegras() {
-    const ul = $2("lista-regras");
-    if (!ul) return;
-    try {
-      const dados = await lerJson2(await fetch("/atendimento/api/regras-automacao"));
-      ul.innerHTML = "";
-      for (const r of dados.regras || []) {
-        const li = document.createElement("li");
-        li.textContent = `${r.nome} \xB7 ${r.evento} \u2192 ${r.acao}${r.grupoId ? ` (grupo ${r.grupoId})` : ""}${r.ativo ? "" : " (inativa)"}`;
-        ul.appendChild(li);
-      }
-    } catch {
-    }
-  }
-  $2("form-regra").addEventListener("submit", async (evento) => {
-    evento.preventDefault();
-    $2("regra-erro").textContent = "";
-    $2("regra-ok").textContent = "";
-    try {
-      await lerJson2(
-        await fetch("/atendimento/api/regras-automacao", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            nome: $2("regra-nome").value,
-            evento: $2("regra-evento").value,
-            acao: $2("regra-acao").value,
-            grupoId: $2("regra-grupo").value ? Number($2("regra-grupo").value) : null
-          })
-        })
-      );
-      $2("regra-ok").textContent = "Regra salva.";
-      $2("form-regra").reset();
-      await carregarRegras();
-    } catch (e) {
-      $2("regra-erro").textContent = e.message;
-    }
-  });
-  async function carregarTokens() {
-    const ul = $2("lista-tokens");
-    if (!ul) return;
-    try {
-      const dados = await lerJson2(await fetch("/atendimento/api/api-tokens"));
-      ul.innerHTML = "";
-      for (const tk of dados.tokens || []) {
-        const li = document.createElement("li");
-        const rot = document.createElement("span");
-        rot.textContent = `${tk.nome} \xB7 ${tk.escopos.join(", ")} \xB7 ${tk.ativo ? "ativo" : "revogado"}${tk.ultimoUsoEm ? ` \xB7 \xFAltimo uso ${formatarData2(tk.ultimoUsoEm)}` : ""} `;
-        li.appendChild(rot);
-        if (tk.ativo) {
-          const btnRev = document.createElement("button");
-          btnRev.type = "button";
-          btnRev.className = "secundario";
-          btnRev.textContent = "Revogar";
-          btnRev.addEventListener("click", async () => {
-            try {
-              await lerJson2(await fetch(`/atendimento/api/api-tokens/${tk.id}/revogar`, { method: "POST" }));
-              await carregarTokens();
-            } catch (e) {
-              $2("token-erro").textContent = e.message;
-            }
-          });
-          li.appendChild(btnRev);
-        }
-        ul.appendChild(li);
-      }
-    } catch {
-    }
-  }
-  $2("form-token").addEventListener("submit", async (evento) => {
-    evento.preventDefault();
-    $2("token-erro").textContent = "";
-    const escopos = [];
-    if ($2("token-ler").checked) escopos.push("chamados:ler");
-    if ($2("token-criar").checked) escopos.push("chamados:criar");
-    try {
-      const corpo = await lerJson2(
-        await fetch("/atendimento/api/api-tokens", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ nome: $2("token-nome").value, escopos })
-        })
-      );
-      $2("token-gerado-valor").value = corpo.token;
-      $2("token-gerado-box").hidden = false;
-      $2("form-token").reset();
-      $2("token-ler").checked = true;
-      $2("token-criar").checked = true;
-      await carregarTokens();
-    } catch (e) {
-      $2("token-erro").textContent = e.message;
-    }
-  });
-  $2("btn-copiar-token").addEventListener("click", async () => {
-    const campo = $2("token-gerado-valor");
-    campo.select();
-    try {
-      await navigator.clipboard.writeText(campo.value);
-    } catch {
-      document.execCommand("copy");
-    }
-  });
   $2("btn-reabrir").addEventListener("click", async () => {
     $2("reabrir-erro").textContent = "";
     if (chamadoAtualId === null) return;
@@ -4046,6 +4050,7 @@ ${preview.corpo}`;
     });
     refletir();
   })();
+  iniciarIntegracoes();
   carregarLista();
   processarRota();
 })();

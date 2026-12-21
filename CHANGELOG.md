@@ -7,6 +7,15 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.24.4] - 2026-12-21
+
+### Alterado
+
+- **Refatoração do front:** as telas de Automações e Tokens de API saíram
+  do `main.js` para `front/atendimento/integracoes.js` (módulo ES com
+  `iniciarIntegracoes()`), seguindo o padrão de agenda/analytics/
+  assinatura. Sem mudança de comportamento.
+
 ## [0.24.3] - 2026-12-21
 
 ### Corrigido
