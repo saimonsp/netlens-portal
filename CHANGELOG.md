@@ -7,6 +7,15 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.24.5] - 2026-12-21
+
+### Alterado
+
+- **Refatoração do front:** os formulários de usuário e grupo e a lista
+  de grupos saíram do `main.js` para `front/atendimento/usuarios.js`
+  (módulo ES com `iniciarUsuarios({ carregarGrupos, carregarUsuarios })`).
+  Sem mudança de comportamento.
+
 ## [0.24.4] - 2026-12-21
 
 ### Alterado
