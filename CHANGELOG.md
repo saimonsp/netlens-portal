@@ -7,6 +7,26 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.25.0] - 2026-12-21
+
+### Adicionado
+
+- **Editar e excluir categorias:** na tela Categorias do administrador,
+  cada item ganhou **Editar** (preenche o formulário, que passa a
+  "Salvar alterações" com opção de cancelar) e **Excluir** (com diálogo
+  de confirmação estilizado). Novos endpoints
+  `POST /atendimento/api/categorias/:id/atualizar` e `/:id/excluir`,
+  restritos ao admin do provedor e isolados por tenant (404 fora dele);
+  a listagem passou a devolver o `id` de cada categoria. +2 testes.
+
+### Alterado
+
+- **Refatoração do front:** o wizard de novo chamado (passos, resumo,
+  e-mail e link gerado) saiu do `main.js` para
+  `front/atendimento/wizard.js`; helpers compartilhados
+  (`textoTecnologia`) foram para `ui.js`. O `main.js` chega a 2.765
+  linhas (eram 3.636 no início do ciclo).
+
 ## [0.24.10] - 2026-12-21
 
 ### Corrigido

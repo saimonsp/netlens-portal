@@ -6,6 +6,10 @@ export function formatarData(iso) {
   return new Date(iso).toLocaleString("pt-BR");
 }
 
+export function textoTecnologia(t) {
+  return t === "radio" ? "Rádio" : "Fibra";
+}
+
 export async function lerJson(resposta) {
   const corpo = await resposta.json().catch(() => ({}));
   if (!resposta.ok) {

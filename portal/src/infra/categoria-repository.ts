@@ -34,3 +34,28 @@ export async function inserirCategoria(
     .run();
   return Number(inserido.meta.last_row_id);
 }
+
+export async function atualizarCategoria(
+  db: D1Database,
+  dados: { tenantId: number; id: number; categoria: string; subcategoria: string },
+): Promise<boolean> {
+  const r = await db
+    .prepare(
+      "UPDATE categorias_tenant SET categoria = ?, subcategoria = ? WHERE id = ? AND tenant_id = ? AND ativo = 1",
+    )
+    .bind(dados.categoria, dados.subcategoria, dados.id, dados.tenantId)
+    .run();
+  return (r.meta.changes ?? 0) > 0;
+}
+
+export async function excluirCategoria(
+  db: D1Database,
+  tenantId: number,
+  id: number,
+): Promise<boolean> {
+  const r = await db
+    .prepare("DELETE FROM categorias_tenant WHERE id = ? AND tenant_id = ?")
+    .bind(id, tenantId)
+    .run();
+  return (r.meta.changes ?? 0) > 0;
+}

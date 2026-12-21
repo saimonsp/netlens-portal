@@ -3,7 +3,9 @@ import {
   atualizarStatusVisita as atualizarStatusVisitaApp,
   buscarArtigos as buscarArtigosApp,
   criarArtigo as criarArtigoApp,
+  atualizarCategoriaDoTenant,
   criarCategoria as criarCategoriaApp,
+  excluirCategoriaDoTenant,
   listarAgendaDoProvedor,
   listarCategoriasDoTenant,
   listarVisitas as listarVisitasApp,
@@ -83,6 +85,35 @@ export async function criarCategoria(request: Request, env: Env): Promise<Respon
   const r = await criarCategoriaApp(env.DB, identidade, entrada);
   if (!r.ok) return erro(r.status, r.erro);
   return json({ categoria: r.categoria, subcategoria: r.subcategoria }, 201);
+}
+
+/** POST /atendimento/api/categorias/:id/atualizar */
+export async function atualizarCategoria(
+  request: Request,
+  env: Env,
+  id: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const negado = negarSeNaoAdmin(identidade);
+  if (negado) return negado;
+  const entrada = await corpoJsonOpcional(request);
+  const r = await atualizarCategoriaDoTenant(env.DB, identidade, id, entrada);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ categoria: r.categoria, subcategoria: r.subcategoria });
+}
+
+/** POST /atendimento/api/categorias/:id/excluir */
+export async function excluirCategoria(
+  request: Request,
+  env: Env,
+  id: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const negado = negarSeNaoAdmin(identidade);
+  if (negado) return negado;
+  const r = await excluirCategoriaDoTenant(env.DB, identidade, id);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ ok: true });
 }
 
 /** POST /atendimento/api/chamados/:id/visitas */
