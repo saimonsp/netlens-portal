@@ -4,6 +4,7 @@ import { carregarMinhaAssinatura, iniciarAssinatura } from "./assinatura.js";
 import { carregarRegras, carregarTokens, iniciarIntegracoes } from "./integracoes.js";
 import { carregarListaGrupos, carregarUsuarios, iniciais, iniciarUsuarios } from "./usuarios.js";
 import { carregarCategoriasAdmin, carregarKbAdmin, iniciarCategoriasKb } from "./categorias-kb.js";
+import { carregarGrupos, obterGrupos } from "./grupos.js";
 import {
   botaoAcaoVisita,
   carregarAgenda,
@@ -2909,39 +2910,6 @@ iniciarAssinatura({ emailAtual: () => emailAtual });
 // ---- Usuário atual, menu de configurações (engrenagem) e usuários ----
 let papelAtual = "atendente";
 
-let gruposCache = [];
-
-async function carregarGrupos() {
-  try {
-    const dados = await lerJson(await fetch("/atendimento/api/grupos"));
-    gruposCache = dados.grupos || [];
-  } catch {
-    gruposCache = [];
-  }
-  for (const idSelect of ["atrib-grupo", "usuario-grupo-novo", "regra-grupo", "lote-grupo"]) {
-    const sel = $(idSelect);
-    if (!sel) continue;
-    const atual = sel.value;
-    sel.innerHTML = "";
-    const opt0 = document.createElement("option");
-    opt0.value = "";
-    opt0.textContent =
-      idSelect === "regra-grupo"
-        ? "Sem grupo destino"
-        : idSelect === "lote-grupo"
-          ? "Grupo (nenhum)"
-          : "Sem grupo";
-    sel.appendChild(opt0);
-    for (const g of gruposCache) {
-      const opt = document.createElement("option");
-      opt.value = String(g.id);
-      opt.textContent = g.nome;
-      sel.appendChild(opt);
-    }
-    sel.value = atual;
-  }
-}
-
 // Mensagens de validação nativas do navegador em pt-BR (o navegador pode
 // estar em inglês; o app é pt-BR).
 document
@@ -3065,7 +3033,7 @@ $("form-trocar-senha").addEventListener("submit", async (evento) => {
 })();
 
 iniciarIntegracoes();
-iniciarUsuarios({ carregarGrupos, obterGrupos: () => gruposCache });
+iniciarUsuarios({ carregarGrupos, obterGrupos });
 iniciarCategoriasKb();
 
 // Primeira tela: a rota da URL (ou a raiz)
