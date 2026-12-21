@@ -901,7 +901,7 @@ button.atencao-btn.atencao-enviar { border-left-color: var(--cor-aviso-borda); }
 /* ---- Alternador de tema ---- */
 .tema-linha { display: flex; justify-content: flex-end; margin: 0 0 10px; }
 .login-tema { margin: 0 0 0 auto; }
-.login-tema button { min-height: 34px; padding: 4px 12px; font-size: 0.8rem; }
+.login-tema button { min-height: 34px; padding: 4px 12px; font-size: 0.8rem; white-space: nowrap; }
 
 /* ---- Layout com menu lateral esquerdo ---- */
 
