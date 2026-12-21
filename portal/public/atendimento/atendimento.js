@@ -818,6 +818,93 @@
     });
   }
 
+  // front/atendimento/categorias-kb.js
+  async function carregarCategoriasAdmin() {
+    const ul = $("lista-categorias-admin");
+    if (!ul) return;
+    try {
+      const dados = await lerJson(await fetch("/atendimento/api/categorias"));
+      ul.innerHTML = "";
+      for (const c of dados.categorias || []) {
+        const li = document.createElement("li");
+        li.textContent = c.subcategoria ? `${c.categoria} \u203A ${c.subcategoria}` : c.categoria;
+        ul.appendChild(li);
+      }
+      if (!ul.children.length) {
+        const li = document.createElement("li");
+        li.textContent = "Nenhuma categoria cadastrada.";
+        ul.appendChild(li);
+      }
+    } catch {
+    }
+  }
+  async function carregarKbAdmin() {
+    const ul = $("lista-kb-admin");
+    if (!ul) return;
+    try {
+      const dados = await lerJson(await fetch("/atendimento/api/kb"));
+      ul.innerHTML = "";
+      for (const a of dados.artigos || []) {
+        const li = document.createElement("li");
+        li.textContent = `${a.titulo}${a.tags ? ` \xB7 ${a.tags}` : ""}`;
+        ul.appendChild(li);
+      }
+      if (!ul.children.length) {
+        const li = document.createElement("li");
+        li.textContent = "Nenhum artigo na base ainda.";
+        ul.appendChild(li);
+      }
+    } catch {
+    }
+  }
+  function iniciarCategoriasKb() {
+    $("form-categoria-admin").addEventListener("submit", async (evento) => {
+      evento.preventDefault();
+      $("categoria-admin-erro").textContent = "";
+      $("categoria-admin-ok").textContent = "";
+      try {
+        await lerJson(
+          await fetch("/atendimento/api/categorias", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              categoria: $("categoria-admin-nome").value,
+              subcategoria: $("categoria-admin-sub").value
+            })
+          })
+        );
+        $("categoria-admin-ok").textContent = "Categoria cadastrada.";
+        $("form-categoria-admin").reset();
+        await carregarCategoriasAdmin();
+      } catch (e) {
+        $("categoria-admin-erro").textContent = e.message;
+      }
+    });
+    $("form-kb-admin").addEventListener("submit", async (evento) => {
+      evento.preventDefault();
+      $("kb-admin-erro").textContent = "";
+      $("kb-admin-ok").textContent = "";
+      try {
+        await lerJson(
+          await fetch("/atendimento/api/kb", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              titulo: $("kb-admin-titulo").value,
+              conteudo: $("kb-admin-conteudo").value,
+              tags: $("kb-admin-tags").value
+            })
+          })
+        );
+        $("kb-admin-ok").textContent = "Artigo salvo na base de conhecimento.";
+        $("form-kb-admin").reset();
+        await carregarKbAdmin();
+      } catch (e) {
+        $("kb-admin-erro").textContent = e.message;
+      }
+    });
+  }
+
   // front/atendimento/agenda.js
   var abrirDetalheFn = () => {
   };
@@ -3883,89 +3970,6 @@ ${preview.corpo}`;
     el.addEventListener("input", () => el.setCustomValidity(""));
     el.addEventListener("change", () => el.setCustomValidity(""));
   });
-  async function carregarCategoriasAdmin() {
-    const ul = $2("lista-categorias-admin");
-    if (!ul) return;
-    try {
-      const dados = await lerJson2(await fetch("/atendimento/api/categorias"));
-      ul.innerHTML = "";
-      for (const c of dados.categorias || []) {
-        const li = document.createElement("li");
-        li.textContent = c.subcategoria ? `${c.categoria} \u203A ${c.subcategoria}` : c.categoria;
-        ul.appendChild(li);
-      }
-      if (!ul.children.length) {
-        const li = document.createElement("li");
-        li.textContent = "Nenhuma categoria cadastrada.";
-        ul.appendChild(li);
-      }
-    } catch {
-    }
-  }
-  $2("form-categoria-admin").addEventListener("submit", async (evento) => {
-    evento.preventDefault();
-    $2("categoria-admin-erro").textContent = "";
-    $2("categoria-admin-ok").textContent = "";
-    try {
-      await lerJson2(
-        await fetch("/atendimento/api/categorias", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            categoria: $2("categoria-admin-nome").value,
-            subcategoria: $2("categoria-admin-sub").value
-          })
-        })
-      );
-      $2("categoria-admin-ok").textContent = "Categoria cadastrada.";
-      $2("form-categoria-admin").reset();
-      await carregarCategoriasAdmin();
-    } catch (e) {
-      $2("categoria-admin-erro").textContent = e.message;
-    }
-  });
-  async function carregarKbAdmin() {
-    const ul = $2("lista-kb-admin");
-    if (!ul) return;
-    try {
-      const dados = await lerJson2(await fetch("/atendimento/api/kb"));
-      ul.innerHTML = "";
-      for (const a of dados.artigos || []) {
-        const li = document.createElement("li");
-        li.textContent = `${a.titulo}${a.tags ? ` \xB7 ${a.tags}` : ""}`;
-        ul.appendChild(li);
-      }
-      if (!ul.children.length) {
-        const li = document.createElement("li");
-        li.textContent = "Nenhum artigo na base ainda.";
-        ul.appendChild(li);
-      }
-    } catch {
-    }
-  }
-  $2("form-kb-admin").addEventListener("submit", async (evento) => {
-    evento.preventDefault();
-    $2("kb-admin-erro").textContent = "";
-    $2("kb-admin-ok").textContent = "";
-    try {
-      await lerJson2(
-        await fetch("/atendimento/api/kb", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            titulo: $2("kb-admin-titulo").value,
-            conteudo: $2("kb-admin-conteudo").value,
-            tags: $2("kb-admin-tags").value
-          })
-        })
-      );
-      $2("kb-admin-ok").textContent = "Artigo salvo na base de conhecimento.";
-      $2("form-kb-admin").reset();
-      await carregarKbAdmin();
-    } catch (e) {
-      $2("kb-admin-erro").textContent = e.message;
-    }
-  });
   void carregarCategorias();
   void carregarAgenda();
   void carregarGrupos();
@@ -4058,6 +4062,7 @@ ${preview.corpo}`;
   })();
   iniciarIntegracoes();
   iniciarUsuarios({ carregarGrupos, obterGrupos: () => gruposCache });
+  iniciarCategoriasKb();
   carregarLista();
   processarRota();
 })();
