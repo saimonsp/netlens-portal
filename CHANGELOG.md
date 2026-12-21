@@ -7,6 +7,21 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.24.0] - 2026-12-21
+
+### Alterado
+
+- **Menus das sidebars centralizados:** os itens do menu do painel de
+  atendimento e da Administração agora vivem em um único
+  `public/menu.js`, renderizado nos contêineres `data-menu-container` de
+  `admin.html` e `atendimento/index.html` — fim do markup duplicado.
+
+### Adicionado
+
+- **Dados de amostra locais reproduzíveis:** `scripts/seed-local.sql`
+  popula o D1 local com usuários, chamados, visitas, registros de campo,
+  artigos de KB e um problema-mestre para navegar a interface.
+
 ## [0.23.0] - 2026-12-17
 
 ### Adicionado

@@ -26,41 +26,9 @@
         <button type="button" id="btn-sidebar-fechar" class="sidebar-fechar" aria-label="Fechar menu">✕</button>
       </div>
 
-      <nav class="sidebar-nav" aria-label="Menu de administração">
-        <span class="sidebar-titulo">Plataforma</span>
-        <button type="button" class="menu-item ativa" data-alvo="sec-dashboard" data-titulo="Dashboard">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14a8 8 0 0 1 16 0"/><path d="M12 14l4-5"/><circle cx="12" cy="14" r="1.6" fill="currentColor"/><path d="M2 20h20"/></svg>
-          <span>Dashboard</span>
-        </button>
-        <button type="button" class="menu-item" data-alvo="sec-provedores" data-titulo="Provedores">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 21v-4h6v4M8 7h2M8 11h2M14 7h2M14 11h2"/></svg>
-          <span>Provedores</span><span class="aba-badge" id="badge-provedores" hidden>0</span>
-        </button>
-        <button type="button" class="menu-item" data-alvo="sec-cobranca" data-titulo="Cobrança">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
-          <span>Cobrança</span><span class="aba-badge" id="badge-cobranca" hidden>0</span>
-        </button>
-        <button type="button" class="menu-item" data-alvo="sec-integracoes" data-titulo="Integrações">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/><path d="M7 7h10v5a5 5 0 0 1-5 5 5 5 0 0 1-5-5z"/><path d="M12 17v4"/></svg>
-          <span>Integrações</span>
-        </button>
-        <button type="button" class="menu-item" data-alvo="sec-usuarios" data-titulo="Usuários admin">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-          <span>Usuários admin</span>
-        </button>
-        <button type="button" class="menu-item" data-alvo="sec-saude" data-titulo="Saúde">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-          <span>Saúde</span><span class="aba-badge" id="badge-saude" hidden>0</span>
-        </button>
-      </nav>
+      <nav class="sidebar-nav" aria-label="Menu de administração" data-menu-container="admin-nav"></nav>
 
-      <div class="sidebar-nav">
-        <span class="sidebar-titulo">Conta</span>
-        <a class="menu-item" href="/">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14a8 8 0 0 1 16 0"/><path d="M12 14l4-5"/><circle cx="12" cy="14" r="1.6" fill="currentColor"/><path d="M2 20h20"/></svg>
-          <span>Painel do provedor</span>
-        </a>
-      </div>
+      <div class="sidebar-nav" data-menu-container="admin-conta"></div>
 
       <div class="sidebar-rodape">
         <span class="usuario-atual" id="usuario-atual" hidden>
@@ -513,6 +481,7 @@
       </section>
     </div>
   </main>
+  <script src="/menu.js"></script>
   <script type="module" src="/admin.js"></script>
   <script src="/tema.js" defer></script>
 </body>
