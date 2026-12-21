@@ -7,6 +7,22 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.24.3] - 2026-12-21
+
+### Corrigido
+
+- **Portal do cliente sem link:** abrir `/portal` direto mostrava
+  "Erro 404"; agora a página explica que o link é inválido ou expirou e
+  pede um novo ao provedor.
+- **Controles nativos no tema escuro:** radios e checkboxes usam a cor
+  de destaque (`accent-color`), mantendo o contraste nos dois temas.
+
+### Documentação
+
+- Handoff atualizado (seção 7 do `plano-saas.md` e `CONTINUAR.md`) para o
+  estado real: sistema completo e no ar; restam os itens de operação do
+  dono.
+
 ## [0.24.2] - 2026-12-21
 
 ### Corrigido

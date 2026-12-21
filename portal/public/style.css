@@ -1600,6 +1600,7 @@ ul.lista-chamados li.card-chamado:hover { transform: none; }
 }
 .barra-lote button { min-height: var(--btn-altura-peq); padding: 5px 12px; font-size: 0.85rem; }
 .marca-chamado { width: 18px; height: 18px; flex: none; margin: 0 2px 0 0; accent-color: var(--cor-destaque); cursor: pointer; }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--cor-destaque); }
 .marcar-todos {
   display: inline-flex; gap: 6px; align-items: center;
   font-size: 0.85rem; color: var(--cor-suave); margin: 4px 0;

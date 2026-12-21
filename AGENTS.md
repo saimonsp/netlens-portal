@@ -17,7 +17,7 @@ registro de execução, com o próximo passo exato).**
 - Deployado em `https://netlens-portal.netlens-portal.workers.dev`
   (Workers Free). `develop` é a branch de integração; `main` recebe
   releases.
-- **Estado em 2026-12-21:** release **0.24.0** (tag `v0.24.0`), `npm test`
+- **Estado em 2026-12-21:** release **0.24.3** (tag `v0.24.3`), `npm test`
   **270/270** verde, typecheck limpo, deploy em produção atualizado. Não
   assuma que o servidor local está no ar ao retomar — confira a porta
   8899 ou rode `./iniciar.sh`.

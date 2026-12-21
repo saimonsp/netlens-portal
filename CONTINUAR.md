@@ -17,6 +17,21 @@
 > `develop` de integração, `main` de releases) e os testes já passam de
 > 200. Estado atual na seção 7 do `plano-saas.md` e no `AGENTS.md`.
 
+## Ponto de retomada (2026-12-21)
+
+- **Release atual:** 0.24.3 (`main` + tag `v0.24.3`), deployada em
+  `https://netlens-portal.netlens-portal.workers.dev`.
+- **Qualidade:** `npm test` 270/270, typecheck limpo, auditoria axe
+  (WCAG 2.1 AA) sem violações, PWA offline no `/campo` validado.
+- **Integração:** `develop` limpa e sincronizada; árvore sem alterações.
+- **Servidor local:** `./iniciar.sh` em `portal/` sobe em
+  http://localhost:8899/atendimento (confira antes a porta 8899).
+- **Dados locais:** `portal/scripts/seed-local.sql` popula o D1 local
+  (usuários `admin/joao/maria@netguara.ex`, senha `amostra123`).
+- **Próximo passo:** a seção 7 do `portal/docs/plano-saas.md` (itens do
+  dono: piloto, ASN, segredos, domínio, Asaas real, coletor, teste de
+  usabilidade). Dizer **“prossiga”** retoma por lá.
+
 ## Estado atual (conferido em 2026-12-13)
 
 - **Piloto completo localmente (Etapas 1–5), aplicação PARADA.**
