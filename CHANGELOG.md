@@ -7,6 +7,17 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.24.2] - 2026-12-21
+
+### Corrigido
+
+- **Alternador de tema padronizado:** o botão solto abaixo da barra
+  superior saiu. Na Administração ele foi para o rodapé da sidebar (com
+  switch, igual ao painel), no login para o cabeçalho do card, e em
+  campo/portal alinhado à direita. O `cliente.html` tinha dois
+  alternadores duplicados — ficou só o do cabeçalho. O `tema.js` agora
+  também acende o switch quando o tema escuro está ativo.
+
 ## [0.24.1] - 2026-12-21
 
 ### Corrigido
