@@ -936,7 +936,7 @@ button.atencao-btn.atencao-enviar { border-left-color: var(--cor-aviso-borda); }
   text-transform: uppercase; color: var(--cor-suave); padding: 0 10px 4px;
 }
 .menu-item {
-  display: flex; align-items: center; gap: 10px; width: 100%;
+  display: flex; align-items: center; justify-content: flex-start; gap: 10px; width: 100%;
   padding: 10px 12px; border-radius: 10px; box-sizing: border-box;
   background: transparent; border: 1px solid transparent;
   color: var(--cor-texto); font: inherit; font-weight: 600; text-align: left; cursor: pointer;

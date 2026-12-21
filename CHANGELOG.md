@@ -7,6 +7,16 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.24.1] - 2026-12-21
+
+### Corrigido
+
+- **Alinhamento dos itens do menu lateral:** a regra global de `button`
+  centralizava o conteúdo dos itens `<button>` (só o link "Registro de
+  campo" ficava à esquerda). `.menu-item` agora força
+  `justify-content: flex-start`, deixando ícone, rótulo e badges
+  alinhados à esquerda em todas as telas e no drawer do celular.
+
 ## [0.24.0] - 2026-12-21
 
 ### Alterado
