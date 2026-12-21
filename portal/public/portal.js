@@ -12,6 +12,7 @@ async function lerJson(resp) {
 
 async function carregar() {
   try {
+    if (!token) throw new Error("Link do portal inválido ou expirado. Peça um novo link ao provedor.");
     const dados = await lerJson(await fetch(`/api/portal/${encodeURIComponent(token)}`));
     $("portal-contrato").textContent = `Contrato ${dados.codigoContrato}`;
     const ul = $("portal-lista");

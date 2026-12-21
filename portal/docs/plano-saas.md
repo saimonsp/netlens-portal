@@ -326,6 +326,8 @@ descartado: criaria histórico falso e arriscado para ganho nulo.
 
 | 2026-12-17 | Release 0.13.0 | ✅ `develop` (21 commits desde a 0.12.0: gateway Asaas, Admin → Integrações, dashboard e cobrança do /admin, configuração do painel do provedor restrita a admins) mergeada na `main` com tag `v0.13.0`; 249/249 testes, typecheck limpo e produção servindo os mesmos assets da `develop` |
 
+| 2026-12-21 | Releases 0.14.0→0.24.3 | ✅ Segurança/UX do painel e refatoração do front, checkout e assinatura self-service no Asaas (PIX inline, eventos paginados), acesso à assinatura quando bloqueado, tema claro/escuro com identidade navy + Rubik local, P0/P1 de UX, PWA do /campo com axe zerado, menus centralizados em menu.js e alinhados à esquerda, alternador de tema padronizado; 270/270 testes, typecheck limpo, deploy atualizado |
+
 Comandos de conferência (em `portal/`): `npm test`,
 `npm run typecheck`, `npm run build:client`, `./iniciar.sh` (smoke local),
 `./parar.sh`. Após editar `public/` com servidor antigo no ar: reiniciar.
@@ -334,26 +336,25 @@ Comandos de conferência (em `portal/`): `npm test`,
 
 ## 7. Próximo passo exato
 
-**Sistema no ar e completo (release 0.10.0, workers.dev). Falta só a operação do dono:**
+**Sistema no ar e completo (release 0.24.3, workers.dev). Falta só a operação do dono:**
 
 1. **Piloto com chamados reais** — roteiro `portal/docs/roteiro-teste-manual.md`
    (Android/iPhone, ≤5 min/chamado) e calibração de limites/SLA a partir do uso.
 2. **ASN real do tenant 1** em Admin → Provedores → Configurar (hoje `0` = não medido).
 3. **Segredos opcionais** (`wrangler secret put`, nunca no chat): Resend,
-   WhatsApp Cloud API e `ASSINATURA_WEBHOOK_SECRET` — sem eles, alertas só
-   por webhook/e-mail do tenant quando configurados; recurso segue desligado.
+   WhatsApp Cloud API e `ASSINATURA_WEBHOOK_SECRET`.
 4. **Domínio próprio** quando disponível: anexar ao Worker, `workers_dev: false`
    e redeploy (hoje só o `workers.dev`).
-5. **Gateway de pagamento**: ✅ escolhido Asaas (2026-12-17) e integrado no
-   código (webhook idempotente, API do Asaas, tela Admin → Cobrança,
-   reconciliação no Cron). Falta criar a conta do Asaas e configurar
-   `ASAAS_API_KEY`/`ASAAS_WEBHOOK_TOKEN` para operar de verdade.
+5. **Conta real do Asaas**: API key/token do webhook já são configuráveis em
+   Admin → Integrações (ou `ASAAS_API_KEY`/`ASAAS_WEBHOOK_TOKEN` no terminal).
 6. **Coletor na rede do provedor** (`portal/coletor/coletor.py --coletas`) para
    as coletas remotas concluírem de verdade.
+7. **Teste de usabilidade** com atendentes/técnicos reais (5 tarefas) antes do piloto.
 
 Dados de amostra em produção (contratos 1001–1008 e 3001–3024, usuários
 `@netguara.ex` com senha `amostra123`) servem para navegação/teste e devem
 ser removidos antes da operação real (chamados expiram pela retenção de 30d).
+Para o banco local: `portal/scripts/seed-local.sql`.
 
 ## Backlog anotado
 
