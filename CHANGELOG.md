@@ -7,6 +7,16 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.24.9] - 2026-12-21
+
+### Corrigido
+
+- **Menu lateral sem ação:** desde a centralização do menu em
+  `menu.js`, os itens eram injetados no `DOMContentLoaded` — depois de
+  `admin.js`/`atendimento.js` ligarem os cliques nos itens (que ainda não
+  existiam). O `menu.js` agora injeta imediatamente quando os contêineres
+  já estão no DOM (script no fim do body), antes dos demais scripts.
+
 ## [0.24.8] - 2026-12-21
 
 ### Alterado
