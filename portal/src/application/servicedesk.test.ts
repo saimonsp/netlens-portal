@@ -5,7 +5,9 @@ import {
   atualizarStatusVisita,
   buscarArtigos,
   criarArtigo,
+  atualizarCategoriaDoTenant,
   criarCategoria,
+  excluirCategoriaDoTenant,
   listarAgendaDoProvedor,
   reagendarVisita,
 } from "./servicedesk";
@@ -28,6 +30,7 @@ function dbFalso(
     visitas?: Record<string, unknown>[];
     artigos?: Record<string, unknown>[];
     insertFalha?: boolean;
+    semLinhas?: boolean;
   } = {},
 ) {
   const stmts: { sql: string; binds: unknown[] }[] = [];
@@ -59,6 +62,7 @@ function dbFalso(
               success: true,
               meta: {
                 last_row_id: sql.includes("visitas_tecnicas") ? 88 : sql.includes("artigos_kb") ? 66 : 5,
+                changes: opts.semLinhas ? 0 : 1,
               },
             };
           },
@@ -121,6 +125,53 @@ describe("categorias", () => {
         corpo: { categoria: "Rede" },
       }),
     ).toMatchObject({ ok: false, status: 409 });
+  });
+});
+
+describe("categorias: editar e excluir", () => {
+  it("editar: 401; 400 id/categoria; 404; sucesso", async () => {
+    expect(
+      await atualizarCategoriaDoTenant(dbFalso().db, null, 4, { corpoValido: true, corpo: {} }),
+    ).toMatchObject({ ok: false, status: 401 });
+    expect(
+      await atualizarCategoriaDoTenant(dbFalso().db, IDENT, 0, {
+        corpoValido: true,
+        corpo: { categoria: "Rede" },
+      }),
+    ).toMatchObject({ ok: false, status: 400 });
+    expect(
+      await atualizarCategoriaDoTenant(dbFalso().db, IDENT, 4, {
+        corpoValido: true,
+        corpo: { categoria: " " },
+      }),
+    ).toMatchObject({ ok: false, status: 400 });
+    expect(
+      await atualizarCategoriaDoTenant(dbFalso({ semLinhas: true }).db, IDENT, 4, {
+        corpoValido: true,
+        corpo: { categoria: "Rede", subcategoria: "Fibra" },
+      }),
+    ).toMatchObject({ ok: false, status: 404 });
+    const ok = await atualizarCategoriaDoTenant(dbFalso().db, IDENT, 4, {
+      corpoValido: true,
+      corpo: { categoria: "Rede", subcategoria: "Fibra" },
+    });
+    expect(ok).toEqual({ ok: true, categoria: "Rede", subcategoria: "Fibra" });
+  });
+
+  it("excluir: 401; 400; 404; sucesso", async () => {
+    expect(await excluirCategoriaDoTenant(dbFalso().db, null, 4)).toMatchObject({
+      ok: false,
+      status: 401,
+    });
+    expect(await excluirCategoriaDoTenant(dbFalso().db, IDENT, -1)).toMatchObject({
+      ok: false,
+      status: 400,
+    });
+    expect(await excluirCategoriaDoTenant(dbFalso({ semLinhas: true }).db, IDENT, 4)).toMatchObject({
+      ok: false,
+      status: 404,
+    });
+    expect(await excluirCategoriaDoTenant(dbFalso().db, IDENT, 4)).toEqual({ ok: true });
   });
 });
 

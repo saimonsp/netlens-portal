@@ -86,7 +86,9 @@ import {
   reagendarVisita,
   baixarAnexo,
   criarArtigo,
+  atualizarCategoria,
   criarCategoria,
+  excluirCategoria,
   criarGrupo,
   criarProblema,
   guardarFuncao,
@@ -262,6 +264,15 @@ export default {
       }
       if (pathname === "/atendimento/api/categorias" && request.method === "POST") {
         return criarCategoria(request, env);
+      }
+      const categoriaMatch = pathname.match(
+        /^\/atendimento\/api\/categorias\/(\d+)\/(atualizar|excluir)$/,
+      );
+      if (categoriaMatch && request.method === "POST") {
+        const categoriaId = Number(categoriaMatch[1]);
+        return categoriaMatch[2] === "atualizar"
+          ? atualizarCategoria(request, env, categoriaId)
+          : excluirCategoria(request, env, categoriaId);
       }
       if (pathname === "/atendimento/api/kb" && request.method === "GET") {
         return listarArtigos(request, env);

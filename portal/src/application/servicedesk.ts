@@ -1,5 +1,10 @@
 import { buscarChamadoPorId } from "../infra/chamado-repository";
-import { inserirCategoria, listarCategorias } from "../infra/categoria-repository";
+import {
+  atualizarCategoria,
+  excluirCategoria,
+  inserirCategoria,
+  listarCategorias,
+} from "../infra/categoria-repository";
 import {
   inserirArtigo,
   listarArtigos,
@@ -39,12 +44,18 @@ function falha(status: number, erro: string): Falha {
 export async function listarCategoriasDoTenant(
   db: D1Database,
   identidade: Identidade | null,
-): Promise<{ ok: true; categorias: { categoria: string; subcategoria: string }[] } | Falha> {
+): Promise<
+  { ok: true; categorias: { id: number; categoria: string; subcategoria: string }[] } | Falha
+> {
   if (!identidade) return falha(401, "Não autenticado.");
   const lista = await listarCategorias(db, identidade.tenantId);
   return {
     ok: true,
-    categorias: lista.map((c) => ({ categoria: c.categoria, subcategoria: c.subcategoria })),
+    categorias: lista.map((c) => ({
+      id: c.id,
+      categoria: c.categoria,
+      subcategoria: c.subcategoria,
+    })),
   };
 }
 
@@ -72,6 +83,43 @@ export async function criarCategoria(
     return falha(409, "Esta categoria já está cadastrada.");
   }
   return { ok: true, categoria, subcategoria };
+}
+
+export async function atualizarCategoriaDoTenant(
+  db: D1Database,
+  identidade: Identidade | null,
+  id: number,
+  entrada: { corpoValido: boolean; corpo?: Record<string, unknown> },
+): Promise<{ ok: true; categoria: string; subcategoria: string } | Falha> {
+  if (!identidade) return falha(401, "Não autenticado.");
+  if (!Number.isInteger(id) || id <= 0) return falha(400, "Categoria inválida.");
+  if (!entrada.corpoValido) return falha(400, "Corpo inválido: esperado JSON.");
+  const corpo = entrada.corpo as Record<string, unknown>;
+  const categoria = lerTextoOpcional(corpo.categoria, 80);
+  if (!categoria) return falha(400, "Informe a categoria (até 80 caracteres).");
+  const subLida = lerTextoOpcional(corpo.subcategoria, 80);
+  if (subLida === undefined) return falha(400, "Subcategoria inválida (até 80 caracteres).");
+  const subcategoria = subLida ?? "";
+  const atualizou = await atualizarCategoria(db, {
+    tenantId: identidade.tenantId,
+    id,
+    categoria,
+    subcategoria,
+  });
+  if (!atualizou) return falha(404, "Categoria não encontrada.");
+  return { ok: true, categoria, subcategoria };
+}
+
+export async function excluirCategoriaDoTenant(
+  db: D1Database,
+  identidade: Identidade | null,
+  id: number,
+): Promise<{ ok: true } | Falha> {
+  if (!identidade) return falha(401, "Não autenticado.");
+  if (!Number.isInteger(id) || id <= 0) return falha(400, "Categoria inválida.");
+  const excluiu = await excluirCategoria(db, identidade.tenantId, id);
+  if (!excluiu) return falha(404, "Categoria não encontrada.");
+  return { ok: true };
 }
 
 // ---- Visitas técnicas ----

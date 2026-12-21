@@ -6,6 +6,9 @@
     if (!iso) return "\u2014";
     return new Date(iso).toLocaleString("pt-BR");
   }
+  function textoTecnologia(t) {
+    return t === "radio" ? "R\xE1dio" : "Fibra";
+  }
   async function lerJson(resposta) {
     const corpo = await resposta.json().catch(() => ({}));
     if (!resposta.ok) {
@@ -819,6 +822,45 @@
   }
 
   // front/atendimento/categorias-kb.js
+  var categoriaEditandoId = null;
+  function cancelarEdicaoCategoria() {
+    categoriaEditandoId = null;
+    $("categoria-admin-id").value = "";
+    $("form-categoria-admin").reset();
+    $("btn-salvar-categoria").textContent = "Cadastrar categoria";
+    $("btn-cancelar-categoria").hidden = true;
+  }
+  function editarCategoria(c) {
+    categoriaEditandoId = c.id;
+    $("categoria-admin-id").value = String(c.id);
+    $("categoria-admin-nome").value = c.categoria;
+    $("categoria-admin-sub").value = c.subcategoria || "";
+    $("btn-salvar-categoria").textContent = "Salvar altera\xE7\xF5es";
+    $("btn-cancelar-categoria").hidden = false;
+    $("categoria-admin-erro").textContent = "";
+    $("categoria-admin-ok").textContent = "";
+    $("categoria-admin-nome").focus();
+  }
+  async function excluirCategoria(c) {
+    const rotulo = c.subcategoria ? `${c.categoria} \u203A ${c.subcategoria}` : c.categoria;
+    const confirmou = await abrirDialogo({
+      titulo: "Excluir categoria",
+      texto: `Excluir "${rotulo}"? Chamados antigos mant\xEAm a classifica\xE7\xE3o que j\xE1 t\xEAm.`,
+      confirmar: "Excluir",
+      perigo: true
+    });
+    if (!confirmou) return;
+    try {
+      await lerJson(
+        await fetch(`/atendimento/api/categorias/${c.id}/excluir`, { method: "POST" })
+      );
+      if (categoriaEditandoId === c.id) cancelarEdicaoCategoria();
+      $("categoria-admin-ok").textContent = "Categoria exclu\xEDda.";
+      await carregarCategoriasAdmin();
+    } catch (e) {
+      $("categoria-admin-erro").textContent = e.message;
+    }
+  }
   async function carregarCategoriasAdmin() {
     const ul = $("lista-categorias-admin");
     if (!ul) return;
@@ -827,7 +869,19 @@
       ul.innerHTML = "";
       for (const c of dados.categorias || []) {
         const li = document.createElement("li");
-        li.textContent = c.subcategoria ? `${c.categoria} \u203A ${c.subcategoria}` : c.categoria;
+        const rotulo = document.createElement("span");
+        rotulo.textContent = c.subcategoria ? `${c.categoria} \u203A ${c.subcategoria}` : c.categoria;
+        const editar = document.createElement("button");
+        editar.type = "button";
+        editar.className = "secundario";
+        editar.textContent = "Editar";
+        editar.addEventListener("click", () => editarCategoria(c));
+        const excluir = document.createElement("button");
+        excluir.type = "button";
+        excluir.className = "secundario";
+        excluir.textContent = "Excluir";
+        excluir.addEventListener("click", () => excluirCategoria(c));
+        li.append(rotulo, " ", editar, " ", excluir);
         ul.appendChild(li);
       }
       if (!ul.children.length) {
@@ -862,9 +916,11 @@
       evento.preventDefault();
       $("categoria-admin-erro").textContent = "";
       $("categoria-admin-ok").textContent = "";
+      const editando = categoriaEditandoId;
       try {
+        const url = editando ? `/atendimento/api/categorias/${editando}/atualizar` : "/atendimento/api/categorias";
         await lerJson(
-          await fetch("/atendimento/api/categorias", {
+          await fetch(url, {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({
@@ -873,13 +929,14 @@
             })
           })
         );
-        $("categoria-admin-ok").textContent = "Categoria cadastrada.";
-        $("form-categoria-admin").reset();
+        $("categoria-admin-ok").textContent = editando ? "Categoria atualizada." : "Categoria cadastrada.";
+        cancelarEdicaoCategoria();
         await carregarCategoriasAdmin();
       } catch (e) {
         $("categoria-admin-erro").textContent = e.message;
       }
     });
+    $("btn-cancelar-categoria").addEventListener("click", cancelarEdicaoCategoria);
     $("form-kb-admin").addEventListener("submit", async (evento) => {
       evento.preventDefault();
       $("kb-admin-erro").textContent = "";
@@ -934,6 +991,282 @@
   }
   function obterGrupos2() {
     return gruposCache;
+  }
+
+  // front/atendimento/wizard.js
+  var PASSOS_NOVO = 4;
+  var MSGS_NOVO = {
+    1: "Comece pelo c\xF3digo do contrato. Se j\xE1 atendemos esse contrato, trago plano e bairro automaticamente.",
+    2: "Confirme a tecnologia e o plano. Isso muda o diagn\xF3stico \u2014 r\xE1dio sempre confere a antena.",
+    3: "Prioridade define o SLA. O respons\xE1vel \xE9 quem vai acompanhar (pr\xE9-preenchido com voc\xEA).",
+    4: "Confira o resumo e crie o chamado. Depois \xE9 s\xF3 copiar o link ou enviar por e-mail."
+  };
+  var passoNovo = 1;
+  var ultimoCriado = null;
+  var CHAVE_ULTIMO_USO = "netlens-novo-ultimo";
+  function lerUltimoUso() {
+    try {
+      return JSON.parse(localStorage.getItem(CHAVE_ULTIMO_USO) || "null");
+    } catch {
+      return null;
+    }
+  }
+  function salvarUltimoUso(dados) {
+    try {
+      localStorage.setItem(CHAVE_ULTIMO_USO, JSON.stringify(dados));
+    } catch {
+    }
+  }
+  function aplicarUltimoUso() {
+    const uso = lerUltimoUso();
+    if (!uso) return;
+    if (uso.tecnologia && !$("tecnologia").dataset.tocado) {
+      $("tecnologia").value = uso.tecnologia;
+    }
+    if (uso.prioridade && !$("prioridade-novo").dataset.tocado) {
+      $("prioridade-novo").value = uso.prioridade;
+    }
+    if (uso.responsavel && !$("responsavel-novo").dataset.tocado) {
+      $("responsavel-novo").value = uso.responsavel;
+    } else if (obterEmailAtual() && !$("responsavel-novo").dataset.tocado && !$("responsavel-novo").value) {
+      $("responsavel-novo").value = obterEmailAtual();
+    }
+  }
+  function mostrarPasso(n, opcoes) {
+    const forcar = opcoes && opcoes.forcar === true;
+    if (n < 1) n = 1;
+    if (n > PASSOS_NOVO) n = PASSOS_NOVO;
+    if (n > passoNovo && !forcar) {
+      if (passoNovo === 1) {
+        const codigo = $("codigoContrato").value.trim();
+        const erro = $("erro-passo-1");
+        if (!codigo) {
+          erro.textContent = "Informe o c\xF3digo do contrato para continuar.";
+          $("codigoContrato").focus();
+          return;
+        }
+        erro.textContent = "";
+      }
+    }
+    if (n === 4 && (!forcar || n !== passoNovo)) montarResumo();
+    passoNovo = n;
+    document.querySelectorAll("#form-novo .passo-novo").forEach((el) => {
+      el.hidden = Number(el.dataset.passo) !== n;
+    });
+    document.querySelectorAll("#trilha-novo .trilha-item").forEach((btn) => {
+      const p = Number(btn.dataset.passoTrilha);
+      btn.classList.toggle("atual", p === n);
+      btn.classList.toggle("feito", p < n);
+      btn.disabled = p > n;
+    });
+    const msg = $("assistente-novo-msg");
+    msg.textContent = MSGS_NOVO[n] || MSGS_NOVO[1];
+    msg.classList.remove("pulsar");
+    void msg.offsetWidth;
+    msg.classList.add("pulsar");
+    const focar = n === 1 ? $("codigoContrato") : null;
+    if (focar) focar.focus();
+  }
+  function montarResumo() {
+    const linhas = [
+      ["Contrato", $("codigoContrato").value.trim()],
+      ["Tecnologia", textoTecnologia($("tecnologia").value)],
+      ["Plano", $("planoDownloadMbps").value.trim() ? `${$("planoDownloadMbps").value.trim()} Mbps` : "n\xE3o informado"],
+      ["Bairro", $("bairro").value.trim() || "n\xE3o informado"],
+      ["Prioridade", $("prioridade-novo").selectedOptions[0].textContent],
+      ["Respons\xE1vel", $("responsavel-novo").value.trim() || "quem fechar o chamado"]
+    ];
+    const dl = $("resumo-novo");
+    dl.textContent = "";
+    for (const [rotulo, valor] of linhas) {
+      const dt = document.createElement("dt");
+      dt.textContent = rotulo;
+      const dd = document.createElement("dd");
+      dd.textContent = valor;
+      dl.append(dt, dd);
+    }
+  }
+  document.querySelectorAll("[data-avancar]").forEach((btn) => {
+    btn.addEventListener("click", () => mostrarPasso(Number(btn.dataset.avancar) + 1));
+  });
+  document.querySelectorAll("[data-voltar]").forEach((btn) => {
+    btn.addEventListener("click", () => mostrarPasso(Number(btn.dataset.voltar) - 1, { forcar: true }));
+  });
+  document.querySelectorAll("#trilha-novo .trilha-item").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const alvo = Number(btn.dataset.passoTrilha);
+      mostrarPasso(alvo, alvo <= passoNovo ? { forcar: true } : void 0);
+    });
+  });
+  function montarEmail() {
+    if (!ultimoCriado) return null;
+    const para = ($("responsavel-novo").value.trim() || ultimoCriado.responsavel || "").trim();
+    const destino = para.includes("@") ? para : "";
+    const assunto = `Formul\xE1rio de triagem \u2014 protocolo ${ultimoCriado.protocolo}`;
+    const corpo = [
+      "Ol\xE1!",
+      "",
+      `Estamos abrindo um atendimento para o contrato ${ultimoCriado.contrato}.`,
+      `Protocolo: ${ultimoCriado.protocolo}`,
+      "",
+      "Por favor, preencha o formul\xE1rio pelo link abaixo (leva 2 a 3 minutos):",
+      ultimoCriado.link,
+      "",
+      `O link \xE9 v\xE1lido at\xE9 ${formatarData(ultimoCriado.expiraEm)} e pode ser usado uma \xFAnica vez.`,
+      "",
+      "As respostas, fotos e testes chegam direto no nosso painel de triagem.",
+      "",
+      "Obrigado!"
+    ].join("\r\n");
+    return { destino, assunto, corpo };
+  }
+  var obterEmailAtual = () => "";
+  function limparUltimoCriado() {
+    ultimoCriado = null;
+  }
+  function iniciarWizard({
+    obterEmail: obterEmail2,
+    carregarLista: carregarLista2,
+    irPara: irPara2,
+    idsCriadosPorMim: idsCriadosPorMim2,
+    definirUltimoCriadoId
+  }) {
+    obterEmailAtual = obterEmail2;
+    for (const id of ["tecnologia", "prioridade-novo", "responsavel-novo", "planoDownloadMbps", "bairro"]) {
+      $(id).addEventListener("change", () => {
+        $(id).dataset.tocado = "1";
+      });
+    }
+    $("codigoContrato").addEventListener("change", async () => {
+      const codigo = $("codigoContrato").value.trim();
+      const dica = $("contrato-dica");
+      dica.textContent = "";
+      if (!codigo) return;
+      try {
+        const corpo = await lerJson(
+          await fetch(`/atendimento/api/contratos/${encodeURIComponent(codigo)}/sugerir`)
+        );
+        if (!corpo.encontrado) return;
+        const partes = [];
+        if (corpo.planoMbps && !$("planoDownloadMbps").value) {
+          $("planoDownloadMbps").value = corpo.planoMbps;
+          partes.push(`plano ${corpo.planoMbps} Mbps`);
+        }
+        if (corpo.bairro && !$("bairro").value) {
+          $("bairro").value = corpo.bairro;
+          partes.push(`bairro ${corpo.bairro}`);
+        }
+        if (corpo.tecnologia && !$("tecnologia").dataset.tocado) {
+          $("tecnologia").value = corpo.tecnologia;
+          partes.push(`tecnologia ${textoTecnologia(corpo.tecnologia).toLowerCase()}`);
+        }
+        if (corpo.prioridade && !$("prioridade-novo").dataset.tocado) {
+          $("prioridade-novo").value = corpo.prioridade;
+        }
+        dica.textContent = partes.length ? `Sugerimos: ${partes.join(" \xB7 ")} (\xFAltimo cadastro).` : "Contrato j\xE1 conhecido.";
+      } catch (e) {
+      }
+    });
+    $("btn-email").addEventListener("click", () => {
+      const erro = $("erro-email");
+      const ok = $("msg-email");
+      erro.textContent = "";
+      ok.hidden = true;
+      const dados = montarEmail();
+      if (!dados) {
+        erro.textContent = "Nenhum chamado criado nesta sess\xE3o.";
+        return;
+      }
+      const href = `mailto:${encodeURIComponent(dados.destino)}?subject=${encodeURIComponent(dados.assunto)}&body=${encodeURIComponent(dados.corpo)}`;
+      try {
+        window.location.href = href;
+        ok.hidden = false;
+      } catch {
+        erro.textContent = "N\xE3o foi poss\xEDvel abrir o app de e-mail. Use o pr\xE9-visualizar e copie o texto.";
+      }
+    });
+    $("form-novo").addEventListener("submit", async (evento) => {
+      evento.preventDefault();
+      if (passoNovo !== 4) {
+        mostrarPasso(Math.min(passoNovo + 1, 4), { forcar: true });
+        return;
+      }
+      $("erro-criar").textContent = "";
+      const codigo = $("codigoContrato").value.trim();
+      if (!codigo) {
+        mostrarPasso(1, { forcar: true });
+        $("erro-passo-1").textContent = "Informe o c\xF3digo do contrato para criar o chamado.";
+        return;
+      }
+      const btn = $("btn-criar");
+      btn.disabled = true;
+      const planoTexto = $("planoDownloadMbps").value.trim();
+      const dadosEnvio = {
+        codigoContrato: $("codigoContrato").value.trim(),
+        tecnologia: $("tecnologia").value,
+        planoDownloadMbps: planoTexto === "" ? null : Number(planoTexto),
+        bairro: $("bairro").value.trim() || null,
+        responsavel: $("responsavel-novo").value.trim() || null,
+        prioridade: $("prioridade-novo").value,
+        tipo: $("novo-tipo").value,
+        categoria: $("novo-categoria").value || null,
+        subcategoria: $("novo-subcategoria").value || null,
+        tags: $("novo-tags").value
+      };
+      try {
+        const corpo = await lerJson(
+          await fetch("/atendimento/api/chamados", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(dadosEnvio)
+          })
+        );
+        ultimoCriado = {
+          link: corpo.link,
+          protocolo: corpo.protocolo,
+          contrato: corpo.codigoContrato,
+          expiraEm: corpo.tokenExpiraEm,
+          responsavel: dadosEnvio.responsavel
+        };
+        $("linkTexto").value = corpo.link;
+        $("link-meta").textContent = `Protocolo ${corpo.protocolo} \xB7 v\xE1lido at\xE9 ${formatarData(corpo.tokenExpiraEm)} (48h).` + (corpo.avisoDuplicidade ? ` Aten\xE7\xE3o: j\xE1 existe chamado ${corpo.avisoDuplicidade.status} deste contrato (${corpo.avisoDuplicidade.protocolo}).` : "");
+        const preview = montarEmail();
+        if (preview) {
+          $("email-preview-corpo").textContent = `Para: ${preview.destino || "(digitar)"}
+Assunto: ${preview.assunto}
+
+${preview.corpo}`;
+        }
+        $("link-gerado").hidden = false;
+        $("form-novo").hidden = true;
+        definirUltimoCriadoId(corpo.id);
+        idsCriadosPorMim2.add(corpo.id);
+        $("btn-ver-chamado").hidden = false;
+        $("btn-criar-outro").hidden = false;
+        salvarUltimoUso({
+          tecnologia: dadosEnvio.tecnologia,
+          prioridade: dadosEnvio.prioridade,
+          responsavel: dadosEnvio.responsavel || obterEmailAtual()
+        });
+        await carregarLista2();
+      } catch (e) {
+        $("erro-criar").textContent = e.message;
+      } finally {
+        btn.disabled = false;
+      }
+    });
+    $("btn-copiar").addEventListener("click", async () => {
+      const campo = $("linkTexto");
+      campo.select();
+      try {
+        await navigator.clipboard.writeText(campo.value);
+        $("btn-copiar").textContent = "Copiado!";
+        setTimeout(() => $("btn-copiar").textContent = "Copiar link", 2e3);
+      } catch {
+        document.execCommand("copy");
+      }
+    });
+    $("btn-voltar-lista").addEventListener("click", () => irPara2("/chamados"));
   }
 
   // front/atendimento/agenda.js
@@ -1307,9 +1640,6 @@
   var alertaTimer = null;
   var idsCriadosPorMim = /* @__PURE__ */ new Set();
   var INTERVALO_ATUALIZACAO_MS = 15e3;
-  function textoTecnologia(t) {
-    return t === "radio" ? "R\xE1dio" : "Fibra";
-  }
   function criarSeloFoto(chamado) {
     if (!chamado || !chamado.temFotos) return null;
     const selo = document.createElement("span");
@@ -3265,268 +3595,7 @@
       if (automatico) carregandoAutomatico = false;
     }
   }
-  var PASSOS_NOVO = 4;
-  var MSGS_NOVO = {
-    1: "Comece pelo c\xF3digo do contrato. Se j\xE1 atendemos esse contrato, trago plano e bairro automaticamente.",
-    2: "Confirme a tecnologia e o plano. Isso muda o diagn\xF3stico \u2014 r\xE1dio sempre confere a antena.",
-    3: "Prioridade define o SLA. O respons\xE1vel \xE9 quem vai acompanhar (pr\xE9-preenchido com voc\xEA).",
-    4: "Confira o resumo e crie o chamado. Depois \xE9 s\xF3 copiar o link ou enviar por e-mail."
-  };
-  var passoNovo = 1;
-  var ultimoCriado = null;
   var emailAtual = "";
-  var CHAVE_ULTIMO_USO = "netlens-novo-ultimo";
-  function lerUltimoUso() {
-    try {
-      return JSON.parse(localStorage.getItem(CHAVE_ULTIMO_USO) || "null");
-    } catch {
-      return null;
-    }
-  }
-  function salvarUltimoUso(dados) {
-    try {
-      localStorage.setItem(CHAVE_ULTIMO_USO, JSON.stringify(dados));
-    } catch {
-    }
-  }
-  function aplicarUltimoUso() {
-    const uso = lerUltimoUso();
-    if (!uso) return;
-    if (uso.tecnologia && !$2("tecnologia").dataset.tocado) {
-      $2("tecnologia").value = uso.tecnologia;
-    }
-    if (uso.prioridade && !$2("prioridade-novo").dataset.tocado) {
-      $2("prioridade-novo").value = uso.prioridade;
-    }
-    if (uso.responsavel && !$2("responsavel-novo").dataset.tocado) {
-      $2("responsavel-novo").value = uso.responsavel;
-    } else if (emailAtual && !$2("responsavel-novo").dataset.tocado && !$2("responsavel-novo").value) {
-      $2("responsavel-novo").value = emailAtual;
-    }
-  }
-  function mostrarPasso(n, opcoes) {
-    const forcar = opcoes && opcoes.forcar === true;
-    if (n < 1) n = 1;
-    if (n > PASSOS_NOVO) n = PASSOS_NOVO;
-    if (n > passoNovo && !forcar) {
-      if (passoNovo === 1) {
-        const codigo = $2("codigoContrato").value.trim();
-        const erro = $2("erro-passo-1");
-        if (!codigo) {
-          erro.textContent = "Informe o c\xF3digo do contrato para continuar.";
-          $2("codigoContrato").focus();
-          return;
-        }
-        erro.textContent = "";
-      }
-    }
-    if (n === 4 && (!forcar || n !== passoNovo)) montarResumo();
-    passoNovo = n;
-    document.querySelectorAll("#form-novo .passo-novo").forEach((el) => {
-      el.hidden = Number(el.dataset.passo) !== n;
-    });
-    document.querySelectorAll("#trilha-novo .trilha-item").forEach((btn) => {
-      const p = Number(btn.dataset.passoTrilha);
-      btn.classList.toggle("atual", p === n);
-      btn.classList.toggle("feito", p < n);
-      btn.disabled = p > n;
-    });
-    const msg = $2("assistente-novo-msg");
-    msg.textContent = MSGS_NOVO[n] || MSGS_NOVO[1];
-    msg.classList.remove("pulsar");
-    void msg.offsetWidth;
-    msg.classList.add("pulsar");
-    const focar = n === 1 ? $2("codigoContrato") : null;
-    if (focar) focar.focus();
-  }
-  function montarResumo() {
-    const linhas = [
-      ["Contrato", $2("codigoContrato").value.trim()],
-      ["Tecnologia", textoTecnologia($2("tecnologia").value)],
-      ["Plano", $2("planoDownloadMbps").value.trim() ? `${$2("planoDownloadMbps").value.trim()} Mbps` : "n\xE3o informado"],
-      ["Bairro", $2("bairro").value.trim() || "n\xE3o informado"],
-      ["Prioridade", $2("prioridade-novo").selectedOptions[0].textContent],
-      ["Respons\xE1vel", $2("responsavel-novo").value.trim() || "quem fechar o chamado"]
-    ];
-    const dl = $2("resumo-novo");
-    dl.textContent = "";
-    for (const [rotulo, valor] of linhas) {
-      const dt = document.createElement("dt");
-      dt.textContent = rotulo;
-      const dd = document.createElement("dd");
-      dd.textContent = valor;
-      dl.append(dt, dd);
-    }
-  }
-  document.querySelectorAll("[data-avancar]").forEach((btn) => {
-    btn.addEventListener("click", () => mostrarPasso(Number(btn.dataset.avancar) + 1));
-  });
-  document.querySelectorAll("[data-voltar]").forEach((btn) => {
-    btn.addEventListener("click", () => mostrarPasso(Number(btn.dataset.voltar) - 1, { forcar: true }));
-  });
-  document.querySelectorAll("#trilha-novo .trilha-item").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const alvo = Number(btn.dataset.passoTrilha);
-      mostrarPasso(alvo, alvo <= passoNovo ? { forcar: true } : void 0);
-    });
-  });
-  for (const id of ["tecnologia", "prioridade-novo", "responsavel-novo", "planoDownloadMbps", "bairro"]) {
-    $2(id).addEventListener("change", () => {
-      $2(id).dataset.tocado = "1";
-    });
-  }
-  $2("codigoContrato").addEventListener("change", async () => {
-    const codigo = $2("codigoContrato").value.trim();
-    const dica = $2("contrato-dica");
-    dica.textContent = "";
-    if (!codigo) return;
-    try {
-      const corpo = await lerJson2(
-        await fetch(`/atendimento/api/contratos/${encodeURIComponent(codigo)}/sugerir`)
-      );
-      if (!corpo.encontrado) return;
-      const partes = [];
-      if (corpo.planoMbps && !$2("planoDownloadMbps").value) {
-        $2("planoDownloadMbps").value = corpo.planoMbps;
-        partes.push(`plano ${corpo.planoMbps} Mbps`);
-      }
-      if (corpo.bairro && !$2("bairro").value) {
-        $2("bairro").value = corpo.bairro;
-        partes.push(`bairro ${corpo.bairro}`);
-      }
-      if (corpo.tecnologia && !$2("tecnologia").dataset.tocado) {
-        $2("tecnologia").value = corpo.tecnologia;
-        partes.push(`tecnologia ${textoTecnologia(corpo.tecnologia).toLowerCase()}`);
-      }
-      if (corpo.prioridade && !$2("prioridade-novo").dataset.tocado) {
-        $2("prioridade-novo").value = corpo.prioridade;
-      }
-      dica.textContent = partes.length ? `Sugerimos: ${partes.join(" \xB7 ")} (\xFAltimo cadastro).` : "Contrato j\xE1 conhecido.";
-    } catch (e) {
-    }
-  });
-  function montarEmail() {
-    if (!ultimoCriado) return null;
-    const para = ($2("responsavel-novo").value.trim() || ultimoCriado.responsavel || "").trim();
-    const destino = para.includes("@") ? para : "";
-    const assunto = `Formul\xE1rio de triagem \u2014 protocolo ${ultimoCriado.protocolo}`;
-    const corpo = [
-      "Ol\xE1!",
-      "",
-      `Estamos abrindo um atendimento para o contrato ${ultimoCriado.contrato}.`,
-      `Protocolo: ${ultimoCriado.protocolo}`,
-      "",
-      "Por favor, preencha o formul\xE1rio pelo link abaixo (leva 2 a 3 minutos):",
-      ultimoCriado.link,
-      "",
-      `O link \xE9 v\xE1lido at\xE9 ${formatarData2(ultimoCriado.expiraEm)} e pode ser usado uma \xFAnica vez.`,
-      "",
-      "As respostas, fotos e testes chegam direto no nosso painel de triagem.",
-      "",
-      "Obrigado!"
-    ].join("\r\n");
-    return { destino, assunto, corpo };
-  }
-  $2("btn-email").addEventListener("click", () => {
-    const erro = $2("erro-email");
-    const ok = $2("msg-email");
-    erro.textContent = "";
-    ok.hidden = true;
-    const dados = montarEmail();
-    if (!dados) {
-      erro.textContent = "Nenhum chamado criado nesta sess\xE3o.";
-      return;
-    }
-    const href = `mailto:${encodeURIComponent(dados.destino)}?subject=${encodeURIComponent(dados.assunto)}&body=${encodeURIComponent(dados.corpo)}`;
-    try {
-      window.location.href = href;
-      ok.hidden = false;
-    } catch {
-      erro.textContent = "N\xE3o foi poss\xEDvel abrir o app de e-mail. Use o pr\xE9-visualizar e copie o texto.";
-    }
-  });
-  $2("form-novo").addEventListener("submit", async (evento) => {
-    evento.preventDefault();
-    if (passoNovo !== 4) {
-      mostrarPasso(Math.min(passoNovo + 1, 4), { forcar: true });
-      return;
-    }
-    $2("erro-criar").textContent = "";
-    const codigo = $2("codigoContrato").value.trim();
-    if (!codigo) {
-      mostrarPasso(1, { forcar: true });
-      $2("erro-passo-1").textContent = "Informe o c\xF3digo do contrato para criar o chamado.";
-      return;
-    }
-    const btn = $2("btn-criar");
-    btn.disabled = true;
-    const planoTexto = $2("planoDownloadMbps").value.trim();
-    const dadosEnvio = {
-      codigoContrato: $2("codigoContrato").value.trim(),
-      tecnologia: $2("tecnologia").value,
-      planoDownloadMbps: planoTexto === "" ? null : Number(planoTexto),
-      bairro: $2("bairro").value.trim() || null,
-      responsavel: $2("responsavel-novo").value.trim() || null,
-      prioridade: $2("prioridade-novo").value,
-      tipo: $2("novo-tipo").value,
-      categoria: $2("novo-categoria").value || null,
-      subcategoria: $2("novo-subcategoria").value || null,
-      tags: $2("novo-tags").value
-    };
-    try {
-      const corpo = await lerJson2(
-        await fetch("/atendimento/api/chamados", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(dadosEnvio)
-        })
-      );
-      ultimoCriado = {
-        link: corpo.link,
-        protocolo: corpo.protocolo,
-        contrato: corpo.codigoContrato,
-        expiraEm: corpo.tokenExpiraEm,
-        responsavel: dadosEnvio.responsavel
-      };
-      $2("linkTexto").value = corpo.link;
-      $2("link-meta").textContent = `Protocolo ${corpo.protocolo} \xB7 v\xE1lido at\xE9 ${formatarData2(corpo.tokenExpiraEm)} (48h).` + (corpo.avisoDuplicidade ? ` Aten\xE7\xE3o: j\xE1 existe chamado ${corpo.avisoDuplicidade.status} deste contrato (${corpo.avisoDuplicidade.protocolo}).` : "");
-      const preview = montarEmail();
-      if (preview) {
-        $2("email-preview-corpo").textContent = `Para: ${preview.destino || "(digitar)"}
-Assunto: ${preview.assunto}
-
-${preview.corpo}`;
-      }
-      $2("link-gerado").hidden = false;
-      $2("form-novo").hidden = true;
-      ultimoCriadoId = corpo.id;
-      idsCriadosPorMim.add(corpo.id);
-      $2("btn-ver-chamado").hidden = false;
-      $2("btn-criar-outro").hidden = false;
-      salvarUltimoUso({
-        tecnologia: dadosEnvio.tecnologia,
-        prioridade: dadosEnvio.prioridade,
-        responsavel: dadosEnvio.responsavel || emailAtual
-      });
-      await carregarLista();
-    } catch (e) {
-      $2("erro-criar").textContent = e.message;
-    } finally {
-      btn.disabled = false;
-    }
-  });
-  $2("btn-copiar").addEventListener("click", async () => {
-    const campo = $2("linkTexto");
-    campo.select();
-    try {
-      await navigator.clipboard.writeText(campo.value);
-      $2("btn-copiar").textContent = "Copiado!";
-      setTimeout(() => $2("btn-copiar").textContent = "Copiar link", 2e3);
-    } catch {
-      document.execCommand("copy");
-    }
-  });
-  $2("btn-voltar-lista").addEventListener("click", () => irPara("/chamados"));
   $2("form-atribuicao").addEventListener("submit", async (evento) => {
     evento.preventDefault();
     $2("atrib-erro").textContent = "";
@@ -3857,7 +3926,7 @@ ${preview.corpo}`;
     delete $2("responsavel-novo").dataset.tocado;
     delete $2("planoDownloadMbps").dataset.tocado;
     delete $2("bairro").dataset.tocado;
-    ultimoCriado = null;
+    limparUltimoCriado();
     ultimoCriadoId = null;
     $2("contrato-dica").textContent = "";
     aplicarUltimoUso();
@@ -4068,6 +4137,15 @@ ${preview.corpo}`;
   iniciarIntegracoes();
   iniciarUsuarios({ carregarGrupos, obterGrupos: obterGrupos2 });
   iniciarCategoriasKb();
+  iniciarWizard({
+    obterEmail: () => emailAtual,
+    carregarLista,
+    irPara,
+    idsCriadosPorMim,
+    definirUltimoCriadoId: (id) => {
+      ultimoCriadoId = id;
+    }
+  });
   carregarLista();
   processarRota();
 })();

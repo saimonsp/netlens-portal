@@ -690,13 +690,15 @@
       </div>
       <section class="cartao" aria-label="Categorias">
         <form id="form-categoria-admin">
+          <input type="hidden" id="categoria-admin-id">
           <label class="campo">Categoria
             <input type="text" id="categoria-admin-nome" required maxlength="80" autocomplete="off" placeholder="Ex.: Rede">
           </label>
           <label class="campo">Subcategoria (opcional)
             <input type="text" id="categoria-admin-sub" maxlength="80" autocomplete="off" placeholder="Ex.: Wi-Fi lento">
           </label>
-          <button type="submit" class="secundario">Cadastrar categoria</button>
+          <button type="submit" class="secundario" id="btn-salvar-categoria">Cadastrar categoria</button>
+          <button type="button" class="secundario" id="btn-cancelar-categoria" hidden>Cancelar edição</button>
           <p class="mensagem-ok" id="categoria-admin-ok" role="status"></p>
           <p class="mensagem-erro" id="categoria-admin-erro" role="alert"></p>
         </form>
