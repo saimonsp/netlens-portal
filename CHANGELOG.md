@@ -7,6 +7,16 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.24.10] - 2026-12-21
+
+### Corrigido
+
+- **Favicon 404 em todas as páginas:** o console registrava um 404 de
+  `/favicon.ico`; agora há `public/favicon.svg` (marca NetLens)
+  referenciado em todas as telas.
+- **Botão de tema no login:** o texto "Tema escuro" quebrava em duas
+  linhas no celular; agora fica em uma linha (`nowrap`).
+
 ## [0.24.9] - 2026-12-21
 
 ### Corrigido
