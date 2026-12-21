@@ -475,6 +475,85 @@
     });
   }
 
+  // front/atendimento/usuarios.js
+  function definirFormUsuarioAberto(aberto) {
+    $("cartao-form-usuario").hidden = !aberto;
+    $("usuarios-layout").classList.toggle("form-fechado", !aberto);
+    $("btn-novo-usuario").setAttribute("aria-expanded", String(aberto));
+    if (aberto) $("usuario-nome-novo").focus();
+  }
+  async function carregarListaGrupos() {
+    try {
+      const dados = await lerJson(await fetch("/atendimento/api/grupos"));
+      const ul = $("lista-grupos");
+      if (!ul) return;
+      ul.innerHTML = "";
+      for (const g of dados.grupos || []) {
+        const li = document.createElement("li");
+        li.textContent = g.nome;
+        ul.appendChild(li);
+      }
+    } catch {
+    }
+  }
+  function iniciarUsuarios({ carregarGrupos: carregarGrupos2, carregarUsuarios: carregarUsuarios2 }) {
+    $("btn-novo-usuario").addEventListener(
+      "click",
+      () => definirFormUsuarioAberto($("cartao-form-usuario").hidden)
+    );
+    $("form-grupo").addEventListener("submit", async (evento) => {
+      evento.preventDefault();
+      $("grupo-erro").textContent = "";
+      $("grupo-ok").textContent = "";
+      try {
+        await lerJson(
+          await fetch("/atendimento/api/grupos", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ nome: $("grupo-nome-novo").value })
+          })
+        );
+        $("grupo-ok").textContent = "Grupo cadastrado.";
+        $("form-grupo").reset();
+        await carregarGrupos2();
+        await carregarListaGrupos();
+      } catch (e) {
+        $("grupo-erro").textContent = e.message;
+      }
+    });
+    $("btn-cancelar-usuario").addEventListener("click", () => {
+      $("form-usuario").reset();
+      definirFormUsuarioAberto(false);
+    });
+    $("form-usuario").addEventListener("submit", async (evento) => {
+      evento.preventDefault();
+      $("usuario-erro").textContent = "";
+      $("usuario-ok").textContent = "";
+      try {
+        await lerJson(
+          await fetch("/atendimento/api/usuarios", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              nome: $("usuario-nome-novo").value.trim(),
+              email: $("usuario-email-novo").value.trim(),
+              senha: $("usuario-senha-nova").value,
+              papel: $("usuario-papel-novo").value,
+              funcao: $("usuario-funcao-novo").value,
+              grupoId: $("usuario-grupo-novo").value ? Number($("usuario-grupo-novo").value) : null
+            })
+          })
+        );
+        $("usuario-ok").textContent = "Usu\xE1rio cadastrado.";
+        $("form-usuario").reset();
+        definirFormUsuarioAberto(false);
+        await carregarUsuarios2();
+      } catch (e) {
+        $("usuario-erro").textContent = e.message;
+      }
+    });
+  }
+
   // front/atendimento/agenda.js
   var abrirDetalheFn = () => {
   };
@@ -3928,81 +4007,6 @@ ${preview.corpo}`;
     }
   }
   $2("busca-usuario").addEventListener("input", renderizarUsuarios);
-  function definirFormUsuarioAberto(aberto) {
-    $2("cartao-form-usuario").hidden = !aberto;
-    $2("usuarios-layout").classList.toggle("form-fechado", !aberto);
-    $2("btn-novo-usuario").setAttribute("aria-expanded", String(aberto));
-    if (aberto) $2("usuario-nome-novo").focus();
-  }
-  $2("btn-novo-usuario").addEventListener(
-    "click",
-    () => definirFormUsuarioAberto($2("cartao-form-usuario").hidden)
-  );
-  async function carregarListaGrupos() {
-    try {
-      const dados = await lerJson2(await fetch("/atendimento/api/grupos"));
-      const ul = $2("lista-grupos");
-      if (!ul) return;
-      ul.innerHTML = "";
-      for (const g of dados.grupos || []) {
-        const li = document.createElement("li");
-        li.textContent = g.nome;
-        ul.appendChild(li);
-      }
-    } catch {
-    }
-  }
-  $2("form-grupo").addEventListener("submit", async (evento) => {
-    evento.preventDefault();
-    $2("grupo-erro").textContent = "";
-    $2("grupo-ok").textContent = "";
-    try {
-      await lerJson2(
-        await fetch("/atendimento/api/grupos", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ nome: $2("grupo-nome-novo").value })
-        })
-      );
-      $2("grupo-ok").textContent = "Grupo cadastrado.";
-      $2("form-grupo").reset();
-      await carregarGrupos();
-      await carregarListaGrupos();
-    } catch (e) {
-      $2("grupo-erro").textContent = e.message;
-    }
-  });
-  $2("btn-cancelar-usuario").addEventListener("click", () => {
-    $2("form-usuario").reset();
-    definirFormUsuarioAberto(false);
-  });
-  $2("form-usuario").addEventListener("submit", async (evento) => {
-    evento.preventDefault();
-    $2("usuario-erro").textContent = "";
-    $2("usuario-ok").textContent = "";
-    try {
-      await lerJson2(
-        await fetch("/atendimento/api/usuarios", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            nome: $2("usuario-nome-novo").value.trim(),
-            email: $2("usuario-email-novo").value.trim(),
-            senha: $2("usuario-senha-nova").value,
-            papel: $2("usuario-papel-novo").value,
-            funcao: $2("usuario-funcao-novo").value,
-            grupoId: $2("usuario-grupo-novo").value ? Number($2("usuario-grupo-novo").value) : null
-          })
-        })
-      );
-      $2("usuario-ok").textContent = "Usu\xE1rio cadastrado.";
-      $2("form-usuario").reset();
-      definirFormUsuarioAberto(false);
-      await carregarUsuarios();
-    } catch (e) {
-      $2("usuario-erro").textContent = e.message;
-    }
-  });
   carregarUsuarioAtual();
   $2("form-trocar-senha").addEventListener("submit", async (evento) => {
     evento.preventDefault();
@@ -4051,6 +4055,7 @@ ${preview.corpo}`;
     refletir();
   })();
   iniciarIntegracoes();
+  iniciarUsuarios({ carregarGrupos, carregarUsuarios });
   carregarLista();
   processarRota();
 })();
