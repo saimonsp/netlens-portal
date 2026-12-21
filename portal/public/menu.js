@@ -43,8 +43,10 @@ function initMenus() {
     if (MENU_BLOCKS[key]) el.innerHTML = MENU_BLOCKS[key].join("\n");
   });
 }
-if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", initMenus);
-} else {
+// O script é carregado no fim do body: se os contêineres já existem, injeta
+// AGORA (antes dos scripts seguintes ligarem os cliques nos itens).
+if (document.querySelector("[data-menu-container]") || document.readyState !== "loading") {
   initMenus();
+} else {
+  document.addEventListener("DOMContentLoaded", initMenus);
 }
