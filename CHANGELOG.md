@@ -7,6 +7,15 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.24.7] - 2026-12-21
+
+### Alterado
+
+- **Refatoração do front:** as telas de Categorias e Base de
+  conhecimento do admin saíram do `main.js` para
+  `front/atendimento/categorias-kb.js` (módulo ES com
+  `iniciarCategoriasKb()`). Sem mudança de comportamento.
+
 ## [0.24.6] - 2026-12-21
 
 ### Alterado
