@@ -16,6 +16,7 @@
       b.title = escuro ? "Mudar para tema claro" : "Mudar para tema escuro";
       var rotulo = b.querySelector("[data-tema-rotulo]");
       if (rotulo) rotulo.textContent = escuro ? "Tema claro" : "Tema escuro";
+      if (b.querySelector(".switch")) b.classList.toggle("ligado", escuro);
     });
   }
   function aplicar(tema) {

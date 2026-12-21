@@ -898,6 +898,11 @@ button.atencao-btn.atencao-enviar { border-left-color: var(--cor-aviso-borda); }
 .toggle-item.ligado .switch, .usuario-switch.ligado .switch { background: var(--cor-ok); }
 .toggle-item.ligado .switch::after, .usuario-switch.ligado .switch::after { transform: translateX(16px); }
 
+/* ---- Alternador de tema ---- */
+.tema-linha { display: flex; justify-content: flex-end; margin: 0 0 10px; }
+.login-tema { margin: 0 0 0 auto; }
+.login-tema button { min-height: 34px; padding: 4px 12px; font-size: 0.8rem; }
+
 /* ---- Layout com menu lateral esquerdo ---- */
 
 .app-layout { display: grid; grid-template-columns: 252px minmax(0, 1fr); min-height: 100vh; }

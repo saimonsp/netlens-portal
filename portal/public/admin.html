@@ -38,6 +38,9 @@
             <small id="usuario-papel">Administrador da plataforma</small>
           </span>
         </span>
+        <button type="button" class="toggle-item" data-tema-toggle aria-pressed="false">
+          <span data-tema-rotulo>Tema escuro</span><span class="switch" aria-hidden="true"></span>
+        </button>
         <button type="button" id="admin-sair" class="toggle-item toggle-sair">
           <span>Sair</span>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
@@ -60,8 +63,6 @@
           <button type="button" id="btn-atualizar" class="secundario">Atualizar</button>
         </div>
       </header>
-      <p><button type="button" class="secundario" data-tema-toggle><span data-tema-rotulo>Tema escuro</span></button></p>
-
       <p class="mensagem-erro" id="admin-erro" role="alert"></p>
       <p class="mensagem-ok" id="admin-ok" role="status"></p>
 
