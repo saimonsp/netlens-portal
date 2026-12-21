@@ -7,6 +7,15 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.24.8] - 2026-12-21
+
+### Alterado
+
+- **Refatoração do front:** o cache de grupos/filas saiu do `main.js`
+  para `front/atendimento/grupos.js` (`carregarGrupos`/`obterGrupos`),
+  consumido pelos selects do painel e pela lista de usuários via
+  injeção. Sem mudança de comportamento.
+
 ## [0.24.7] - 2026-12-21
 
 ### Alterado
