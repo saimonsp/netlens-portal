@@ -7,6 +7,15 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.24.6] - 2026-12-21
+
+### Alterado
+
+- **Refatoração do front:** a lista de usuários (renderização, painel de
+  edição/senha por usuário, filtro de busca e `carregarUsuarios`) saiu do
+  `main.js` para `front/atendimento/usuarios.js`; `gruposCache` entra por
+  injeção (`obterGrupos`). Sem mudança de comportamento.
+
 ## [0.24.5] - 2026-12-21
 
 ### Alterado
