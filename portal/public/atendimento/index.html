@@ -26,69 +26,11 @@
         <button type="button" id="btn-sidebar-fechar" class="sidebar-fechar" aria-label="Fechar menu">✕</button>
       </div>
 
-      <nav class="sidebar-nav" aria-label="Menu principal">
-        <span class="sidebar-titulo">Menu</span>
-        <button type="button" class="menu-item" data-rota="/" aria-current="page">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14a8 8 0 0 1 16 0"/><path d="M12 14l4-5"/><circle cx="12" cy="14" r="1.6" fill="currentColor"/><path d="M2 20h20"/></svg>
-          <span>Visão geral</span>
-        </button>
-        <button type="button" class="menu-item" data-rota="/chamados">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 14h5M8 17h8"/></svg>
-          <span>Chamados</span><span class="aba-badge" id="aba-badge-chamados" hidden>0</span>
-        </button>
-        <button type="button" class="menu-item" data-rota="/novo">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
-          <span>Novo chamado</span>
-        </button>
-        <button type="button" class="menu-item" data-rota="/agenda">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
-          <span>Agenda</span><span class="aba-badge" id="aba-badge-agenda" hidden>0</span>
-        </button>
-        <a class="menu-item" href="/campo" style="text-decoration:none">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-5.6-7-11a7 7 0 0 1 14 0c0 5.4-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/></svg>
-          <span>Registro de campo</span>
-        </a>
-      </nav>
+      <nav class="sidebar-nav" aria-label="Menu principal" data-menu-container="painel-nav"></nav>
 
-      <div class="sidebar-nav" id="bloco-admin" hidden>
-        <span class="sidebar-titulo">Configurações (admin)</span>
-        <button type="button" class="menu-item" data-rota="/assinatura">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
-          <span>Minha assinatura</span>
-        </button>
-        <button type="button" class="menu-item" data-rota="/usuarios">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-          <span>Usuários</span>
-        </button>
-        <button type="button" class="menu-item" data-rota="/grupos">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="4"/><path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/><circle cx="17" cy="7" r="3"/><path d="M21 21v-2a3 3 0 0 0-2-2.8"/></svg>
-          <span>Grupos/filas</span>
-        </button>
-        <button type="button" class="menu-item" data-rota="/categorias">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.2" fill="currentColor"/></svg>
-          <span>Categorias</span>
-        </button>
-        <button type="button" class="menu-item" data-rota="/kb">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-          <span>Base de conhecimento</span>
-        </button>
-        <button type="button" class="menu-item" data-rota="/automacoes">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/></svg>
-          <span>Automações</span>
-        </button>
-        <button type="button" class="menu-item" data-rota="/tokens">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
-          <span>Tokens de API</span>
-        </button>
-      </div>
+      <div class="sidebar-nav" id="bloco-admin" hidden data-menu-container="painel-admin"></div>
 
-      <div class="sidebar-nav">
-        <span class="sidebar-titulo">Conta</span>
-        <button type="button" class="menu-item" data-rota="/conta">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
-          <span>Alterar senha</span>
-        </button>
-      </div>
+      <div class="sidebar-nav" data-menu-container="painel-conta"></div>
 
       <div class="sidebar-rodape">
         <span class="usuario-atual" id="usuario-atual" hidden>
@@ -977,6 +919,7 @@
     </footer>
     </div>
   </main>
+  <script src="/menu.js"></script>
   <script src="/atendimento/atendimento.js"></script>
 </body>
 </html>
