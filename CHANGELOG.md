@@ -7,6 +7,18 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.26.1] - 2026-12-22
+
+### Corrigido
+
+- **Acessibilidade do painel (WCAG A/AA):** na lista de chamados, o
+  cartão não é mais `role="button"` com checkbox e botão dentro
+  (interativos aninhados); o clique do mouse continua abrindo o chamado
+  e o botão "Detalhes" segue focável. Badges vermelhos usam
+  `--cor-sobre-erro`, com contraste correto no tema escuro.
+- Auditoria axe ampliada: 36 telas (todas as rotas do painel e seções do
+  admin, temas claro e escuro) sem violações.
+
 ## [0.26.0] - 2026-12-22
 
 ### Adicionado

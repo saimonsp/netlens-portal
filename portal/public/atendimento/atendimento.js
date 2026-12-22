@@ -3377,18 +3377,9 @@ ${preview.corpo}`;
       acoes.appendChild(btn);
       linha1.append(tempo, acoes);
       li.append(linha1, metaLinha);
-      li.tabIndex = 0;
-      li.setAttribute("role", "button");
-      li.setAttribute("aria-label", `Abrir chamado ${c.protocolo}`);
       li.addEventListener("click", (evento) => {
         if (evento.target.closest("button, input, a, label")) return;
         abrirChamado(c.id);
-      });
-      li.addEventListener("keydown", (evento) => {
-        if (evento.key === "Enter" || evento.key === " ") {
-          evento.preventDefault();
-          abrirChamado(c.id);
-        }
       });
       lista.appendChild(li);
     }
