@@ -40,18 +40,6 @@ export function resumoEvento(e: EventoRow): EventoResumo {
   };
 }
 
-export async function listarTimeline(
-  db: D1Database,
-  identidade: Identidade | null,
-  chamadoId: number,
-): Promise<{ ok: true; eventos: EventoResumo[] } | Falha> {
-  if (!identidade) return falha(401, "Não autenticado.");
-  const chamado = await buscarChamadoPorId(db, chamadoId, identidade.tenantId);
-  if (!chamado) return falha(404, "Chamado não encontrado.");
-  const eventos = await listarEventos(db, chamadoId, identidade.tenantId);
-  return { ok: true, eventos: eventos.map(resumoEvento) };
-}
-
 /** Visão do cliente: tudo exceto notas internas. */
 export function filtrarEventosDoCliente(eventos: EventoResumo[]): EventoResumo[] {
   return eventos.filter((e) => e.tipo !== "nota_interna");

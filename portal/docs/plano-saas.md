@@ -349,7 +349,8 @@ Comandos de conferência (em `portal/`): `npm test`,
    Admin → Integrações (ou `ASAAS_API_KEY`/`ASAAS_WEBHOOK_TOKEN` no terminal).
 6. **Coletor na rede do provedor** (`portal/coletor/coletor.py --coletas`) para
    as coletas remotas concluírem de verdade.
-7. **Teste de usabilidade** com atendentes/técnicos reais (5 tarefas) antes do piloto.
+7. **Teste de usabilidade** com atendentes/técnicos reais antes do piloto — roteiro
+   de 5 tarefas pronto em `portal/docs/roteiro-teste-usabilidade.md`.
 
 Dados de amostra em produção (contratos 1001–1008 e 3001–3024, usuários
 `@netguara.ex` com senha `amostra123`) servem para navegação/teste e devem
