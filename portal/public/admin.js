@@ -289,6 +289,137 @@ $("int-testar").addEventListener("click", async () => {
   } catch (e) { erroAdmin(e.message); }
 });
 
+// ---- Catálogo de planos (Integrações) ----
+
+let planosCache = [];
+let planoEditandoId = null;
+
+function cancelarEdicaoPlano() {
+  planoEditandoId = null;
+  $("plano-id").value = "";
+  $("form-plano").reset();
+  $("plano-codigo").disabled = false;
+  $("plano-ativo-linha").hidden = true;
+  $("btn-salvar-plano").textContent = "Adicionar plano";
+  $("btn-cancelar-plano").hidden = true;
+}
+
+function editarPlano(pl) {
+  planoEditandoId = pl.id;
+  $("plano-id").value = String(pl.id);
+  $("plano-codigo").value = pl.codigo;
+  $("plano-codigo").disabled = true;
+  $("plano-nome").value = pl.nome;
+  $("plano-valor").value = pl.valorMensal ?? "";
+  $("plano-ordem").value = String(pl.ordem ?? 0);
+  $("plano-descricao").value = pl.descricao || "";
+  $("plano-ativo").checked = !!pl.ativo;
+  $("plano-ativo-linha").hidden = false;
+  $("btn-salvar-plano").textContent = "Salvar plano";
+  $("btn-cancelar-plano").hidden = false;
+  $("plano-erro").textContent = "";
+  $("plano-ok").textContent = "";
+  $("plano-nome").focus();
+}
+
+function popularDatalistPlanos() {
+  const dl = $("planos-datalist");
+  if (!dl) return;
+  dl.replaceChildren();
+  for (const pl of planosCache.filter((x) => x.ativo)) {
+    const opt = document.createElement("option");
+    opt.value = pl.codigo;
+    opt.label = pl.nome;
+    dl.appendChild(opt);
+  }
+}
+
+async function carregarPlanos() {
+  const ul = $("lista-planos-admin");
+  try {
+    const d = await lerJson(await fetch("/api/admin/planos"));
+    planosCache = d.planos || [];
+    popularDatalistPlanos();
+    if (!ul) return;
+    ul.replaceChildren();
+    if (!planosCache.length) {
+      const li = document.createElement("li");
+      li.textContent = "Nenhum plano no catálogo ainda.";
+      ul.appendChild(li);
+      return;
+    }
+    for (const pl of planosCache) {
+      const li = document.createElement("li");
+      const rotulo = document.createElement("span");
+      const valor = pl.valorMensal > 0
+        ? `R$ ${pl.valorMensal.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`
+        : "valor único";
+      rotulo.textContent = `${pl.codigo} · ${pl.nome} · ${valor}${pl.descricao ? ` · ${pl.descricao}` : ""}${pl.ativo ? "" : " (inativo)"}`;
+      const editar = document.createElement("button");
+      editar.type = "button";
+      editar.className = "secundario";
+      editar.textContent = "Editar";
+      editar.addEventListener("click", () => editarPlano(pl));
+      const excluir = document.createElement("button");
+      excluir.type = "button";
+      excluir.className = "secundario";
+      excluir.textContent = "Excluir";
+      excluir.addEventListener("click", async () => {
+        if (!window.confirm(`Excluir o plano "${pl.nome}" (${pl.codigo})?`)) return;
+        try {
+          await lerJson(
+            await fetch(`/api/admin/planos/${pl.id}/excluir`, { method: "POST" }),
+          );
+          if (planoEditandoId === pl.id) cancelarEdicaoPlano();
+          $("plano-ok").textContent = "Plano excluído.";
+          await carregarPlanos();
+        } catch (e) {
+          $("plano-erro").textContent = e.message;
+        }
+      });
+      li.append(rotulo, " ", editar, " ", excluir);
+      ul.appendChild(li);
+    }
+  } catch (e) {
+    if (ul) ul.textContent = `Catálogo indisponível: ${e.message}`;
+  }
+}
+
+$("form-plano").addEventListener("submit", async (evento) => {
+  evento.preventDefault();
+  $("plano-erro").textContent = "";
+  $("plano-ok").textContent = "";
+  const corpo = {
+    codigo: $("plano-codigo").value.trim().toLowerCase(),
+    nome: $("plano-nome").value.trim(),
+    valorMensal: $("plano-valor").value.trim() === "" ? 0 : Number($("plano-valor").value),
+    ordem: $("plano-ordem").value.trim() === "" ? 0 : Number($("plano-ordem").value),
+    descricao: $("plano-descricao").value.trim(),
+  };
+  if (planoEditandoId !== null) {
+    corpo.id = planoEditandoId;
+    corpo.ativo = $("plano-ativo").checked;
+  }
+  try {
+    await lerJson(
+      await fetch("/api/admin/planos", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(corpo),
+      }),
+    );
+    $("plano-ok").textContent = planoEditandoId !== null ? "Plano atualizado." : "Plano criado.";
+    cancelarEdicaoPlano();
+    await carregarPlanos();
+  } catch (e) {
+    $("plano-erro").textContent = e.message;
+  }
+});
+
+$("btn-cancelar-plano").addEventListener("click", cancelarEdicaoPlano);
+
+void carregarPlanos();
+
 // ---- dashboard ----
 async function carregarDashboard() {
   try {

@@ -256,7 +256,8 @@
               <p class="chamado-meta" id="cob-gateway">—</p>
               <div class="coleta-form">
                 <label class="campo">Plano
-                  <input type="text" id="cob-plano" maxlength="40" autocomplete="off" placeholder="basico">
+                  <input type="text" id="cob-plano" list="planos-datalist" maxlength="40" autocomplete="off" placeholder="basico">
+                  <datalist id="planos-datalist"></datalist>
                 </label>
                 <label class="campo">Status da assinatura
                   <select id="cob-status">
@@ -401,6 +402,43 @@
               <button type="button" id="int-testar" class="secundario">Testar conexão</button>
             </div>
           </form>
+        </section>
+
+        <section class="cartao">
+          <h3>Planos</h3>
+          <p class="chamado-meta">Catálogo de planos do SaaS. O provedor é vinculado a um código em Provedores → Configurar; valor 0 usa o "Valor mensal do plano" acima.</p>
+          <form id="form-plano">
+            <input type="hidden" id="plano-id">
+            <div class="coleta-form">
+              <label class="campo">Código
+                <input type="text" id="plano-codigo" maxlength="40" autocomplete="off" placeholder="ex.: pro">
+              </label>
+              <label class="campo">Nome
+                <input type="text" id="plano-nome" maxlength="60" autocomplete="off" placeholder="Ex.: Pro">
+              </label>
+            </div>
+            <div class="coleta-form">
+              <label class="campo">Valor mensal (R$)
+                <input type="number" id="plano-valor" min="0" max="100000" step="0.01" placeholder="0 = valor único">
+              </label>
+              <label class="campo">Ordem
+                <input type="number" id="plano-ordem" min="0" max="999" step="1" placeholder="0">
+              </label>
+            </div>
+            <label class="campo">Descrição (opcional)
+              <input type="text" id="plano-descricao" maxlength="200" autocomplete="off">
+            </label>
+            <label class="chamado-meta" id="plano-ativo-linha" hidden style="display:flex;gap:.5rem;align-items:center">
+              <input type="checkbox" id="plano-ativo"> Plano ativo
+            </label>
+            <div class="admin-acoes-form">
+              <button type="submit" class="secundario" id="btn-salvar-plano">Adicionar plano</button>
+              <button type="button" class="secundario" id="btn-cancelar-plano" hidden>Cancelar edição</button>
+            </div>
+            <p class="mensagem-ok" id="plano-ok" role="status"></p>
+            <p class="mensagem-erro" id="plano-erro" role="alert"></p>
+          </form>
+          <ul id="lista-planos-admin" class="admin-lista"></ul>
         </section>
 
         <section class="cartao">
