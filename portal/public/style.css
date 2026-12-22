@@ -28,6 +28,7 @@
   --cor-aviso-fundo: #fff4e5;
   --cor-aviso-borda: #c98a1b;
   --cor-erro: #b3261e;
+  --cor-sobre-erro: #ffffff;
   --cor-ok: #14632c;
   color-scheme: light;
 }
@@ -49,6 +50,7 @@
     --cor-aviso-fundo: #2b2110;
     --cor-aviso-borda: #d9a441;
     --cor-erro: #ff8a80;
+    --cor-sobre-erro: #06172b;
     --cor-ok: #7bd88f;
     color-scheme: dark;
   }
@@ -70,6 +72,7 @@
   --cor-aviso-fundo: #2b2110;
   --cor-aviso-borda: #d9a441;
   --cor-erro: #ff8a80;
+  --cor-sobre-erro: #06172b;
   --cor-ok: #7bd88f;
   color-scheme: dark;
 }
@@ -90,6 +93,7 @@
   --cor-aviso-fundo: #fff4e5;
   --cor-aviso-borda: #c98a1b;
   --cor-erro: #b3261e;
+  --cor-sobre-erro: #ffffff;
   --cor-ok: #14632c;
   color-scheme: light;
 }
@@ -1067,7 +1071,7 @@ button.menu-item.ativa .aba-badge { background: rgba(255, 255, 255, 0.25); }
 .aba-badge {
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 22px; height: 22px; padding: 0 6px; margin-left: 6px;
-  border-radius: 999px; background: var(--cor-erro); color: #fff;
+  border-radius: 999px; background: var(--cor-erro); color: var(--cor-sobre-erro);
   font-size: 0.75rem; font-weight: 700; line-height: 1;
 }
 .aba-badge[hidden] { display: none; }
@@ -1243,9 +1247,9 @@ ul.lista-chamados li.card-chamado .card-acoes button {
   padding: 5px 13px;
   font-size: 0.85rem;
 }
-.badge-prioridade-urgente { background: var(--cor-erro); border-color: var(--cor-erro); color: #fff; }
+.badge-prioridade-urgente { background: var(--cor-erro); border-color: var(--cor-erro); color: var(--cor-sobre-erro); }
 .badge-prioridade-alta { background: var(--cor-aviso-fundo); border-color: var(--cor-aviso-borda); color: var(--cor-texto); }
-.badge-sla { background: var(--cor-erro); border-color: var(--cor-erro); color: #fff; }
+.badge-sla { background: var(--cor-erro); border-color: var(--cor-erro); color: var(--cor-sobre-erro); }
 .badge-reinc { background: var(--cor-destaque-fundo); border-color: var(--cor-destaque); color: var(--cor-destaque); }
 
 /* ---- Detalhe: testes e fotos em grade ---- */
@@ -1694,7 +1698,7 @@ dialog.dialogo h3 { margin: 0 0 8px; }
 dialog.dialogo p { margin: 0 0 12px; color: var(--cor-suave); }
 .dialogo-campo { width: 100%; }
 .dialogo-acoes { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; flex-wrap: wrap; }
-button.perigo { background: var(--cor-erro); border-color: var(--cor-erro); color: #fff; }
+button.perigo { background: var(--cor-erro); border-color: var(--cor-erro); color: var(--cor-sobre-erro); }
 
 .campo-secao {
   border: 1px solid var(--cor-borda); border-radius: 12px;
