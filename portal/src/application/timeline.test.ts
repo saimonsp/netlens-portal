@@ -6,8 +6,8 @@ import {
   adicionarMensagemCliente,
   adicionarNotaInterna,
   filtrarEventosDoCliente,
-  listarTimeline,
   reabrirChamado,
+  resumoEvento,
 } from "./timeline";
 
 const IDENT: Identidade = {
@@ -78,26 +78,12 @@ const EVENTOS = [
   { id: 3, tenant_id: 1, chamado_id: 31, tipo: "mensagem_atendente", autor: "ana@provedor.ex", texto: "Estamos verificando.", criado_em: "2026-12-14T10:07:00.000Z" },
 ];
 
-describe("listarTimeline", () => {
-  it("401 sem identidade; 404 inexistente; mapeia interno p/ nota_interna", async () => {
-    expect(await listarTimeline(dbFalso({ chamado: CHAMADO_ENVIADO }).db, null, 31)).toMatchObject({
-      ok: false,
-      status: 401,
-    });
-    expect(await listarTimeline(dbFalso({ chamado: null }).db, IDENT, 31)).toMatchObject({
-      ok: false,
-      status: 404,
-    });
-    const r = await listarTimeline(
-      dbFalso({ chamado: CHAMADO_ENVIADO, eventos: EVENTOS }).db,
-      IDENT,
-      31,
-    );
-    expect(r.ok).toBe(true);
-    if (!r.ok) return;
-    expect(r.eventos).toHaveLength(3);
-    expect(r.eventos[1]).toMatchObject({ tipo: "nota_interna", interno: true });
-    expect(filtrarEventosDoCliente(r.eventos)).toHaveLength(2);
+describe("filtrarEventosDoCliente", () => {
+  it("esconde notas internas da visão do cliente", () => {
+    const eventos = EVENTOS.map(resumoEvento);
+    expect(eventos).toHaveLength(3);
+    expect(eventos[1]).toMatchObject({ tipo: "nota_interna", interno: true });
+    expect(filtrarEventosDoCliente(eventos)).toHaveLength(2);
   });
 });
 

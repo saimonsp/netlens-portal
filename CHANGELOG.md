@@ -5,13 +5,21 @@ Todas as mudanças relevantes deste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/),
 e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
-## [Não lançado]
+## [0.26.2] - 2026-12-22
+
+### Removido
+
+- **Código morto:** `listarTimeline` (a tela de detalhe já monta a
+  timeline inline); o teste restante cobre só o que é usado
+  (`filtrarEventosDoCliente`).
 
 ### Documentação
 
 - **Roteiro de teste de usabilidade** (`portal/docs/roteiro-teste-usabilidade.md`):
   preparação, regras do mediador, 5 tarefas com critério de sucesso,
   folha de observação e consolidação por severidade.
+
+## [Não lançado]
 
 ## [0.26.1] - 2026-12-22
 
