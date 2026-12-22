@@ -7,6 +7,18 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Não lançado]
 
+## [0.26.0] - 2026-12-22
+
+### Adicionado
+
+- **Catálogo de planos:** o admin da plataforma cadastra planos (código,
+  nome, valor mensal, descrição, ordem e ativo) em Admin → Integrações,
+  com edição e exclusão (bloqueada se houver provedor usando ou se for o
+  último ativo). O plano de cada provedor (Provedores → Configurar)
+  sugere os códigos do catálogo, e o valor mensal da assinatura passa a
+  vir do plano do tenant, com fallback ao valor único antigo. Migration
+  0031 (tabela `planos`, aplicada local e remota). +7 testes.
+
 ## [0.25.0] - 2026-12-21
 
 ### Adicionado

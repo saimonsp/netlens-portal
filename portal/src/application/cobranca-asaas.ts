@@ -11,6 +11,7 @@ import {
   type AsaasConfig,
   type CobrancaAsaas,
 } from "../infra/asaas-client";
+import { valorDoPlanoPorCodigo } from "./planos";
 import {
   buscarConfiguracoes,
   contarEventosGatewayPorTenant,
@@ -179,8 +180,18 @@ export async function historicoPagamentosDoTenant(
 
 // ---- Assinatura self-service do provedor --------------------------------
 
-/** Valor mensal do plano definido pela plataforma (Admin → Integrações). */
-export async function valorMensalDoPlano(db: D1Database): Promise<number | null> {
+/**
+ * Valor mensal do plano: primeiro o catálogo (pelo código do plano do
+ * tenant), depois o valor único legado (Admin → Integrações).
+ */
+export async function valorMensalDoPlano(
+  db: D1Database,
+  codigoPlano: string | null = null,
+): Promise<number | null> {
+  if (codigoPlano) {
+    const doCatalogo = await valorDoPlanoPorCodigo(db, codigoPlano).catch(() => null);
+    if (doCatalogo !== null) return doCatalogo;
+  }
   const config = await buscarConfiguracoes(db, ["PLANO_VALOR_MENSAL"]);
   const valor = Number(config.PLANO_VALOR_MENSAL);
   return Number.isFinite(valor) && valor > 0 ? valor : null;
@@ -210,7 +221,7 @@ export async function assinarProprioTenantNoAsaas(
   if (tenant.gateway_assinatura_id) {
     return falha(409, "Este provedor já tem assinatura no gateway.");
   }
-  const valor = await valorMensalDoPlano(db);
+  const valor = await valorMensalDoPlano(db, tenant.plano);
   if (valor === null) {
     return falha(400, "Valor do plano não configurado pela plataforma (Admin → Integrações).");
   }
@@ -312,7 +323,7 @@ export async function minhaAssinaturaDoTenant(
       trialTerminaEm: tenant.trial_termina_em,
       expiraEm: tenant.assinatura_expira_em,
       gatewayAssinaturaId: tenant.gateway_assinatura_id,
-      valorMensal: await valorMensalDoPlano(db),
+      valorMensal: await valorMensalDoPlano(db, tenant.plano),
       eventos,
       eventosTotal,
       eventosLimite,

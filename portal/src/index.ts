@@ -57,6 +57,9 @@ import {
   historicoPagamentos,
   obterIntegracoes,
   salvarIntegracoes,
+  listarPlanos,
+  salvarPlano,
+  excluirPlano,
   testarIntegracaoAsaas,
   criarUsuarioDoTenant,
   dashboardPlataforma,
@@ -485,6 +488,16 @@ export default {
     }
     if (pathname === "/api/admin/integracoes" && request.method === "POST") {
       return salvarIntegracoes(request, env);
+    }
+    if (pathname === "/api/admin/planos" && request.method === "GET") {
+      return listarPlanos(request, env);
+    }
+    if (pathname === "/api/admin/planos" && request.method === "POST") {
+      return salvarPlano(request, env);
+    }
+    const planoAdminMatch = pathname.match(/^\/api\/admin\/planos\/(\d+)\/excluir$/);
+    if (planoAdminMatch && request.method === "POST") {
+      return excluirPlano(request, env, Number(planoAdminMatch[1]));
     }
     if (pathname === "/api/admin/integracoes/asaas/testar" && request.method === "POST") {
       return testarIntegracaoAsaas(request, env);

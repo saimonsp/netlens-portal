@@ -26,6 +26,11 @@ import {
   testarConexaoAsaasPlataforma,
 } from "../application/integracoes-plataforma";
 import { resolverConfigAsaas, resolverTokenWebhookAsaas } from "../infra/asaas-client";
+import {
+  excluirPlanoDaPlataforma,
+  listarPlanosDaPlataforma,
+  salvarPlanoDaPlataforma,
+} from "../application/planos";
 import { servirAsset } from "./assets";
 import { erro, htmlSeguro, json } from "../util";
 
@@ -443,5 +448,34 @@ export async function reenviarEntregaWebhook(
   }
   const ok = await reenviarEntregaDoTenant(env.DB, tenantId, entregaId, new Date().toISOString());
   if (!ok) return erro(404, "Entrega não encontrada ou já entregue.");
+  return json({ ok: true });
+}
+
+/** GET /api/admin/planos — catálogo de planos (inclui inativos). */
+export async function listarPlanos(request: Request, env: Env): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await listarPlanosDaPlataforma(env.DB, identidade);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ planos: r.planos });
+}
+
+/** POST /api/admin/planos — cria (sem id) ou atualiza (com id) um plano. */
+export async function salvarPlano(request: Request, env: Env): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const entrada = await corpoJsonOpcional(request);
+  const r = await salvarPlanoDaPlataforma(env.DB, identidade, entrada);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ plano: r.plano });
+}
+
+/** POST /api/admin/planos/:id/excluir */
+export async function excluirPlano(
+  request: Request,
+  env: Env,
+  id: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await excluirPlanoDaPlataforma(env.DB, identidade, id);
+  if (!r.ok) return erro(r.status, r.erro);
   return json({ ok: true });
 }
