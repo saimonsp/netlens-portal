@@ -1,9 +1,12 @@
 import { buscarChamadoPorId } from "../infra/chamado-repository";
 import {
+  atualizarEquipamentoProvedor,
   buscarColetaPendenteMesma,
   buscarColetaTecnica,
   buscarEquipamentoProvedor,
   concluirColetaTecnica,
+  contarColetasDoEquipamento,
+  excluirEquipamentoProvedor,
   inserirColetaTecnica,
   inserirEquipamentoProvedor,
   listarColetasDoChamado,
@@ -147,6 +150,69 @@ export async function listarEquipamentos(
       observacao: e.observacao,
     })),
   };
+}
+
+export async function atualizarEquipamentoDoTenant(
+  db: D1Database,
+  identidade: Identidade | null,
+  id: number,
+  entrada: { corpoValido: boolean; corpo?: Record<string, unknown> },
+): Promise<{ ok: true; equipamento: EquipamentoProvedorResumo } | Falha> {
+  if (!identidade) return falha(401, "Não autenticado.");
+  if (!Number.isInteger(id) || id <= 0) return falha(400, "Equipamento inválido.");
+  if (!entrada.corpoValido) return falha(400, "Corpo inválido: esperado JSON.");
+  const corpo = entrada.corpo as Record<string, unknown>;
+  const identificacao = lerTextoOpcional(corpo.identificacao, 80);
+  if (!identificacao) return falha(400, "Informe a identificação do equipamento (até 80 caracteres).");
+  const nome = lerTextoOpcional(corpo.nome, 120);
+  if (!nome) return falha(400, "Informe o nome do equipamento (até 120 caracteres).");
+  const tipoBruto = corpo.tipo === undefined || corpo.tipo === "" ? "servidor" : corpo.tipo;
+  if (!(TIPOS_PROVEDOR as readonly string[]).includes(tipoBruto as string)) {
+    return falha(400, "Tipo de equipamento inválido.");
+  }
+  const endereco = lerTextoOpcional(corpo.endereco, 120);
+  if (endereco === undefined) return falha(400, "Endereço inválido (até 120 caracteres).");
+  const local = lerTextoOpcional(corpo.local, 120);
+  if (local === undefined) return falha(400, "Local inválido (até 120 caracteres).");
+  const observacao = lerTextoOpcional(corpo.observacao, 500);
+  if (observacao === undefined) return falha(400, "Observação inválida (até 500 caracteres).");
+  try {
+    const atualizou = await atualizarEquipamentoProvedor(db, {
+      tenantId: identidade.tenantId,
+      id,
+      identificacao,
+      nome,
+      tipo: tipoBruto as string,
+      endereco,
+      local,
+      observacao,
+      agora: agoraIso(),
+    });
+    if (!atualizou) return falha(404, "Equipamento não encontrado.");
+  } catch {
+    return falha(409, "Já existe um equipamento com esta identificação.");
+  }
+  return {
+    ok: true,
+    equipamento: { id, identificacao, nome, tipo: tipoBruto as string, endereco, local, observacao },
+  };
+}
+
+export async function excluirEquipamentoDoTenant(
+  db: D1Database,
+  identidade: Identidade | null,
+  id: number,
+): Promise<{ ok: true } | Falha> {
+  if (!identidade) return falha(401, "Não autenticado.");
+  if (!Number.isInteger(id) || id <= 0) return falha(400, "Equipamento inválido.");
+  const equipamento = await buscarEquipamentoProvedor(db, id, identidade.tenantId);
+  if (!equipamento) return falha(404, "Equipamento não encontrado.");
+  if ((await contarColetasDoEquipamento(db, identidade.tenantId, id)) > 0) {
+    return falha(409, "Há coletas usando este equipamento; aguarde ou remova-as antes.");
+  }
+  const excluiu = await excluirEquipamentoProvedor(db, identidade.tenantId, id);
+  if (!excluiu) return falha(404, "Equipamento não encontrado.");
+  return { ok: true };
 }
 
 export async function solicitarColeta(

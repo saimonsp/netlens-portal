@@ -53,6 +53,65 @@ export async function inserirEquipamentoProvedor(
   return Number(inserido.meta.last_row_id);
 }
 
+export async function atualizarEquipamentoProvedor(
+  db: D1Database,
+  dados: {
+    tenantId: number;
+    id: number;
+    identificacao: string;
+    nome: string;
+    tipo: string;
+    endereco: string | null;
+    local: string | null;
+    observacao: string | null;
+    agora: string;
+  },
+): Promise<boolean> {
+  const r = await db
+    .prepare(
+      "UPDATE equipamentos_provedor SET identificacao = ?, nome = ?, tipo = ?, endereco = ?, local = ?, observacao = ?, atualizado_em = ? WHERE id = ? AND tenant_id = ?",
+    )
+    .bind(
+      dados.identificacao,
+      dados.nome,
+      dados.tipo,
+      dados.endereco,
+      dados.local,
+      dados.observacao,
+      dados.agora,
+      dados.id,
+      dados.tenantId,
+    )
+    .run();
+  return (r.meta.changes ?? 0) > 0;
+}
+
+export async function excluirEquipamentoProvedor(
+  db: D1Database,
+  tenantId: number,
+  id: number,
+): Promise<boolean> {
+  const r = await db
+    .prepare("DELETE FROM equipamentos_provedor WHERE id = ? AND tenant_id = ?")
+    .bind(id, tenantId)
+    .run();
+  return (r.meta.changes ?? 0) > 0;
+}
+
+export async function contarColetasDoEquipamento(
+  db: D1Database,
+  tenantId: number,
+  id: number,
+): Promise<number> {
+  const row = await db
+    .prepare(
+      "SELECT COUNT(*) AS n FROM coletas_tecnicas WHERE equipamento_provedor_id = ? AND tenant_id = ?",
+    )
+    .bind(id, tenantId)
+    .first<{ n: number }>();
+  return row?.n ?? 0;
+}
+
 export async function listarEquipamentosProvedor(
   db: D1Database,
   tenantId: number,

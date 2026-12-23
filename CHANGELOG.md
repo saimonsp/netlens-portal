@@ -5,6 +5,18 @@ Todas as mudanças relevantes deste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/),
 e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.27.0] - 2026-12-22
+
+### Adicionado
+
+- **Editar e excluir em todos os cadastros:** grupos/filas, artigos da
+  base de conhecimento, regras de automação, problemas-mestre,
+  equipamentos do provedor, anexos e tokens de API revogados agora têm
+  edição/exclusão na interface, com validação no servidor:
+  grupo em uso (chamados/usuários/regras), problema com chamados
+  vinculados, equipamento com coletas e token ainda ativo respondem 409;
+  excluir anexo apaga também o objeto no R2. +12 testes.
+
 ## [0.26.2] - 2026-12-22
 
 ### Removido

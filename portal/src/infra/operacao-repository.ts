@@ -47,6 +47,84 @@ export async function buscarGrupo(
     .first<GrupoRow>();
 }
 
+export async function atualizarGrupo(
+  db: D1Database,
+  dados: { tenantId: number; id: number; nome: string; descricao: string | null; ativo: boolean },
+): Promise<boolean> {
+  const r = await db
+    .prepare(
+      "UPDATE grupos_atendimento SET nome = ?, descricao = ?, ativo = ? WHERE id = ? AND tenant_id = ?",
+    )
+    .bind(dados.nome, dados.descricao, dados.ativo ? 1 : 0, dados.id, dados.tenantId)
+    .run();
+  return (r.meta.changes ?? 0) > 0;
+}
+
+export async function excluirGrupo(
+  db: D1Database,
+  tenantId: number,
+  id: number,
+): Promise<boolean> {
+  const r = await db
+    .prepare("DELETE FROM grupos_atendimento WHERE id = ? AND tenant_id = ?")
+    .bind(id, tenantId)
+    .run();
+  return (r.meta.changes ?? 0) > 0;
+}
+
+/** Quantos registros apontam para o grupo (chamados, usuários e regras). */
+export async function contarUsosDoGrupo(
+  db: D1Database,
+  tenantId: number,
+  id: number,
+): Promise<number> {
+  const row = await db
+    .prepare(
+      `SELECT
+         (SELECT COUNT(*) FROM chamados WHERE grupo_id = ? AND tenant_id = ?) +
+         (SELECT COUNT(*) FROM usuarios WHERE grupo_id = ? AND tenant_id = ?) +
+         (SELECT COUNT(*) FROM regras_automacao WHERE grupo_id = ? AND tenant_id = ?) AS n`,
+    )
+    .bind(id, tenantId, id, tenantId, id, tenantId)
+    .first<{ n: number }>();
+  return row?.n ?? 0;
+}
+
+export async function atualizarProblema(
+  db: D1Database,
+  dados: { tenantId: number; id: number; titulo: string; descricao: string | null },
+): Promise<boolean> {
+  const r = await db
+    .prepare("UPDATE problemas SET titulo = ?, descricao = ? WHERE id = ? AND tenant_id = ?")
+    .bind(dados.titulo, dados.descricao, dados.id, dados.tenantId)
+    .run();
+  return (r.meta.changes ?? 0) > 0;
+}
+
+export async function excluirProblema(
+  db: D1Database,
+  tenantId: number,
+  id: number,
+): Promise<boolean> {
+  const r = await db
+    .prepare("DELETE FROM problemas WHERE id = ? AND tenant_id = ?")
+    .bind(id, tenantId)
+    .run();
+  return (r.meta.changes ?? 0) > 0;
+}
+
+export async function contarChamadosDoProblema(
+  db: D1Database,
+  tenantId: number,
+  id: number,
+): Promise<number> {
+  const row = await db
+    .prepare("SELECT COUNT(*) AS n FROM chamados WHERE problema_id = ? AND tenant_id = ?")
+    .bind(id, tenantId)
+    .first<{ n: number }>();
+  return row?.n ?? 0;
+}
+
 export interface ProblemaRow {
   id: number;
   tenant_id: number;
@@ -206,3 +284,15 @@ export async function buscarAnexo(
     .bind(id, tenantId)
     .first<AnexoRow>();
 }
+export async function excluirAnexo(
+  db: D1Database,
+  tenantId: number,
+  id: number,
+): Promise<boolean> {
+  const r = await db
+    .prepare("DELETE FROM anexos_chamado WHERE id = ? AND tenant_id = ?")
+    .bind(id, tenantId)
+    .run();
+  return (r.meta.changes ?? 0) > 0;
+}
+

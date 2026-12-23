@@ -11,7 +11,18 @@ import {
   obterDetalheDoPortal,
   responderNoPortal,
   resolverPortalToken,
+  excluirTokenApi,
 } from "./integracoes";
+
+const ATENDENTE: Identidade = {
+  usuarioId: 2,
+  email: "ana@ex.com",
+  nome: "Ana",
+  papel: "atendente",
+  tenantId: 1,
+  funcao: "",
+  grupoId: null,
+};
 
 const ADMIN: Identidade = {
   usuarioId: 1,
@@ -33,6 +44,8 @@ function dbFalso(
     eventosRows?: Record<string, unknown>[];
     visitasRows?: Record<string, unknown>[];
     submissaoRow?: Record<string, unknown> | null;
+    tokensRows?: Record<string, unknown>[];
+    semLinhas?: boolean;
   } = {},
 ) {
   const stmts: { sql: string; binds: unknown[] }[] = [];
@@ -52,11 +65,12 @@ function dbFalso(
       if (sql.includes("FROM visitas_tecnicas")) return { results: opts.visitasRows ?? [] };
       if (sql.includes("FROM chamados c")) return { results: opts.chamadosPortal ?? [] };
       if (sql.includes("FROM equipamentos_snapshot")) return { results: [] };
+      if (sql.includes("FROM api_tokens")) return { results: opts.tokensRows ?? [] };
       return { results: [] };
     },
     run: async () => ({
       success: opts.insertSempreOk !== false,
-      meta: { last_row_id: 77 },
+      meta: { last_row_id: 77, changes: opts.semLinhas ? 0 : 1 },
     }),
   });
   const db = {
@@ -317,5 +331,18 @@ describe("portal do cliente por chamado", () => {
         { corpoValido: true, corpo: { resolvido: true } },
       ),
     ).toMatchObject({ ok: false, status: 409 });
+  });
+});
+
+describe("excluirTokenApi", () => {
+  const TOKEN = { id: 4, tenant_id: 1, nome: "ERP", token_hash: "h", escopos: "[]", ativo: 0, ultimo_uso_em: null, criado_por: "a", criado_em: "x" };
+
+  it("só admin; 404 quando não existe; 409 se ativo; exclui revogado", async () => {
+    expect(await excluirTokenApi(dbFalso().db, ATENDENTE, 4)).toMatchObject({ ok: false, status: 403 });
+    expect(await excluirTokenApi(dbFalso({ tokensRows: [] }).db, ADMIN, 4)).toMatchObject({ ok: false, status: 404 });
+    expect(
+      await excluirTokenApi(dbFalso({ tokensRows: [{ ...TOKEN, ativo: 1 }] }).db, ADMIN, 4),
+    ).toMatchObject({ ok: false, status: 409 });
+    expect(await excluirTokenApi(dbFalso({ tokensRows: [TOKEN] }).db, ADMIN, 4)).toEqual({ ok: true, id: 4 });
   });
 });

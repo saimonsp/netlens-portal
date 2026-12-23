@@ -21,6 +21,7 @@ import {
   listarApiTokens,
   revogarApiToken,
   buscarPortalTokenPorHash,
+  excluirApiTokenRevogado,
   type ApiTokenRow,
 } from "../infra/token-repository";
 import { gerarToken, hashToken, isoDaquiPorHoras } from "../util";
@@ -138,6 +139,23 @@ export async function revogarTokenApi(
   const lista = await listarApiTokens(db, (identidade as Identidade).tenantId);
   if (!lista.some((t) => t.id === tokenId)) return falha(404, "Token não encontrado.");
   await revogarApiToken(db, tokenId, (identidade as Identidade).tenantId);
+  return { ok: true, id: tokenId };
+}
+
+export async function excluirTokenApi(
+  db: D1Database,
+  identidade: Identidade | null,
+  tokenId: number,
+): Promise<{ ok: true; id: number } | Falha> {
+  const negado = exigirAdmin(identidade);
+  if (negado) return negado;
+  if (!Number.isInteger(tokenId) || tokenId <= 0) return falha(400, "Token inválido.");
+  const lista = await listarApiTokens(db, (identidade as Identidade).tenantId);
+  const token = lista.find((t) => t.id === tokenId);
+  if (!token) return falha(404, "Token não encontrado.");
+  if (token.ativo === 1) return falha(409, "Revogue o token antes de excluí-lo.");
+  const excluiu = await excluirApiTokenRevogado(db, tokenId, (identidade as Identidade).tenantId);
+  if (!excluiu) return falha(404, "Token não encontrado.");
   return { ok: true, id: tokenId };
 }
 

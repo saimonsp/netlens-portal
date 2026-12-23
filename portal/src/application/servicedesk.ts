@@ -6,6 +6,8 @@ import {
   listarCategorias,
 } from "../infra/categoria-repository";
 import {
+  atualizarArtigo,
+  excluirArtigo,
   inserirArtigo,
   listarArtigos,
 } from "../infra/kb-repository";
@@ -497,6 +499,48 @@ export async function criarArtigo(
       criadoEm: agora,
     },
   };
+}
+
+export async function atualizarArtigoDoTenant(
+  db: D1Database,
+  identidade: Identidade | null,
+  id: number,
+  entrada: { corpoValido: boolean; corpo?: Record<string, unknown> },
+): Promise<{ ok: true; artigo: { id: number; titulo: string; tags: string[] } } | Falha> {
+  if (!identidade) return falha(401, "Não autenticado.");
+  if (!Number.isInteger(id) || id <= 0) return falha(400, "Artigo inválido.");
+  if (!entrada.corpoValido) return falha(400, "Corpo inválido: esperado JSON.");
+  const corpo = entrada.corpo as Record<string, unknown>;
+  const titulo = lerTextoOpcional(corpo.titulo, 160);
+  if (!titulo) return falha(400, "Informe o título do artigo (até 160 caracteres).");
+  const conteudo = typeof corpo.conteudo === "string" ? corpo.conteudo.trim() : "";
+  if (!conteudo || conteudo.length > 10000) {
+    return falha(400, "Informe o conteúdo do artigo (até 10.000 caracteres).");
+  }
+  const tags = normalizarTags(corpo.tags);
+  if (tags === undefined) return falha(400, "Tags inválidas (máx. 10, até 30 caracteres cada).");
+  const atualizou = await atualizarArtigo(db, {
+    tenantId: identidade.tenantId,
+    id,
+    titulo,
+    conteudo,
+    tagsJson: JSON.stringify(tags),
+    agora: agoraIso(),
+  });
+  if (!atualizou) return falha(404, "Artigo não encontrado.");
+  return { ok: true, artigo: { id, titulo, tags } };
+}
+
+export async function excluirArtigoDoTenant(
+  db: D1Database,
+  identidade: Identidade | null,
+  id: number,
+): Promise<{ ok: true } | Falha> {
+  if (!identidade) return falha(401, "Não autenticado.");
+  if (!Number.isInteger(id) || id <= 0) return falha(400, "Artigo inválido.");
+  const excluiu = await excluirArtigo(db, identidade.tenantId, id);
+  if (!excluiu) return falha(404, "Artigo não encontrado.");
+  return { ok: true };
 }
 
 export function resumoArtigo(a: {

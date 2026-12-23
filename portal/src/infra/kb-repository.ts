@@ -85,3 +85,35 @@ export async function listarArtigosDoChamado(
     .all<ArtigoRow>();
   return results;
 }
+
+export async function atualizarArtigo(
+  db: D1Database,
+  dados: {
+    tenantId: number;
+    id: number;
+    titulo: string;
+    conteudo: string;
+    tagsJson: string;
+    agora: string;
+  },
+): Promise<boolean> {
+  const r = await db
+    .prepare(
+      "UPDATE artigos_kb SET titulo = ?, conteudo = ?, tags = ?, atualizado_em = ? WHERE id = ? AND tenant_id = ?",
+    )
+    .bind(dados.titulo, dados.conteudo, dados.tagsJson, dados.agora, dados.id, dados.tenantId)
+    .run();
+  return (r.meta.changes ?? 0) > 0;
+}
+
+export async function excluirArtigo(
+  db: D1Database,
+  tenantId: number,
+  id: number,
+): Promise<boolean> {
+  const r = await db
+    .prepare("DELETE FROM artigos_kb WHERE id = ? AND tenant_id = ?")
+    .bind(id, tenantId)
+    .run();
+  return (r.meta.changes ?? 0) > 0;
+}

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { criarRegraAutomacao, executarAutomacoes } from "./automacoes";
+import {
+  atualizarRegraDoTenant,
+  criarRegraAutomacao,
+  executarAutomacoes,
+  excluirRegraDoTenant,
+} from "./automacoes";
 import type { Identidade } from "./identidade";
 
 const IDENT: Identidade = {
@@ -17,6 +22,7 @@ function dbFalso(opts: {
   vencidos?: Record<string, unknown>[];
   semResp?: Record<string, unknown>[];
   grupo?: Record<string, unknown> | null;
+  semLinhas?: boolean;
 } = {}) {
   const stmts: { sql: string; binds: unknown[] }[] = [];
   const metodos = (sql: string) => ({
@@ -28,7 +34,7 @@ function dbFalso(opts: {
       if (sql.includes("FROM tenants")) return { results: [{ id: 1 }] };
       return { results: [] };
     },
-    run: async () => ({ success: true, meta: { last_row_id: 12 } }),
+    run: async () => ({ success: true, meta: { last_row_id: 12, changes: opts.semLinhas ? 0 : 1 } }),
   });
   const db = {
     prepare: (sql: string) => ({
@@ -107,5 +113,43 @@ describe("executarAutomacoes", () => {
     });
     const n = await executarAutomacoes(fake.db, new Date("2026-12-15T12:00:00.000Z"), async () => {});
     expect(n).toBe(0);
+  });
+});
+
+describe("regras: editar e excluir", () => {
+  it("editar: 401; evento inválido 400; 404; sucesso", async () => {
+    expect(
+      await atualizarRegraDoTenant(dbFalso().db, null, 3, { corpoValido: true, corpo: {} }),
+    ).toMatchObject({ ok: false, status: 401 });
+    expect(
+      await atualizarRegraDoTenant(dbFalso().db, IDENT, 3, {
+        corpoValido: true,
+        corpo: { nome: "R", evento: "outro" },
+      }),
+    ).toMatchObject({ ok: false, status: 400 });
+    expect(
+      await atualizarRegraDoTenant(dbFalso({ semLinhas: true }).db, IDENT, 3, {
+        corpoValido: true,
+        corpo: { nome: "R", evento: "sla_vencido" },
+      }),
+    ).toMatchObject({ ok: false, status: 404 });
+    expect(
+      await atualizarRegraDoTenant(dbFalso().db, IDENT, 3, {
+        corpoValido: true,
+        corpo: { nome: "R", evento: "sla_vencido", acao: "notificar" },
+      }),
+    ).toEqual({ ok: true, id: 3 });
+  });
+
+  it("excluir: 401; 404; sucesso", async () => {
+    expect(await excluirRegraDoTenant(dbFalso().db, null, 3)).toMatchObject({
+      ok: false,
+      status: 401,
+    });
+    expect(await excluirRegraDoTenant(dbFalso({ semLinhas: true }).db, IDENT, 3)).toMatchObject({
+      ok: false,
+      status: 404,
+    });
+    expect(await excluirRegraDoTenant(dbFalso().db, IDENT, 3)).toEqual({ ok: true });
   });
 });

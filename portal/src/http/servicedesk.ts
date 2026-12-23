@@ -3,8 +3,10 @@ import {
   atualizarStatusVisita as atualizarStatusVisitaApp,
   buscarArtigos as buscarArtigosApp,
   criarArtigo as criarArtigoApp,
+  atualizarArtigoDoTenant,
   atualizarCategoriaDoTenant,
   criarCategoria as criarCategoriaApp,
+  excluirArtigoDoTenant,
   excluirCategoriaDoTenant,
   listarAgendaDoProvedor,
   listarCategoriasDoTenant,
@@ -13,10 +15,15 @@ import {
 } from "../application/servicedesk";
 import {
   anexarArquivo as anexarArquivoApp,
+  excluirAnexoDoChamado,
   buscarAnexoPorId,
   criarGrupo as criarGrupoApp,
   criarProblema as criarProblemaApp,
   listarAnexos as listarAnexosApp,
+  atualizarGrupoDoTenant,
+  atualizarProblemaDoTenant,
+  excluirGrupoDoTenant,
+  excluirProblemaDoTenant,
   listarGruposDoTenant,
   listarProblemasDoTenant,
   resolverProblemaMestre,
@@ -25,6 +32,8 @@ import {
 import {
   criarRegraAutomacao,
   listarRegrasDoTenant,
+  atualizarRegraDoTenant,
+  excluirRegraDoTenant,
 } from "../application/automacoes";
 import {
   assinarProprioTenantNoAsaas,
@@ -39,6 +48,7 @@ import {
   gerarLinkPortal,
   listarTokensApi,
   revogarTokenApi,
+  excluirTokenApi,
 } from "../application/integracoes";
 import { registrarTelemetriaExterna } from "../application/equipamentos";
 import { resolverTenantDoColetor } from "./equipamentos";
@@ -235,11 +245,59 @@ export async function criarArtigo(request: Request, env: Env): Promise<Response>
   return json({ artigo: r.artigo }, 201);
 }
 
+/** POST /atendimento/api/kb/:id/atualizar */
+export async function atualizarArtigo(
+  request: Request,
+  env: Env,
+  id: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const entrada = await corpoJsonOpcional(request);
+  const r = await atualizarArtigoDoTenant(env.DB, identidade, id, entrada);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ artigo: r.artigo });
+}
+
+/** POST /atendimento/api/kb/:id/excluir */
+export async function excluirArtigo(
+  request: Request,
+  env: Env,
+  id: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await excluirArtigoDoTenant(env.DB, identidade, id);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ ok: true });
+}
+
+/** POST /atendimento/api/problemas/:id/atualizar */
+export async function atualizarProblema(
+  request: Request,
+  env: Env,
+  id: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const entrada = await corpoJsonOpcional(request);
+  const r = await atualizarProblemaDoTenant(env.DB, identidade, id, entrada);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ problema: r.problema });
+}
+
+/** POST /atendimento/api/problemas/:id/excluir */
+export async function excluirProblema(
+  request: Request,
+  env: Env,
+  id: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await excluirProblemaDoTenant(env.DB, identidade, id);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ ok: true });
+}
+
 /** GET /atendimento/api/grupos */
 export async function listarGrupos(request: Request, env: Env): Promise<Response> {
   const identidade = await identidadeAtendente(request, env);
-  const negado = negarSeNaoAdmin(identidade);
-  if (negado) return negado;
   const r = await listarGruposDoTenant(env.DB, identidade);
   if (!r.ok) return erro(r.status, r.erro);
   return json({ grupos: r.grupos });
@@ -256,7 +314,35 @@ export async function criarGrupo(request: Request, env: Env): Promise<Response> 
   return json({ grupo: r.grupo }, 201);
 }
 
-/** GET /atendimento/api/problemas */
+/** POST /atendimento/api/grupos/:id/atualizar */
+export async function atualizarGrupo(
+  request: Request,
+  env: Env,
+  id: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const negado = negarSeNaoAdmin(identidade);
+  if (negado) return negado;
+  const entrada = await corpoJsonOpcional(request);
+  const r = await atualizarGrupoDoTenant(env.DB, identidade, id, entrada);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ grupo: r.grupo });
+}
+
+/** POST /atendimento/api/grupos/:id/excluir */
+export async function excluirGrupo(
+  request: Request,
+  env: Env,
+  id: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const negado = negarSeNaoAdmin(identidade);
+  if (negado) return negado;
+  const r = await excluirGrupoDoTenant(env.DB, identidade, id);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ ok: true });
+}
+
 export async function listarProblemas(request: Request, env: Env): Promise<Response> {
   const identidade = await identidadeAtendente(request, env);
   const r = await listarProblemasDoTenant(env.DB, identidade);
@@ -326,6 +412,18 @@ export async function anexarArquivo(
   );
   if (!r.ok) return erro(r.status, r.erro);
   return json({ anexo: r.anexo }, 201);
+}
+
+/** POST /atendimento/api/anexos/:id/excluir */
+export async function excluirAnexo(
+  request: Request,
+  env: Env,
+  anexoId: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await excluirAnexoDoChamado(env.DB, identidade, anexoId, env.PHOTOS);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ ok: true });
 }
 
 /** GET /atendimento/api/chamados/:id/anexos/:anexoId — abre/baixa o anexo no painel. */
@@ -414,6 +512,35 @@ export async function criarRegra(request: Request, env: Env): Promise<Response> 
   return json({ regra: r.regra }, 201);
 }
 
+/** POST /atendimento/api/regras-automacao/:id/atualizar */
+export async function atualizarRegra(
+  request: Request,
+  env: Env,
+  id: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const negado = negarSeNaoAdmin(identidade);
+  if (negado) return negado;
+  const entrada = await corpoJsonOpcional(request);
+  const r = await atualizarRegraDoTenant(env.DB, identidade, id, entrada);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ id: r.id });
+}
+
+/** POST /atendimento/api/regras-automacao/:id/excluir */
+export async function excluirRegra(
+  request: Request,
+  env: Env,
+  id: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const negado = negarSeNaoAdmin(identidade);
+  if (negado) return negado;
+  const r = await excluirRegraDoTenant(env.DB, identidade, id);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ ok: true });
+}
+
 /** GET /atendimento/api/api-tokens (admin) */
 export async function listarTokens(request: Request, env: Env): Promise<Response> {
   const identidade = await identidadeAtendente(request, env);
@@ -447,6 +574,18 @@ export async function revogarToken(
   const r = await revogarTokenApi(env.DB, identidade, tokenId);
   if (!r.ok) return erro(r.status, r.erro);
   return json({ id: r.id, ativo: false });
+}
+
+/** POST /atendimento/api/api-tokens/:id/excluir */
+export async function excluirToken(
+  request: Request,
+  env: Env,
+  tokenId: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await excluirTokenApi(env.DB, identidade, tokenId);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ ok: true });
 }
 
 /** POST /atendimento/api/contratos/:codigo/portal-link — link do portal do cliente (30 dias). */

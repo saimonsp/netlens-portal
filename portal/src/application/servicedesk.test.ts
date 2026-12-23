@@ -5,8 +5,10 @@ import {
   atualizarStatusVisita,
   buscarArtigos,
   criarArtigo,
+  atualizarArtigoDoTenant,
   atualizarCategoriaDoTenant,
   criarCategoria,
+  excluirArtigoDoTenant,
   excluirCategoriaDoTenant,
   listarAgendaDoProvedor,
   reagendarVisita,
@@ -125,6 +127,44 @@ describe("categorias", () => {
         corpo: { categoria: "Rede" },
       }),
     ).toMatchObject({ ok: false, status: 409 });
+  });
+});
+
+describe("kb: editar e excluir", () => {
+  it("editar: 401; 400 sem título; 404; sucesso", async () => {
+    expect(
+      await atualizarArtigoDoTenant(dbFalso().db, null, 7, { corpoValido: true, corpo: {} }),
+    ).toMatchObject({ ok: false, status: 401 });
+    expect(
+      await atualizarArtigoDoTenant(dbFalso().db, IDENT, 7, {
+        corpoValido: true,
+        corpo: { titulo: " ", conteudo: "x" },
+      }),
+    ).toMatchObject({ ok: false, status: 400 });
+    expect(
+      await atualizarArtigoDoTenant(dbFalso({ semLinhas: true }).db, IDENT, 7, {
+        corpoValido: true,
+        corpo: { titulo: "Guia", conteudo: "passos", tags: "wifi,onu" },
+      }),
+    ).toMatchObject({ ok: false, status: 404 });
+    expect(
+      await atualizarArtigoDoTenant(dbFalso().db, IDENT, 7, {
+        corpoValido: true,
+        corpo: { titulo: "Guia", conteudo: "passos", tags: "wifi,onu" },
+      }),
+    ).toEqual({ ok: true, artigo: { id: 7, titulo: "Guia", tags: ["wifi", "onu"] } });
+  });
+
+  it("excluir: 401; 404; sucesso", async () => {
+    expect(await excluirArtigoDoTenant(dbFalso().db, null, 7)).toMatchObject({
+      ok: false,
+      status: 401,
+    });
+    expect(await excluirArtigoDoTenant(dbFalso({ semLinhas: true }).db, IDENT, 7)).toMatchObject({
+      ok: false,
+      status: 404,
+    });
+    expect(await excluirArtigoDoTenant(dbFalso().db, IDENT, 7)).toEqual({ ok: true });
   });
 });
 

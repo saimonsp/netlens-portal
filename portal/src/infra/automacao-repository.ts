@@ -25,6 +25,47 @@ export async function inserirRegra(
   return Number(inserido.meta.last_row_id);
 }
 
+export async function atualizarRegra(
+  db: D1Database,
+  dados: {
+    tenantId: number;
+    id: number;
+    nome: string;
+    evento: string;
+    acao: string;
+    grupoId: number | null;
+    ativo: boolean | null;
+  },
+): Promise<boolean> {
+  const r = await db
+    .prepare(
+      "UPDATE regras_automacao SET nome = ?, evento = ?, acao = ?, grupo_id = ?, ativo = COALESCE(?, ativo) WHERE id = ? AND tenant_id = ?",
+    )
+    .bind(
+      dados.nome,
+      dados.evento,
+      dados.acao,
+      dados.grupoId,
+      dados.ativo === null ? null : dados.ativo ? 1 : 0,
+      dados.id,
+      dados.tenantId,
+    )
+    .run();
+  return (r.meta.changes ?? 0) > 0;
+}
+
+export async function excluirRegra(
+  db: D1Database,
+  tenantId: number,
+  id: number,
+): Promise<boolean> {
+  const r = await db
+    .prepare("DELETE FROM regras_automacao WHERE id = ? AND tenant_id = ?")
+    .bind(id, tenantId)
+    .run();
+  return (r.meta.changes ?? 0) > 0;
+}
+
 export async function listarRegras(db: D1Database, tenantId: number): Promise<RegraRow[]> {
   const { results } = await db
     .prepare("SELECT * FROM regras_automacao WHERE tenant_id = ? ORDER BY criado_em ASC")

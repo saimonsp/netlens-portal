@@ -1,5 +1,7 @@
 import {
+  atualizarEquipamentoDoTenant,
   cadastrarEquipamentoProvedor as cadastrarEquipamentoApp,
+  excluirEquipamentoDoTenant,
   concluirColeta as concluirColetaApp,
   listarColetas as listarColetasApp,
   listarEquipamentos as listarEquipamentosApp,
@@ -35,6 +37,37 @@ export async function cadastrarEquipamento(request: Request, env: Env): Promise<
   const r = await cadastrarEquipamentoApp(env.DB, identidade, { corpoValido, corpo });
   if (!r.ok) return erro(r.status, r.erro);
   return json({ equipamento: r.equipamento }, 201);
+}
+
+/** POST /atendimento/api/equipamentos/:id/atualizar */
+export async function atualizarEquipamento(
+  request: Request,
+  env: Env,
+  id: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  let corpo: Record<string, unknown> | undefined;
+  let corpoValido = true;
+  try {
+    corpo = (await request.json()) as Record<string, unknown>;
+  } catch {
+    corpoValido = false;
+  }
+  const r = await atualizarEquipamentoDoTenant(env.DB, identidade, id, { corpoValido, corpo });
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ equipamento: r.equipamento });
+}
+
+/** POST /atendimento/api/equipamentos/:id/excluir */
+export async function excluirEquipamento(
+  request: Request,
+  env: Env,
+  id: number,
+): Promise<Response> {
+  const identidade = await identidadeAtendente(request, env);
+  const r = await excluirEquipamentoDoTenant(env.DB, identidade, id);
+  if (!r.ok) return erro(r.status, r.erro);
+  return json({ ok: true });
 }
 
 /** POST /atendimento/api/chamados/:id/coletas — solicita coleta remota identificando o equipamento do cliente. */

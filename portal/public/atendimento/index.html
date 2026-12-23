@@ -368,6 +368,7 @@
 
         <form id="form-equipamento">
           <h3>Cadastrar equipamento do provedor</h3>
+          <input type="hidden" id="eq-edit-id">
           <label class="campo">Identificação (patrimônio/hostname)
             <input type="text" id="eq-id" required maxlength="80" autocomplete="off">
           </label>
@@ -387,10 +388,12 @@
           <label class="campo">Endereço (IP/hostname para a coleta SNMP)
             <input type="text" id="eq-endereco" maxlength="120" autocomplete="off">
           </label>
-          <button type="submit" class="secundario">Cadastrar equipamento</button>
+          <button type="submit" class="secundario" id="btn-salvar-equipamento">Cadastrar equipamento</button>
+          <button type="button" class="secundario" id="btn-cancelar-equipamento" hidden>Cancelar edição</button>
           <p class="mensagem-ok" id="eq-ok" role="status"></p>
           <p class="mensagem-erro" id="eq-erro" role="alert"></p>
         </form>
+        <ul id="lista-equipamentos-admin" class="coletas-lista"></ul>
           </aside>
         </div>
       </section>
@@ -605,10 +608,12 @@
       </div>
       <section class="cartao" aria-label="Grupos de atendimento">
         <form id="form-grupo">
+          <input type="hidden" id="grupo-id">
           <label class="campo">Nome do grupo
             <input type="text" id="grupo-nome-novo" required maxlength="80" autocomplete="off" placeholder="Ex.: Campo, Rede, Suporte N1">
           </label>
-          <button type="submit" class="secundario">Cadastrar grupo</button>
+          <button type="submit" class="secundario" id="btn-salvar-grupo">Cadastrar grupo</button>
+          <button type="button" class="secundario" id="btn-cancelar-grupo" hidden>Cancelar edição</button>
           <p class="mensagem-ok" id="grupo-ok" role="status"></p>
           <p class="mensagem-erro" id="grupo-erro" role="alert"></p>
         </form>
@@ -626,6 +631,7 @@
       </div>
       <section class="cartao" aria-label="Automações">
         <form id="form-regra">
+          <input type="hidden" id="regra-id">
           <label class="campo">Nome da regra
             <input type="text" id="regra-nome" required maxlength="120" autocomplete="off">
           </label>
@@ -644,7 +650,8 @@
           <label class="campo">Grupo destino (se escalar)
             <select id="regra-grupo"><option value="">Sem grupo</option></select>
           </label>
-          <button type="submit" class="secundario">Salvar regra</button>
+          <button type="submit" class="secundario" id="btn-salvar-regra">Salvar regra</button>
+          <button type="button" class="secundario" id="btn-cancelar-regra" hidden>Cancelar edição</button>
           <p class="mensagem-ok" id="regra-ok" role="status"></p>
           <p class="mensagem-erro" id="regra-erro" role="alert"></p>
         </form>
@@ -716,6 +723,7 @@
       </div>
       <section class="cartao" aria-label="Base de conhecimento">
         <form id="form-kb-admin">
+          <input type="hidden" id="kb-admin-id">
           <label class="campo">Título
             <input type="text" id="kb-admin-titulo" required maxlength="160" autocomplete="off">
           </label>
@@ -725,7 +733,8 @@
           <label class="campo">Tags (separadas por vírgula)
             <input type="text" id="kb-admin-tags" maxlength="200" autocomplete="off" placeholder="wifi, onu, cabo">
           </label>
-          <button type="submit" class="secundario">Salvar artigo</button>
+          <button type="submit" class="secundario" id="btn-salvar-kb">Salvar artigo</button>
+          <button type="button" class="secundario" id="btn-cancelar-kb" hidden>Cancelar edição</button>
           <p class="mensagem-ok" id="kb-admin-ok" role="status"></p>
           <p class="mensagem-erro" id="kb-admin-erro" role="alert"></p>
         </form>

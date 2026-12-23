@@ -1,8 +1,50 @@
-import { $, formatarData, lerJson } from "./ui.js";
+import { $, abrirDialogo, formatarData, lerJson } from "./ui.js";
 
 // Automações e tokens de API (configuração do admin): listas e
 // formulários das telas /automacoes e /tokens. Extraído do main.js
 // monolítico; a inicialização dos handlers entra por iniciarIntegracoes().
+
+let regraEditandoId = null;
+
+function cancelarEdicaoRegra() {
+  regraEditandoId = null;
+  $("form-regra").reset();
+  $("btn-salvar-regra").textContent = "Salvar regra";
+  $("btn-cancelar-regra").hidden = true;
+}
+
+function editarRegra(r) {
+  regraEditandoId = r.id;
+  $("regra-nome").value = r.nome;
+  $("regra-evento").value = r.evento;
+  $("regra-acao").value = r.acao;
+  $("regra-grupo").value = r.grupoId ? String(r.grupoId) : "";
+  $("btn-salvar-regra").textContent = "Salvar alterações";
+  $("btn-cancelar-regra").hidden = false;
+  $("regra-erro").textContent = "";
+  $("regra-ok").textContent = "";
+  $("regra-nome").focus();
+}
+
+async function excluirRegra(r) {
+  const confirmou = await abrirDialogo({
+    titulo: "Excluir regra",
+    texto: `Excluir a regra "${r.nome}"?`,
+    confirmar: "Excluir",
+    perigo: true,
+  });
+  if (!confirmou) return;
+  try {
+    await lerJson(
+      await fetch(`/atendimento/api/regras-automacao/${r.id}/excluir`, { method: "POST" }),
+    );
+    if (regraEditandoId === r.id) cancelarEdicaoRegra();
+    $("regra-ok").textContent = "Regra excluída.";
+    await carregarRegras();
+  } catch (e) {
+    $("regra-erro").textContent = e.message;
+  }
+}
 
 export async function carregarRegras() {
   const ul = $("lista-regras");
@@ -12,7 +54,19 @@ export async function carregarRegras() {
     ul.innerHTML = "";
     for (const r of dados.regras || []) {
       const li = document.createElement("li");
-      li.textContent = `${r.nome} · ${r.evento} → ${r.acao}${r.grupoId ? ` (grupo ${r.grupoId})` : ""}${r.ativo ? "" : " (inativa)"}`;
+      const rotulo = document.createElement("span");
+      rotulo.textContent = `${r.nome} · ${r.evento} → ${r.acao}${r.grupoId ? ` (grupo ${r.grupoId})` : ""}${r.ativo ? "" : " (inativa)"}`;
+      const editar = document.createElement("button");
+      editar.type = "button";
+      editar.className = "secundario";
+      editar.textContent = "Editar";
+      editar.addEventListener("click", () => editarRegra(r));
+      const excluir = document.createElement("button");
+      excluir.type = "button";
+      excluir.className = "secundario";
+      excluir.textContent = "Excluir";
+      excluir.addEventListener("click", () => excluirRegra(r));
+      li.append(rotulo, " ", editar, " ", excluir);
       ul.appendChild(li);
     }
   } catch {
@@ -45,6 +99,29 @@ export async function carregarTokens() {
           }
         });
         li.appendChild(btnRev);
+      } else {
+        const btnExcluir = document.createElement("button");
+        btnExcluir.type = "button";
+        btnExcluir.className = "secundario";
+        btnExcluir.textContent = "Excluir";
+        btnExcluir.addEventListener("click", async () => {
+          const confirmou = await abrirDialogo({
+            titulo: "Excluir token",
+            texto: `Excluir o token revogado "${tk.nome}"?`,
+            confirmar: "Excluir",
+            perigo: true,
+          });
+          if (!confirmou) return;
+          try {
+            await lerJson(
+              await fetch(`/atendimento/api/api-tokens/${tk.id}/excluir`, { method: "POST" }),
+            );
+            await carregarTokens();
+          } catch (e) {
+            $("token-erro").textContent = e.message;
+          }
+        });
+        li.appendChild(btnExcluir);
       }
       ul.appendChild(li);
     }
@@ -58,9 +135,13 @@ export function iniciarIntegracoes() {
     evento.preventDefault();
     $("regra-erro").textContent = "";
     $("regra-ok").textContent = "";
+    const editando = regraEditandoId;
     try {
+      const url = editando
+        ? `/atendimento/api/regras-automacao/${editando}/atualizar`
+        : "/atendimento/api/regras-automacao";
       await lerJson(
-        await fetch("/atendimento/api/regras-automacao", {
+        await fetch(url, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
@@ -71,13 +152,15 @@ export function iniciarIntegracoes() {
           }),
         }),
       );
-      $("regra-ok").textContent = "Regra salva.";
-      $("form-regra").reset();
+      $("regra-ok").textContent = editando ? "Regra atualizada." : "Regra salva.";
+      cancelarEdicaoRegra();
       await carregarRegras();
     } catch (e) {
       $("regra-erro").textContent = e.message;
     }
   });
+
+  $("btn-cancelar-regra").addEventListener("click", cancelarEdicaoRegra);
 
   $("form-token").addEventListener("submit", async (evento) => {
     evento.preventDefault();
