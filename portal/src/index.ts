@@ -80,6 +80,8 @@ import {
   coletorPendentes,
   listarColetasDoChamado,
   listarEquipamentos,
+  atualizarEquipamento,
+  excluirEquipamento,
   solicitarColeta,
 } from "./http/equipamentos";
 import {
@@ -92,7 +94,17 @@ import {
   atualizarCategoria,
   criarCategoria,
   excluirCategoria,
+  atualizarArtigo,
+  atualizarGrupo,
+  atualizarProblema,
+  excluirAnexo,
+  excluirProblema,
+  excluirToken,
+  atualizarRegra,
   criarGrupo,
+  excluirArtigo,
+  excluirGrupo,
+  excluirRegra,
   criarProblema,
   guardarFuncao,
   listarAgenda,
@@ -194,6 +206,15 @@ export default {
       if (pathname === "/atendimento/api/equipamentos" && request.method === "POST") {
         return cadastrarEquipamento(request, env);
       }
+      const equipamentoMatch = pathname.match(
+        /^\/atendimento\/api\/equipamentos\/(\d+)\/(atualizar|excluir)$/,
+      );
+      if (equipamentoMatch && request.method === "POST") {
+        const equipamentoId = Number(equipamentoMatch[1]);
+        return equipamentoMatch[2] === "atualizar"
+          ? atualizarEquipamento(request, env, equipamentoId)
+          : excluirEquipamento(request, env, equipamentoId);
+      }
       const coletasDoChamado = pathname.match(
         /^\/atendimento\/api\/chamados\/(\d+)\/coletas$/,
       );
@@ -209,11 +230,27 @@ export default {
       if (pathname === "/atendimento/api/grupos" && request.method === "POST") {
         return criarGrupo(request, env);
       }
+      const grupoMatch = pathname.match(/^\/atendimento\/api\/grupos\/(\d+)\/(atualizar|excluir)$/);
+      if (grupoMatch && request.method === "POST") {
+        const grupoId = Number(grupoMatch[1]);
+        return grupoMatch[2] === "atualizar"
+          ? atualizarGrupo(request, env, grupoId)
+          : excluirGrupo(request, env, grupoId);
+      }
       if (pathname === "/atendimento/api/problemas" && request.method === "GET") {
         return listarProblemas(request, env);
       }
       if (pathname === "/atendimento/api/problemas" && request.method === "POST") {
         return criarProblema(request, env);
+      }
+      const problemaMatch = pathname.match(
+        /^\/atendimento\/api\/problemas\/(\d+)\/(atualizar|excluir)$/,
+      );
+      if (problemaMatch && request.method === "POST") {
+        const problemaId = Number(problemaMatch[1]);
+        return problemaMatch[2] === "atualizar"
+          ? atualizarProblema(request, env, problemaId)
+          : excluirProblema(request, env, problemaId);
       }
       const resolverProblemaMatch = pathname.match(
         /^\/atendimento\/api\/problemas\/(\d+)\/resolver$/,
@@ -226,6 +263,10 @@ export default {
       );
       if (vincularProblemaMatch && request.method === "POST") {
         return vincularProblema(request, env, Number(vincularProblemaMatch[1]));
+      }
+      const anexoExcluir = pathname.match(/^\/atendimento\/api\/anexos\/(\d+)\/excluir$/);
+      if (anexoExcluir && request.method === "POST") {
+        return excluirAnexo(request, env, Number(anexoExcluir[1]));
       }
       const anexosChamado = pathname.match(
         /^\/atendimento\/api\/chamados\/(\d+)\/anexos(?:\/(\d+))?$/,
@@ -244,6 +285,15 @@ export default {
       if (pathname === "/atendimento/api/regras-automacao" && request.method === "POST") {
         return criarRegra(request, env);
       }
+      const regraMatch = pathname.match(
+        /^\/atendimento\/api\/regras-automacao\/(\d+)\/(atualizar|excluir)$/,
+      );
+      if (regraMatch && request.method === "POST") {
+        const regraId = Number(regraMatch[1]);
+        return regraMatch[2] === "atualizar"
+          ? atualizarRegra(request, env, regraId)
+          : excluirRegra(request, env, regraId);
+      }
       if (pathname === "/atendimento/api/api-tokens" && request.method === "GET") {
         return listarTokens(request, env);
       }
@@ -253,6 +303,12 @@ export default {
       const revogarTokenMatch = pathname.match(
         /^\/atendimento\/api\/api-tokens\/(\d+)\/revogar$/,
       );
+      const excluirTokenMatch = pathname.match(
+        /^\/atendimento\/api\/api-tokens\/(\d+)\/excluir$/,
+      );
+      if (excluirTokenMatch && request.method === "POST") {
+        return excluirToken(request, env, Number(excluirTokenMatch[1]));
+      }
       if (revogarTokenMatch && request.method === "POST") {
         return revogarToken(request, env, Number(revogarTokenMatch[1]));
       }
@@ -282,6 +338,13 @@ export default {
       }
       if (pathname === "/atendimento/api/kb" && request.method === "POST") {
         return criarArtigo(request, env);
+      }
+      const artigoMatch = pathname.match(/^\/atendimento\/api\/kb\/(\d+)\/(atualizar|excluir)$/);
+      if (artigoMatch && request.method === "POST") {
+        const artigoId = Number(artigoMatch[1]);
+        return artigoMatch[2] === "atualizar"
+          ? atualizarArtigo(request, env, artigoId)
+          : excluirArtigo(request, env, artigoId);
       }
       if (pathname === "/atendimento/api/minha-assinatura" && request.method === "GET") {
         return minhaAssinatura(request, env);

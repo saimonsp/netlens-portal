@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 import type { Identidade } from "./identidade";
 import {
   anexarArquivo,
+  atualizarGrupoDoTenant,
+  atualizarProblemaDoTenant,
   criarGrupo,
+  excluirAnexoDoChamado,
+  excluirGrupoDoTenant,
+  excluirProblemaDoTenant,
   criarProblema,
   resolverProblemaMestre,
   vincularProblema,
@@ -23,11 +28,20 @@ function dbFalso(
     chamado?: Record<string, unknown> | null;
     provedor?: Record<string, unknown> | null;
     problema?: Record<string, unknown> | null;
+    grupo?: Record<string, unknown> | null;
+    anexo?: Record<string, unknown> | null;
+    usos?: number;
+    chamadosDoProblema?: number;
     insertFalha?: boolean;
+    semLinhas?: boolean;
   } = {},
 ) {
   const stmts: { sql: string; binds: unknown[] }[] = [];
   const first = async (sql: string): Promise<unknown> => {
+    if (sql.includes("COUNT(*)") && sql.includes("grupo_id")) return { n: opts.usos ?? 0 };
+    if (sql.includes("FROM chamados WHERE problema_id")) return { n: opts.chamadosDoProblema ?? 0 };
+    if (sql.includes("FROM anexos_chamado")) return opts.anexo ?? null;
+    if (sql.includes("FROM grupos_atendimento")) return opts.grupo ?? null;
     if (sql.includes("FROM equipamentos_provedor")) return opts.provedor ?? null;
     if (sql.includes("FROM problemas")) return opts.problema ?? null;
     return opts.chamado ?? null;
@@ -51,6 +65,7 @@ function dbFalso(
                   : sql.includes("problemas")
                     ? 41
                     : 66,
+                changes: opts.semLinhas ? 0 : 1,
               },
             };
           },
@@ -211,5 +226,104 @@ describe("anexos", () => {
     );
     expect(r).toMatchObject({ ok: false, status: 500 });
     expect(f.deletes).toHaveLength(1);
+  });
+});
+
+describe("grupos: editar e excluir", () => {
+  const GRUPO = { id: 5, tenant_id: 1, nome: "Campo", descricao: null, ativo: 1, criado_em: "x" };
+
+  it("editar: 401; 404; sucesso", async () => {
+    expect(
+      await atualizarGrupoDoTenant(dbFalso().db, null, 5, { corpoValido: true, corpo: {} }),
+    ).toMatchObject({ ok: false, status: 401 });
+    expect(
+      await atualizarGrupoDoTenant(dbFalso({ grupo: null }).db, IDENT, 5, {
+        corpoValido: true,
+        corpo: { nome: "Campo" },
+      }),
+    ).toMatchObject({ ok: false, status: 404 });
+    expect(
+      await atualizarGrupoDoTenant(dbFalso({ grupo: GRUPO }).db, IDENT, 5, {
+        corpoValido: true,
+        corpo: { nome: "  " },
+      }),
+    ).toMatchObject({ ok: false, status: 400 });
+    expect(
+      await atualizarGrupoDoTenant(dbFalso({ grupo: GRUPO }).db, IDENT, 5, {
+        corpoValido: true,
+        corpo: { nome: "Campo Norte", descricao: "Equipe externa" },
+      }),
+    ).toEqual({ ok: true, grupo: { id: 5, nome: "Campo Norte", descricao: "Equipe externa" } });
+  });
+
+  it("excluir: 409 quando em uso; sucesso quando livre", async () => {
+    expect(
+      await excluirGrupoDoTenant(dbFalso({ grupo: GRUPO, usos: 2 }).db, IDENT, 5),
+    ).toMatchObject({ ok: false, status: 409 });
+    expect(await excluirGrupoDoTenant(dbFalso({ grupo: GRUPO, usos: 0 }).db, IDENT, 5)).toEqual({
+      ok: true,
+    });
+    expect(await excluirGrupoDoTenant(dbFalso({ grupo: null }).db, IDENT, 5)).toMatchObject({
+      ok: false,
+      status: 404,
+    });
+  });
+});
+
+describe("problemas: editar e excluir", () => {
+  const PROBLEMA = { id: 9, tenant_id: 1, titulo: "Rompimento", descricao: null, status: "aberta", criado_por: "a", criado_em: "x", resolvido_em: null };
+
+  it("editar: 401; 404; 400; sucesso", async () => {
+    expect(
+      await atualizarProblemaDoTenant(dbFalso().db, null, 9, { corpoValido: true, corpo: {} }),
+    ).toMatchObject({ ok: false, status: 401 });
+    expect(
+      await atualizarProblemaDoTenant(dbFalso({ problema: null }).db, IDENT, 9, {
+        corpoValido: true,
+        corpo: { titulo: "X" },
+      }),
+    ).toMatchObject({ ok: false, status: 404 });
+    expect(
+      await atualizarProblemaDoTenant(dbFalso({ problema: PROBLEMA }).db, IDENT, 9, {
+        corpoValido: true,
+        corpo: { titulo: " " },
+      }),
+    ).toMatchObject({ ok: false, status: 400 });
+    expect(
+      await atualizarProblemaDoTenant(dbFalso({ problema: PROBLEMA }).db, IDENT, 9, {
+        corpoValido: true,
+        corpo: { titulo: "Rompimento novo", descricao: "detalhe" },
+      }),
+    ).toEqual({ ok: true, problema: { id: 9, titulo: "Rompimento novo", descricao: "detalhe" } });
+  });
+
+  it("excluir: 409 com chamados vinculados; sucesso sem vínculos", async () => {
+    expect(
+      await excluirProblemaDoTenant(dbFalso({ problema: PROBLEMA, chamadosDoProblema: 2 }).db, IDENT, 9),
+    ).toMatchObject({ ok: false, status: 409 });
+    expect(
+      await excluirProblemaDoTenant(dbFalso({ problema: PROBLEMA }).db, IDENT, 9),
+    ).toEqual({ ok: true });
+    expect(await excluirProblemaDoTenant(dbFalso({ problema: null }).db, IDENT, 9)).toMatchObject({
+      ok: false,
+      status: 404,
+    });
+  });
+});
+
+describe("anexos: excluir", () => {
+  it("404 sem anexo; sucesso apaga a linha e o objeto do R2", async () => {
+    const chamadas: string[] = [];
+    const photos = {
+      put: async () => ({}),
+      delete: async (chave: string) => { chamadas.push(chave); return {}; },
+    };
+    expect(await excluirAnexoDoChamado(dbFalso({ anexo: null }).db, IDENT, 3, photos)).toMatchObject({
+      ok: false,
+      status: 404,
+    });
+    const anexo = { id: 3, tenant_id: 1, chamado_id: 31, nome: "a.pdf", content_type: "application/pdf", tamanho_bytes: 10, r2_key: "anexos/3", enviado_por: "a", criado_em: "x" };
+    expect(await excluirAnexoDoChamado(dbFalso({ anexo }).db, IDENT, 3, photos)).toEqual({ ok: true });
+    expect(chamadas).toEqual(["anexos/3"]);
   });
 });

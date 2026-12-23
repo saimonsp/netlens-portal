@@ -80,6 +80,45 @@ export async function carregarCategoriasAdmin() {
   }
 }
 
+let artigoEditandoId = null;
+
+function cancelarEdicaoArtigo() {
+  artigoEditandoId = null;
+  $("form-kb-admin").reset();
+  $("btn-salvar-kb").textContent = "Salvar artigo";
+  $("btn-cancelar-kb").hidden = true;
+}
+
+function editarArtigo(a) {
+  artigoEditandoId = a.id;
+  $("kb-admin-titulo").value = a.titulo;
+  $("kb-admin-conteudo").value = a.conteudo;
+  $("kb-admin-tags").value = Array.isArray(a.tags) ? a.tags.join(", ") : a.tags || "";
+  $("btn-salvar-kb").textContent = "Salvar alterações";
+  $("btn-cancelar-kb").hidden = false;
+  $("kb-admin-erro").textContent = "";
+  $("kb-admin-ok").textContent = "";
+  $("kb-admin-titulo").focus();
+}
+
+async function excluirArtigo(a) {
+  const confirmou = await abrirDialogo({
+    titulo: "Excluir artigo",
+    texto: `Excluir "${a.titulo}" da base de conhecimento?`,
+    confirmar: "Excluir",
+    perigo: true,
+  });
+  if (!confirmou) return;
+  try {
+    await lerJson(await fetch(`/atendimento/api/kb/${a.id}/excluir`, { method: "POST" }));
+    if (artigoEditandoId === a.id) cancelarEdicaoArtigo();
+    $("kb-admin-ok").textContent = "Artigo excluído.";
+    await carregarKbAdmin();
+  } catch (e) {
+    $("kb-admin-erro").textContent = e.message;
+  }
+}
+
 export async function carregarKbAdmin() {
   const ul = $("lista-kb-admin");
   if (!ul) return;
@@ -88,7 +127,19 @@ export async function carregarKbAdmin() {
     ul.innerHTML = "";
     for (const a of dados.artigos || []) {
       const li = document.createElement("li");
-      li.textContent = `${a.titulo}${a.tags ? ` · ${a.tags}` : ""}`;
+      const rotulo = document.createElement("span");
+      rotulo.textContent = `${a.titulo}${a.tags && a.tags.length ? ` · ${a.tags.join(", ")}` : ""}`;
+      const editar = document.createElement("button");
+      editar.type = "button";
+      editar.className = "secundario";
+      editar.textContent = "Editar";
+      editar.addEventListener("click", () => editarArtigo(a));
+      const excluir = document.createElement("button");
+      excluir.type = "button";
+      excluir.className = "secundario";
+      excluir.textContent = "Excluir";
+      excluir.addEventListener("click", () => excluirArtigo(a));
+      li.append(rotulo, " ", editar, " ", excluir);
       ul.appendChild(li);
     }
     if (!ul.children.length) {
@@ -137,9 +188,13 @@ export function iniciarCategoriasKb() {
     evento.preventDefault();
     $("kb-admin-erro").textContent = "";
     $("kb-admin-ok").textContent = "";
+    const editando = artigoEditandoId;
     try {
+      const url = editando
+        ? `/atendimento/api/kb/${editando}/atualizar`
+        : "/atendimento/api/kb";
       await lerJson(
-        await fetch("/atendimento/api/kb", {
+        await fetch(url, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
@@ -149,11 +204,15 @@ export function iniciarCategoriasKb() {
           }),
         }),
       );
-      $("kb-admin-ok").textContent = "Artigo salvo na base de conhecimento.";
-      $("form-kb-admin").reset();
+      $("kb-admin-ok").textContent = editando
+        ? "Artigo atualizado."
+        : "Artigo salvo na base de conhecimento.";
+      cancelarEdicaoArtigo();
       await carregarKbAdmin();
     } catch (e) {
       $("kb-admin-erro").textContent = e.message;
     }
   });
+
+  $("btn-cancelar-kb").addEventListener("click", cancelarEdicaoArtigo);
 }

@@ -373,6 +373,44 @@
   }
 
   // front/atendimento/integracoes.js
+  var regraEditandoId = null;
+  function cancelarEdicaoRegra() {
+    regraEditandoId = null;
+    $("form-regra").reset();
+    $("btn-salvar-regra").textContent = "Salvar regra";
+    $("btn-cancelar-regra").hidden = true;
+  }
+  function editarRegra(r) {
+    regraEditandoId = r.id;
+    $("regra-nome").value = r.nome;
+    $("regra-evento").value = r.evento;
+    $("regra-acao").value = r.acao;
+    $("regra-grupo").value = r.grupoId ? String(r.grupoId) : "";
+    $("btn-salvar-regra").textContent = "Salvar altera\xE7\xF5es";
+    $("btn-cancelar-regra").hidden = false;
+    $("regra-erro").textContent = "";
+    $("regra-ok").textContent = "";
+    $("regra-nome").focus();
+  }
+  async function excluirRegra(r) {
+    const confirmou = await abrirDialogo({
+      titulo: "Excluir regra",
+      texto: `Excluir a regra "${r.nome}"?`,
+      confirmar: "Excluir",
+      perigo: true
+    });
+    if (!confirmou) return;
+    try {
+      await lerJson(
+        await fetch(`/atendimento/api/regras-automacao/${r.id}/excluir`, { method: "POST" })
+      );
+      if (regraEditandoId === r.id) cancelarEdicaoRegra();
+      $("regra-ok").textContent = "Regra exclu\xEDda.";
+      await carregarRegras();
+    } catch (e) {
+      $("regra-erro").textContent = e.message;
+    }
+  }
   async function carregarRegras() {
     const ul = $("lista-regras");
     if (!ul) return;
@@ -381,7 +419,19 @@
       ul.innerHTML = "";
       for (const r of dados.regras || []) {
         const li = document.createElement("li");
-        li.textContent = `${r.nome} \xB7 ${r.evento} \u2192 ${r.acao}${r.grupoId ? ` (grupo ${r.grupoId})` : ""}${r.ativo ? "" : " (inativa)"}`;
+        const rotulo = document.createElement("span");
+        rotulo.textContent = `${r.nome} \xB7 ${r.evento} \u2192 ${r.acao}${r.grupoId ? ` (grupo ${r.grupoId})` : ""}${r.ativo ? "" : " (inativa)"}`;
+        const editar = document.createElement("button");
+        editar.type = "button";
+        editar.className = "secundario";
+        editar.textContent = "Editar";
+        editar.addEventListener("click", () => editarRegra(r));
+        const excluir = document.createElement("button");
+        excluir.type = "button";
+        excluir.className = "secundario";
+        excluir.textContent = "Excluir";
+        excluir.addEventListener("click", () => excluirRegra(r));
+        li.append(rotulo, " ", editar, " ", excluir);
         ul.appendChild(li);
       }
     } catch {
@@ -412,6 +462,29 @@
             }
           });
           li.appendChild(btnRev);
+        } else {
+          const btnExcluir = document.createElement("button");
+          btnExcluir.type = "button";
+          btnExcluir.className = "secundario";
+          btnExcluir.textContent = "Excluir";
+          btnExcluir.addEventListener("click", async () => {
+            const confirmou = await abrirDialogo({
+              titulo: "Excluir token",
+              texto: `Excluir o token revogado "${tk.nome}"?`,
+              confirmar: "Excluir",
+              perigo: true
+            });
+            if (!confirmou) return;
+            try {
+              await lerJson(
+                await fetch(`/atendimento/api/api-tokens/${tk.id}/excluir`, { method: "POST" })
+              );
+              await carregarTokens();
+            } catch (e) {
+              $("token-erro").textContent = e.message;
+            }
+          });
+          li.appendChild(btnExcluir);
         }
         ul.appendChild(li);
       }
@@ -423,9 +496,11 @@
       evento.preventDefault();
       $("regra-erro").textContent = "";
       $("regra-ok").textContent = "";
+      const editando = regraEditandoId;
       try {
+        const url = editando ? `/atendimento/api/regras-automacao/${editando}/atualizar` : "/atendimento/api/regras-automacao";
         await lerJson(
-          await fetch("/atendimento/api/regras-automacao", {
+          await fetch(url, {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({
@@ -436,13 +511,14 @@
             })
           })
         );
-        $("regra-ok").textContent = "Regra salva.";
-        $("form-regra").reset();
+        $("regra-ok").textContent = editando ? "Regra atualizada." : "Regra salva.";
+        cancelarEdicaoRegra();
         await carregarRegras();
       } catch (e) {
         $("regra-erro").textContent = e.message;
       }
     });
+    $("btn-cancelar-regra").addEventListener("click", cancelarEdicaoRegra);
     $("form-token").addEventListener("submit", async (evento) => {
       evento.preventDefault();
       $("token-erro").textContent = "";
@@ -485,6 +561,40 @@
     $("btn-novo-usuario").setAttribute("aria-expanded", String(aberto));
     if (aberto) $("usuario-nome-novo").focus();
   }
+  var grupoEditandoId = null;
+  function cancelarEdicaoGrupo() {
+    grupoEditandoId = null;
+    $("form-grupo").reset();
+    $("btn-salvar-grupo").textContent = "Cadastrar grupo";
+    $("btn-cancelar-grupo").hidden = true;
+  }
+  function editarGrupo(g) {
+    grupoEditandoId = g.id;
+    $("grupo-nome-novo").value = g.nome;
+    $("btn-salvar-grupo").textContent = "Salvar altera\xE7\xF5es";
+    $("btn-cancelar-grupo").hidden = false;
+    $("grupo-erro").textContent = "";
+    $("grupo-ok").textContent = "";
+    $("grupo-nome-novo").focus();
+  }
+  async function excluirGrupo(g) {
+    const confirmou = await abrirDialogo({
+      titulo: "Excluir grupo",
+      texto: `Excluir o grupo "${g.nome}"? S\xF3 \xE9 poss\xEDvel se nenhum chamado, usu\xE1rio ou regra estiver usando.`,
+      confirmar: "Excluir",
+      perigo: true
+    });
+    if (!confirmou) return;
+    try {
+      await lerJson(await fetch(`/atendimento/api/grupos/${g.id}/excluir`, { method: "POST" }));
+      if (grupoEditandoId === g.id) cancelarEdicaoGrupo();
+      $("grupo-ok").textContent = "Grupo exclu\xEDdo.";
+      await carregarGruposFn();
+      await carregarListaGrupos();
+    } catch (e) {
+      $("grupo-erro").textContent = e.message;
+    }
+  }
   async function carregarListaGrupos() {
     try {
       const dados = await lerJson(await fetch("/atendimento/api/grupos"));
@@ -493,13 +603,27 @@
       ul.innerHTML = "";
       for (const g of dados.grupos || []) {
         const li = document.createElement("li");
-        li.textContent = g.nome;
+        const rotulo = document.createElement("span");
+        rotulo.textContent = g.descricao ? `${g.nome} \xB7 ${g.descricao}` : g.nome;
+        const editar = document.createElement("button");
+        editar.type = "button";
+        editar.className = "secundario";
+        editar.textContent = "Editar";
+        editar.addEventListener("click", () => editarGrupo(g));
+        const excluir = document.createElement("button");
+        excluir.type = "button";
+        excluir.className = "secundario";
+        excluir.textContent = "Excluir";
+        excluir.addEventListener("click", () => excluirGrupo(g));
+        li.append(rotulo, " ", editar, " ", excluir);
         ul.appendChild(li);
       }
     } catch {
     }
   }
   var obterGrupos = () => [];
+  var carregarGruposFn = async () => {
+  };
   async function atualizarUsuario(id, dados) {
     $("usuario-erro").textContent = "";
     $("usuario-ok").textContent = "";
@@ -763,6 +887,7 @@
   }
   function iniciarUsuarios({ carregarGrupos: carregarGrupos2, obterGrupos: obterGruposFn }) {
     obterGrupos = obterGruposFn;
+    carregarGruposFn = carregarGrupos2;
     $("busca-usuario").addEventListener("input", renderizarUsuarios);
     $("btn-novo-usuario").addEventListener(
       "click",
@@ -772,22 +897,25 @@
       evento.preventDefault();
       $("grupo-erro").textContent = "";
       $("grupo-ok").textContent = "";
+      const editando = grupoEditandoId;
       try {
+        const url = editando ? `/atendimento/api/grupos/${editando}/atualizar` : "/atendimento/api/grupos";
         await lerJson(
-          await fetch("/atendimento/api/grupos", {
+          await fetch(url, {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ nome: $("grupo-nome-novo").value })
           })
         );
-        $("grupo-ok").textContent = "Grupo cadastrado.";
-        $("form-grupo").reset();
+        $("grupo-ok").textContent = editando ? "Grupo atualizado." : "Grupo cadastrado.";
+        cancelarEdicaoGrupo();
         await carregarGrupos2();
         await carregarListaGrupos();
       } catch (e) {
         $("grupo-erro").textContent = e.message;
       }
     });
+    $("btn-cancelar-grupo").addEventListener("click", cancelarEdicaoGrupo);
     $("btn-cancelar-usuario").addEventListener("click", () => {
       $("form-usuario").reset();
       definirFormUsuarioAberto(false);
@@ -892,6 +1020,41 @@
     } catch {
     }
   }
+  var artigoEditandoId = null;
+  function cancelarEdicaoArtigo() {
+    artigoEditandoId = null;
+    $("form-kb-admin").reset();
+    $("btn-salvar-kb").textContent = "Salvar artigo";
+    $("btn-cancelar-kb").hidden = true;
+  }
+  function editarArtigo(a) {
+    artigoEditandoId = a.id;
+    $("kb-admin-titulo").value = a.titulo;
+    $("kb-admin-conteudo").value = a.conteudo;
+    $("kb-admin-tags").value = Array.isArray(a.tags) ? a.tags.join(", ") : a.tags || "";
+    $("btn-salvar-kb").textContent = "Salvar altera\xE7\xF5es";
+    $("btn-cancelar-kb").hidden = false;
+    $("kb-admin-erro").textContent = "";
+    $("kb-admin-ok").textContent = "";
+    $("kb-admin-titulo").focus();
+  }
+  async function excluirArtigo(a) {
+    const confirmou = await abrirDialogo({
+      titulo: "Excluir artigo",
+      texto: `Excluir "${a.titulo}" da base de conhecimento?`,
+      confirmar: "Excluir",
+      perigo: true
+    });
+    if (!confirmou) return;
+    try {
+      await lerJson(await fetch(`/atendimento/api/kb/${a.id}/excluir`, { method: "POST" }));
+      if (artigoEditandoId === a.id) cancelarEdicaoArtigo();
+      $("kb-admin-ok").textContent = "Artigo exclu\xEDdo.";
+      await carregarKbAdmin();
+    } catch (e) {
+      $("kb-admin-erro").textContent = e.message;
+    }
+  }
   async function carregarKbAdmin() {
     const ul = $("lista-kb-admin");
     if (!ul) return;
@@ -900,7 +1063,19 @@
       ul.innerHTML = "";
       for (const a of dados.artigos || []) {
         const li = document.createElement("li");
-        li.textContent = `${a.titulo}${a.tags ? ` \xB7 ${a.tags}` : ""}`;
+        const rotulo = document.createElement("span");
+        rotulo.textContent = `${a.titulo}${a.tags && a.tags.length ? ` \xB7 ${a.tags.join(", ")}` : ""}`;
+        const editar = document.createElement("button");
+        editar.type = "button";
+        editar.className = "secundario";
+        editar.textContent = "Editar";
+        editar.addEventListener("click", () => editarArtigo(a));
+        const excluir = document.createElement("button");
+        excluir.type = "button";
+        excluir.className = "secundario";
+        excluir.textContent = "Excluir";
+        excluir.addEventListener("click", () => excluirArtigo(a));
+        li.append(rotulo, " ", editar, " ", excluir);
         ul.appendChild(li);
       }
       if (!ul.children.length) {
@@ -941,9 +1116,11 @@
       evento.preventDefault();
       $("kb-admin-erro").textContent = "";
       $("kb-admin-ok").textContent = "";
+      const editando = artigoEditandoId;
       try {
+        const url = editando ? `/atendimento/api/kb/${editando}/atualizar` : "/atendimento/api/kb";
         await lerJson(
-          await fetch("/atendimento/api/kb", {
+          await fetch(url, {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({
@@ -953,13 +1130,14 @@
             })
           })
         );
-        $("kb-admin-ok").textContent = "Artigo salvo na base de conhecimento.";
-        $("form-kb-admin").reset();
+        $("kb-admin-ok").textContent = editando ? "Artigo atualizado." : "Artigo salvo na base de conhecimento.";
+        cancelarEdicaoArtigo();
         await carregarKbAdmin();
       } catch (e) {
         $("kb-admin-erro").textContent = e.message;
       }
     });
+    $("btn-cancelar-kb").addEventListener("click", cancelarEdicaoArtigo);
   }
 
   // front/atendimento/grupos.js
@@ -1822,6 +2000,7 @@ ${preview.corpo}`;
     return det;
   }
   function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamento, analiseOperador, coletas, equipamentosProvedor, timeline, visitas, artigosVinculados, problema, problemasAbertos, anexos, grupoNome, grupos) {
+    renderizarEquipamentosAdmin(equipamentosProvedor);
     chamadoAtualId = chamado.id;
     $2("fech-erro").textContent = "";
     $2("atrib-erro").textContent = "";
@@ -2466,7 +2645,64 @@ ${preview.corpo}`;
           erroProb.textContent = e.message;
         }
       });
-      caixaProb.append(selProb, btnVincular, inpNovoProb, btnCriarProb, erroProb);
+      const btnEditarSel = document.createElement("button");
+      btnEditarSel.type = "button";
+      btnEditarSel.className = "secundario";
+      btnEditarSel.textContent = "Editar selecionado";
+      btnEditarSel.addEventListener("click", async () => {
+        erroProb.textContent = "";
+        const id = Number(selProb.value);
+        if (!id) {
+          erroProb.textContent = "Selecione um problema na lista.";
+          return;
+        }
+        const atual = (problemasAbertos || []).find((x) => x.id === id);
+        const titulo = await abrirDialogo({
+          titulo: "Editar problema",
+          campo: true,
+          valorInicial: atual ? atual.titulo : "",
+          confirmar: "Salvar"
+        });
+        if (!titulo) return;
+        try {
+          await lerJson2(
+            await fetch(`/atendimento/api/problemas/${id}/atualizar`, {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ titulo })
+            })
+          );
+          await abrirDetalhe(chamado.id);
+        } catch (e) {
+          erroProb.textContent = e.message;
+        }
+      });
+      const btnExcluirSel = document.createElement("button");
+      btnExcluirSel.type = "button";
+      btnExcluirSel.className = "secundario";
+      btnExcluirSel.textContent = "Excluir selecionado";
+      btnExcluirSel.addEventListener("click", async () => {
+        erroProb.textContent = "";
+        const id = Number(selProb.value);
+        if (!id) {
+          erroProb.textContent = "Selecione um problema na lista.";
+          return;
+        }
+        const confirmou = await abrirDialogo({
+          titulo: "Excluir problema",
+          texto: "Excluir o problema selecionado? S\xF3 \xE9 poss\xEDvel sem chamados vinculados.",
+          confirmar: "Excluir",
+          perigo: true
+        });
+        if (!confirmou) return;
+        try {
+          await lerJson2(await fetch(`/atendimento/api/problemas/${id}/excluir`, { method: "POST" }));
+          await abrirDetalhe(chamado.id);
+        } catch (e) {
+          erroProb.textContent = e.message;
+        }
+      });
+      caixaProb.append(selProb, btnVincular, inpNovoProb, btnCriarProb, btnEditarSel, btnExcluirSel, erroProb);
       if (problema && problema.status === "aberta") {
         const btnResolverProb = document.createElement("button");
         btnResolverProb.type = "button";
@@ -2534,7 +2770,28 @@ ${preview.corpo}`;
           const meta = document.createElement("span");
           meta.className = "chamado-meta";
           meta.textContent = ` \xB7 ${Math.round(an.tamanhoBytes / 1024)} KB \xB7 ${an.enviadoPor} \xB7 ${formatarData2(an.criadoEm)}`;
-          li.append(link, meta);
+          const btnExcluirAnexo = document.createElement("button");
+          btnExcluirAnexo.type = "button";
+          btnExcluirAnexo.className = "secundario";
+          btnExcluirAnexo.textContent = "Excluir";
+          btnExcluirAnexo.addEventListener("click", async () => {
+            const confirmou = await abrirDialogo({
+              titulo: "Excluir anexo",
+              texto: `Excluir o anexo "${an.nome}"?`,
+              confirmar: "Excluir",
+              perigo: true
+            });
+            if (!confirmou) return;
+            try {
+              await lerJson2(
+                await fetch(`/atendimento/api/anexos/${an.id}/excluir`, { method: "POST" })
+              );
+              await abrirDetalhe(chamado.id);
+            } catch (e) {
+              erroAnexo.textContent = e.message;
+            }
+          });
+          li.append(link, meta, " ", btnExcluirAnexo);
           ul.appendChild(li);
         }
         caixaAnexo.appendChild(ul);
@@ -3630,9 +3887,10 @@ ${preview.corpo}`;
     evento.preventDefault();
     $2("eq-erro").textContent = "";
     $2("eq-ok").textContent = "";
+    const editando = $2("eq-edit-id").value;
     try {
       await lerJson2(
-        await fetch("/atendimento/api/equipamentos", {
+        await fetch(editando ? `/atendimento/api/equipamentos/${editando}/atualizar` : "/atendimento/api/equipamentos", {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
@@ -3643,13 +3901,70 @@ ${preview.corpo}`;
           })
         })
       );
-      $2("eq-ok").textContent = "Equipamento cadastrado.";
-      $2("form-equipamento").reset();
+      $2("eq-ok").textContent = editando ? "Equipamento atualizado." : "Equipamento cadastrado.";
+      cancelarEdicaoEquipamento();
       if (chamadoAtualId !== null) await abrirDetalhe(chamadoAtualId);
     } catch (e) {
       $2("eq-erro").textContent = e.message;
     }
   });
+  function cancelarEdicaoEquipamento() {
+    $2("eq-edit-id").value = "";
+    $2("form-equipamento").reset();
+    $2("btn-salvar-equipamento").textContent = "Cadastrar equipamento";
+    $2("btn-cancelar-equipamento").hidden = true;
+  }
+  $2("btn-cancelar-equipamento").addEventListener("click", cancelarEdicaoEquipamento);
+  function renderizarEquipamentosAdmin(lista) {
+    const ul = $2("lista-equipamentos-admin");
+    if (!ul) return;
+    ul.innerHTML = "";
+    for (const e of lista || []) {
+      const li = document.createElement("li");
+      const rot = document.createElement("span");
+      rot.textContent = `${e.nome} (${e.identificacao}) \xB7 ${e.tipo}`;
+      const editar = document.createElement("button");
+      editar.type = "button";
+      editar.className = "secundario";
+      editar.textContent = "Editar";
+      editar.addEventListener("click", () => {
+        $2("eq-edit-id").value = String(e.id);
+        $2("eq-id").value = e.identificacao;
+        $2("eq-nome").value = e.nome;
+        $2("eq-tipo").value = e.tipo;
+        $2("eq-endereco").value = e.endereco || "";
+        $2("btn-salvar-equipamento").textContent = "Salvar altera\xE7\xF5es";
+        $2("btn-cancelar-equipamento").hidden = false;
+        $2("eq-erro").textContent = "";
+        $2("eq-ok").textContent = "";
+        $2("eq-id").focus();
+      });
+      const excluir = document.createElement("button");
+      excluir.type = "button";
+      excluir.className = "secundario";
+      excluir.textContent = "Excluir";
+      excluir.addEventListener("click", async () => {
+        const confirmou = await abrirDialogo({
+          titulo: "Excluir equipamento",
+          texto: `Excluir "${e.nome}" (${e.identificacao})?`,
+          confirmar: "Excluir",
+          perigo: true
+        });
+        if (!confirmou) return;
+        try {
+          await lerJson2(
+            await fetch(`/atendimento/api/equipamentos/${e.id}/excluir`, { method: "POST" })
+          );
+          $2("eq-ok").textContent = "Equipamento exclu\xEDdo.";
+          if (chamadoAtualId !== null) await abrirDetalhe(chamadoAtualId);
+        } catch (err) {
+          $2("eq-erro").textContent = err.message;
+        }
+      });
+      li.append(rot, " ", editar, " ", excluir);
+      ul.appendChild(li);
+    }
+  }
   $2("btn-reabrir").addEventListener("click", async () => {
     $2("reabrir-erro").textContent = "";
     if (chamadoAtualId === null) return;

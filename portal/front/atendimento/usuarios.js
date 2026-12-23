@@ -11,6 +11,44 @@ function definirFormUsuarioAberto(aberto) {
   if (aberto) $("usuario-nome-novo").focus();
 }
 
+let grupoEditandoId = null;
+
+function cancelarEdicaoGrupo() {
+  grupoEditandoId = null;
+  $("form-grupo").reset();
+  $("btn-salvar-grupo").textContent = "Cadastrar grupo";
+  $("btn-cancelar-grupo").hidden = true;
+}
+
+function editarGrupo(g) {
+  grupoEditandoId = g.id;
+  $("grupo-nome-novo").value = g.nome;
+  $("btn-salvar-grupo").textContent = "Salvar alterações";
+  $("btn-cancelar-grupo").hidden = false;
+  $("grupo-erro").textContent = "";
+  $("grupo-ok").textContent = "";
+  $("grupo-nome-novo").focus();
+}
+
+async function excluirGrupo(g) {
+  const confirmou = await abrirDialogo({
+    titulo: "Excluir grupo",
+    texto: `Excluir o grupo "${g.nome}"? Só é possível se nenhum chamado, usuário ou regra estiver usando.`,
+    confirmar: "Excluir",
+    perigo: true,
+  });
+  if (!confirmou) return;
+  try {
+    await lerJson(await fetch(`/atendimento/api/grupos/${g.id}/excluir`, { method: "POST" }));
+    if (grupoEditandoId === g.id) cancelarEdicaoGrupo();
+    $("grupo-ok").textContent = "Grupo excluído.";
+    await carregarGruposFn();
+    await carregarListaGrupos();
+  } catch (e) {
+    $("grupo-erro").textContent = e.message;
+  }
+}
+
 export async function carregarListaGrupos() {
   try {
     const dados = await lerJson(await fetch("/atendimento/api/grupos"));
@@ -19,7 +57,19 @@ export async function carregarListaGrupos() {
     ul.innerHTML = "";
     for (const g of dados.grupos || []) {
       const li = document.createElement("li");
-      li.textContent = g.nome;
+      const rotulo = document.createElement("span");
+      rotulo.textContent = g.descricao ? `${g.nome} · ${g.descricao}` : g.nome;
+      const editar = document.createElement("button");
+      editar.type = "button";
+      editar.className = "secundario";
+      editar.textContent = "Editar";
+      editar.addEventListener("click", () => editarGrupo(g));
+      const excluir = document.createElement("button");
+      excluir.type = "button";
+      excluir.className = "secundario";
+      excluir.textContent = "Excluir";
+      excluir.addEventListener("click", () => excluirGrupo(g));
+      li.append(rotulo, " ", editar, " ", excluir);
       ul.appendChild(li);
     }
   } catch {
@@ -28,6 +78,7 @@ export async function carregarListaGrupos() {
 }
 
 let obterGrupos = () => [];
+let carregarGruposFn = async () => {};
 
 async function atualizarUsuario(id, dados) {
   $("usuario-erro").textContent = "";
@@ -324,6 +375,7 @@ export async function carregarUsuarios() {
 
 export function iniciarUsuarios({ carregarGrupos, obterGrupos: obterGruposFn }) {
   obterGrupos = obterGruposFn;
+  carregarGruposFn = carregarGrupos;
   $("busca-usuario").addEventListener("input", renderizarUsuarios);
   $("btn-novo-usuario").addEventListener("click", () =>
     definirFormUsuarioAberto($("cartao-form-usuario").hidden),
@@ -333,22 +385,28 @@ export function iniciarUsuarios({ carregarGrupos, obterGrupos: obterGruposFn }) 
     evento.preventDefault();
     $("grupo-erro").textContent = "";
     $("grupo-ok").textContent = "";
+    const editando = grupoEditandoId;
     try {
+      const url = editando
+        ? `/atendimento/api/grupos/${editando}/atualizar`
+        : "/atendimento/api/grupos";
       await lerJson(
-        await fetch("/atendimento/api/grupos", {
+        await fetch(url, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ nome: $("grupo-nome-novo").value }),
         }),
       );
-      $("grupo-ok").textContent = "Grupo cadastrado.";
-      $("form-grupo").reset();
+      $("grupo-ok").textContent = editando ? "Grupo atualizado." : "Grupo cadastrado.";
+      cancelarEdicaoGrupo();
       await carregarGrupos();
       await carregarListaGrupos();
     } catch (e) {
       $("grupo-erro").textContent = e.message;
     }
   });
+
+  $("btn-cancelar-grupo").addEventListener("click", cancelarEdicaoGrupo);
 
   $("btn-cancelar-usuario").addEventListener("click", () => {
     $("form-usuario").reset();

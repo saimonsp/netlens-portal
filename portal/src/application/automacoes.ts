@@ -1,4 +1,6 @@
 import {
+  atualizarRegra,
+  excluirRegra,
   inserirRegra,
   listarRegras,
   listarSLAVencidos,
@@ -89,6 +91,61 @@ export async function criarRegraAutomacao(
     ok: true,
     regra: { id, nome, evento: corpo.evento as string, acao: acao as string, grupoId, ativo: true },
   };
+}
+
+export async function atualizarRegraDoTenant(
+  db: D1Database,
+  identidade: Identidade | null,
+  id: number,
+  entrada: { corpoValido: boolean; corpo?: Record<string, unknown> },
+): Promise<{ ok: true; id: number } | Falha> {
+  if (!identidade) return falha(401, "Não autenticado.");
+  if (!Number.isInteger(id) || id <= 0) return falha(400, "Regra inválida.");
+  if (!entrada.corpoValido) return falha(400, "Corpo inválido: esperado JSON.");
+  const corpo = entrada.corpo as Record<string, unknown>;
+  const nome = lerTextoOpcional(corpo.nome, 120);
+  if (!nome) return falha(400, "Informe o nome da regra (até 120 caracteres).");
+  if (!(EVENTOS as readonly string[]).includes(corpo.evento as string)) {
+    return falha(400, "Evento inválido (sla_vencido ou sem_responsavel_24h).");
+  }
+  const acao = corpo.acao === undefined || corpo.acao === "" ? "notificar" : corpo.acao;
+  if (!(ACOES as readonly string[]).includes(acao as string)) {
+    return falha(400, "Ação inválida (notificar ou atribuir_grupo).");
+  }
+  let grupoId: number | null = null;
+  if (acao === "atribuir_grupo") {
+    const gid = Number(corpo.grupoId);
+    if (!Number.isInteger(gid) || gid < 1) {
+      return falha(400, "Informe o grupo de destino do escalonamento.");
+    }
+    const grupo = await buscarGrupo(db, gid, identidade.tenantId);
+    if (!grupo) return falha(404, "Grupo não encontrado.");
+    grupoId = gid;
+  }
+  const ativo = corpo.ativo === undefined ? null : corpo.ativo === true;
+  const atualizou = await atualizarRegra(db, {
+    tenantId: identidade.tenantId,
+    id,
+    nome,
+    evento: corpo.evento as string,
+    acao: acao as string,
+    grupoId,
+    ativo,
+  });
+  if (!atualizou) return falha(404, "Regra não encontrada.");
+  return { ok: true, id };
+}
+
+export async function excluirRegraDoTenant(
+  db: D1Database,
+  identidade: Identidade | null,
+  id: number,
+): Promise<{ ok: true } | Falha> {
+  if (!identidade) return falha(401, "Não autenticado.");
+  if (!Number.isInteger(id) || id <= 0) return falha(400, "Regra inválida.");
+  const excluiu = await excluirRegra(db, identidade.tenantId, id);
+  if (!excluiu) return falha(404, "Regra não encontrada.");
+  return { ok: true };
 }
 
 export async function listarRegrasDoTenant(

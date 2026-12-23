@@ -62,6 +62,18 @@ export async function revogarApiToken(
     .run();
 }
 
+export async function excluirApiTokenRevogado(
+  db: D1Database,
+  id: number,
+  tenantId: number,
+): Promise<boolean> {
+  const r = await db
+    .prepare("DELETE FROM api_tokens WHERE id = ? AND tenant_id = ? AND ativo = 0")
+    .bind(id, tenantId)
+    .run();
+  return (r.meta.changes ?? 0) > 0;
+}
+
 export async function tocarUsoApiToken(db: D1Database, id: number, agora: string): Promise<void> {
   await db
     .prepare("UPDATE api_tokens SET ultimo_uso_em = ? WHERE id = ?")

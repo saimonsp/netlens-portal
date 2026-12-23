@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { Identidade } from "./identidade";
 import {
+  atualizarEquipamentoDoTenant,
   cadastrarEquipamentoProvedor,
   concluirColeta,
+  excluirEquipamentoDoTenant,
   solicitarColeta,
 } from "./equipamentos";
 
@@ -23,6 +25,7 @@ function dbFalso(
     pendenteMesma?: Record<string, unknown> | null;
     coletaAtual?: Record<string, unknown> | null;
     insertFalha?: boolean;
+    semLinhas?: boolean;
   } = {},
 ) {
   const stmts: { sql: string; binds: unknown[] }[] = [];
@@ -50,7 +53,10 @@ function dbFalso(
             }
             return {
               success: true,
-              meta: { last_row_id: sql.includes("equipamentos_provedor") ? 9 : 77 },
+              meta: {
+                last_row_id: sql.includes("equipamentos_provedor") ? 9 : 77,
+                changes: opts.semLinhas ? 0 : 1,
+              },
             };
           },
         };
@@ -214,5 +220,43 @@ describe("concluirColeta (lado do coletor)", () => {
     const upd = fake.stmts.find((s) => s.sql.includes("UPDATE coletas_tecnicas"));
     expect(upd?.binds[0]).toBe("coletado");
     expect(JSON.parse(String(upd?.binds[1]))).toEqual({ sinalDbm: -21 });
+  });
+});
+
+describe("equipamentos: editar e excluir", () => {
+  it("editar: 401; 400; 404; sucesso", async () => {
+    const corpo = { identificacao: "OLT-9", nome: "OLT 9", tipo: "olt" };
+    expect(
+      await atualizarEquipamentoDoTenant(dbFalso().db, null, 9, { corpoValido: true, corpo }),
+    ).toMatchObject({ ok: false, status: 401 });
+    expect(
+      await atualizarEquipamentoDoTenant(dbFalso().db, IDENT, 9, { corpoValido: true, corpo: {} }),
+    ).toMatchObject({ ok: false, status: 400 });
+    expect(
+      await atualizarEquipamentoDoTenant(dbFalso({ semLinhas: true }).db, IDENT, 9, {
+        corpoValido: true,
+        corpo,
+      }),
+    ).toMatchObject({ ok: false, status: 404 });
+    expect(
+      await atualizarEquipamentoDoTenant(dbFalso().db, IDENT, 9, { corpoValido: true, corpo }),
+    ).toMatchObject({ ok: true, equipamento: { id: 9, identificacao: "OLT-9", nome: "OLT 9" } });
+  });
+
+  it("excluir: 404; 409 com coletas; sucesso", async () => {
+    expect(await excluirEquipamentoDoTenant(dbFalso({ provedor: null }).db, IDENT, 9)).toMatchObject({
+      ok: false,
+      status: 404,
+    });
+    expect(
+      await excluirEquipamentoDoTenant(
+        dbFalso({ provedor: { id: 9 }, pendenteMesma: { n: 1 } }).db,
+        IDENT,
+        9,
+      ),
+    ).toMatchObject({ ok: false, status: 409 });
+    expect(
+      await excluirEquipamentoDoTenant(dbFalso({ provedor: { id: 9 } }).db, IDENT, 9),
+    ).toEqual({ ok: true });
   });
 });

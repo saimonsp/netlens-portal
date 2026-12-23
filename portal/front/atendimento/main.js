@@ -242,6 +242,7 @@ function recolherCaixa(caixa) {
 }
 
 function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamento, analiseOperador, coletas, equipamentosProvedor, timeline, visitas, artigosVinculados, problema, problemasAbertos, anexos, grupoNome, grupos) {
+  renderizarEquipamentosAdmin(equipamentosProvedor);
   chamadoAtualId = chamado.id;
   $("fech-erro").textContent = "";
   $("atrib-erro").textContent = "";
@@ -915,7 +916,58 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
         erroProb.textContent = e.message;
       }
     });
-    caixaProb.append(selProb, btnVincular, inpNovoProb, btnCriarProb, erroProb);
+    const btnEditarSel = document.createElement("button");
+    btnEditarSel.type = "button";
+    btnEditarSel.className = "secundario";
+    btnEditarSel.textContent = "Editar selecionado";
+    btnEditarSel.addEventListener("click", async () => {
+      erroProb.textContent = "";
+      const id = Number(selProb.value);
+      if (!id) { erroProb.textContent = "Selecione um problema na lista."; return; }
+      const atual = (problemasAbertos || []).find((x) => x.id === id);
+      const titulo = await abrirDialogo({
+        titulo: "Editar problema",
+        campo: true,
+        valorInicial: atual ? atual.titulo : "",
+        confirmar: "Salvar",
+      });
+      if (!titulo) return;
+      try {
+        await lerJson(
+          await fetch(`/atendimento/api/problemas/${id}/atualizar`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ titulo }),
+          }),
+        );
+        await abrirDetalhe(chamado.id);
+      } catch (e) {
+        erroProb.textContent = e.message;
+      }
+    });
+    const btnExcluirSel = document.createElement("button");
+    btnExcluirSel.type = "button";
+    btnExcluirSel.className = "secundario";
+    btnExcluirSel.textContent = "Excluir selecionado";
+    btnExcluirSel.addEventListener("click", async () => {
+      erroProb.textContent = "";
+      const id = Number(selProb.value);
+      if (!id) { erroProb.textContent = "Selecione um problema na lista."; return; }
+      const confirmou = await abrirDialogo({
+        titulo: "Excluir problema",
+        texto: "Excluir o problema selecionado? Só é possível sem chamados vinculados.",
+        confirmar: "Excluir",
+        perigo: true,
+      });
+      if (!confirmou) return;
+      try {
+        await lerJson(await fetch(`/atendimento/api/problemas/${id}/excluir`, { method: "POST" }));
+        await abrirDetalhe(chamado.id);
+      } catch (e) {
+        erroProb.textContent = e.message;
+      }
+    });
+    caixaProb.append(selProb, btnVincular, inpNovoProb, btnCriarProb, btnEditarSel, btnExcluirSel, erroProb);
     if (problema && problema.status === "aberta") {
       const btnResolverProb = document.createElement("button");
       btnResolverProb.type = "button";
@@ -931,6 +983,7 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
       });
       caixaProb.appendChild(btnResolverProb);
     }
+
     destinoLateral.appendChild(caixaProb);
     recolherCaixa(caixaProb);
   }
@@ -985,7 +1038,28 @@ function mostrarDetalhe(chamado, submissao, fotos, testes, fechamento, equipamen
         const meta = document.createElement("span");
         meta.className = "chamado-meta";
         meta.textContent = ` · ${Math.round(an.tamanhoBytes / 1024)} KB · ${an.enviadoPor} · ${formatarData(an.criadoEm)}`;
-        li.append(link, meta);
+        const btnExcluirAnexo = document.createElement("button");
+        btnExcluirAnexo.type = "button";
+        btnExcluirAnexo.className = "secundario";
+        btnExcluirAnexo.textContent = "Excluir";
+        btnExcluirAnexo.addEventListener("click", async () => {
+          const confirmou = await abrirDialogo({
+            titulo: "Excluir anexo",
+            texto: `Excluir o anexo "${an.nome}"?`,
+            confirmar: "Excluir",
+            perigo: true,
+          });
+          if (!confirmou) return;
+          try {
+            await lerJson(
+              await fetch(`/atendimento/api/anexos/${an.id}/excluir`, { method: "POST" }),
+            );
+            await abrirDetalhe(chamado.id);
+          } catch (e) {
+            erroAnexo.textContent = e.message;
+          }
+        });
+        li.append(link, meta, " ", btnExcluirAnexo);
         ul.appendChild(li);
       }
       caixaAnexo.appendChild(ul);
@@ -2186,9 +2260,10 @@ $("form-equipamento").addEventListener("submit", async (evento) => {
   evento.preventDefault();
   $("eq-erro").textContent = "";
   $("eq-ok").textContent = "";
+  const editando = $("eq-edit-id").value;
   try {
     await lerJson(
-      await fetch("/atendimento/api/equipamentos", {
+      await fetch(editando ? `/atendimento/api/equipamentos/${editando}/atualizar` : "/atendimento/api/equipamentos", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -2199,13 +2274,74 @@ $("form-equipamento").addEventListener("submit", async (evento) => {
         }),
       }),
     );
-    $("eq-ok").textContent = "Equipamento cadastrado.";
-    $("form-equipamento").reset();
+    $("eq-ok").textContent = editando ? "Equipamento atualizado." : "Equipamento cadastrado.";
+    cancelarEdicaoEquipamento();
     if (chamadoAtualId !== null) await abrirDetalhe(chamadoAtualId);
   } catch (e) {
     $("eq-erro").textContent = e.message;
   }
 });
+
+function cancelarEdicaoEquipamento() {
+  $("eq-edit-id").value = "";
+  $("form-equipamento").reset();
+  $("btn-salvar-equipamento").textContent = "Cadastrar equipamento";
+  $("btn-cancelar-equipamento").hidden = true;
+}
+
+$("btn-cancelar-equipamento").addEventListener("click", cancelarEdicaoEquipamento);
+
+/** Lista os equipamentos do provedor com editar/excluir (dentro do detalhe). */
+function renderizarEquipamentosAdmin(lista) {
+  const ul = $("lista-equipamentos-admin");
+  if (!ul) return;
+  ul.innerHTML = "";
+  for (const e of lista || []) {
+    const li = document.createElement("li");
+    const rot = document.createElement("span");
+    rot.textContent = `${e.nome} (${e.identificacao}) · ${e.tipo}`;
+    const editar = document.createElement("button");
+    editar.type = "button";
+    editar.className = "secundario";
+    editar.textContent = "Editar";
+    editar.addEventListener("click", () => {
+      $("eq-edit-id").value = String(e.id);
+      $("eq-id").value = e.identificacao;
+      $("eq-nome").value = e.nome;
+      $("eq-tipo").value = e.tipo;
+      $("eq-endereco").value = e.endereco || "";
+      $("btn-salvar-equipamento").textContent = "Salvar alterações";
+      $("btn-cancelar-equipamento").hidden = false;
+      $("eq-erro").textContent = "";
+      $("eq-ok").textContent = "";
+      $("eq-id").focus();
+    });
+    const excluir = document.createElement("button");
+    excluir.type = "button";
+    excluir.className = "secundario";
+    excluir.textContent = "Excluir";
+    excluir.addEventListener("click", async () => {
+      const confirmou = await abrirDialogo({
+        titulo: "Excluir equipamento",
+        texto: `Excluir "${e.nome}" (${e.identificacao})?`,
+        confirmar: "Excluir",
+        perigo: true,
+      });
+      if (!confirmou) return;
+      try {
+        await lerJson(
+          await fetch(`/atendimento/api/equipamentos/${e.id}/excluir`, { method: "POST" }),
+        );
+        $("eq-ok").textContent = "Equipamento excluído.";
+        if (chamadoAtualId !== null) await abrirDetalhe(chamadoAtualId);
+      } catch (err) {
+        $("eq-erro").textContent = err.message;
+      }
+    });
+    li.append(rot, " ", editar, " ", excluir);
+    ul.appendChild(li);
+  }
+}
 
 $("btn-reabrir").addEventListener("click", async () => {
   $("reabrir-erro").textContent = "";

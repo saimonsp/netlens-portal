@@ -1,8 +1,16 @@
 import { buscarChamadoPorId } from "../infra/chamado-repository";
 import {
   buscarAnexo,
+  excluirAnexo as excluirAnexoRepo,
+  buscarGrupo,
   buscarProblema,
   inserirAnexo,
+  atualizarGrupo,
+  atualizarProblema,
+  contarChamadosDoProblema,
+  contarUsosDoGrupo,
+  excluirGrupo,
+  excluirProblema,
   inserirGrupo,
   inserirProblema,
   listarAnexosDoChamado,
@@ -72,6 +80,55 @@ export async function listarGruposDoTenant(
   if (!identidade) return falha(401, "Não autenticado.");
   const lista = await listarGrupos(db, identidade.tenantId);
   return { ok: true, grupos: lista.map(resumoGrupo) };
+}
+
+export async function atualizarGrupoDoTenant(
+  db: D1Database,
+  identidade: Identidade | null,
+  id: number,
+  entrada: { corpoValido: boolean; corpo?: Record<string, unknown> },
+): Promise<{ ok: true; grupo: GrupoResumo } | Falha> {
+  if (!identidade) return falha(401, "Não autenticado.");
+  if (!Number.isInteger(id) || id <= 0) return falha(400, "Grupo inválido.");
+  if (!entrada.corpoValido) return falha(400, "Corpo inválido: esperado JSON.");
+  const corpo = entrada.corpo as Record<string, unknown>;
+  const nome = lerTextoOpcional(corpo.nome, 80);
+  if (!nome) return falha(400, "Informe o nome do grupo (até 80 caracteres).");
+  const descricao = lerTextoOpcional(corpo.descricao, 300);
+  if (descricao === undefined) return falha(400, "Descrição inválida (até 300 caracteres).");
+  const atual = await buscarGrupo(db, id, identidade.tenantId);
+  if (!atual) return falha(404, "Grupo não encontrado.");
+  const ativo = corpo.ativo === undefined ? atual.ativo === 1 : corpo.ativo === true;
+  try {
+    const atualizou = await atualizarGrupo(db, {
+      tenantId: identidade.tenantId,
+      id,
+      nome,
+      descricao,
+      ativo,
+    });
+    if (!atualizou) return falha(404, "Grupo não encontrado.");
+  } catch {
+    return falha(409, "Já existe um grupo com este nome.");
+  }
+  return { ok: true, grupo: { id, nome, descricao } };
+}
+
+export async function excluirGrupoDoTenant(
+  db: D1Database,
+  identidade: Identidade | null,
+  id: number,
+): Promise<{ ok: true } | Falha> {
+  if (!identidade) return falha(401, "Não autenticado.");
+  if (!Number.isInteger(id) || id <= 0) return falha(400, "Grupo inválido.");
+  const atual = await buscarGrupo(db, id, identidade.tenantId);
+  if (!atual) return falha(404, "Grupo não encontrado.");
+  if ((await contarUsosDoGrupo(db, identidade.tenantId, id)) > 0) {
+    return falha(409, "Há chamados, usuários ou regras usando este grupo; troque-os antes de excluir.");
+  }
+  const excluiu = await excluirGrupo(db, identidade.tenantId, id);
+  if (!excluiu) return falha(404, "Grupo não encontrado.");
+  return { ok: true };
 }
 
 // ---- Problema-mestre ----
@@ -178,6 +235,49 @@ export async function resolverProblemaMestre(
   if (atual.status === "resolvida") return falha(409, "Este problema já está resolvido.");
   await resolverProblemaRepo(db, problemaId, identidade.tenantId, agoraIso());
   return { ok: true, id: problemaId, status: "resolvida" };
+}
+
+export async function atualizarProblemaDoTenant(
+  db: D1Database,
+  identidade: Identidade | null,
+  id: number,
+  entrada: { corpoValido: boolean; corpo?: Record<string, unknown> },
+): Promise<{ ok: true; problema: { id: number; titulo: string; descricao: string | null } } | Falha> {
+  if (!identidade) return falha(401, "Não autenticado.");
+  if (!Number.isInteger(id) || id <= 0) return falha(400, "Problema inválido.");
+  if (!entrada.corpoValido) return falha(400, "Corpo inválido: esperado JSON.");
+  const corpo = entrada.corpo as Record<string, unknown>;
+  const titulo = lerTextoOpcional(corpo.titulo, 160);
+  if (!titulo) return falha(400, "Informe o título do problema (até 160 caracteres).");
+  const descricao = lerTextoOpcional(corpo.descricao, 2000);
+  if (descricao === undefined) return falha(400, "Descrição inválida (até 2.000 caracteres).");
+  const atual = await buscarProblema(db, id, identidade.tenantId);
+  if (!atual) return falha(404, "Problema não encontrado.");
+  const atualizou = await atualizarProblema(db, {
+    tenantId: identidade.tenantId,
+    id,
+    titulo,
+    descricao,
+  });
+  if (!atualizou) return falha(404, "Problema não encontrado.");
+  return { ok: true, problema: { id, titulo, descricao } };
+}
+
+export async function excluirProblemaDoTenant(
+  db: D1Database,
+  identidade: Identidade | null,
+  id: number,
+): Promise<{ ok: true } | Falha> {
+  if (!identidade) return falha(401, "Não autenticado.");
+  if (!Number.isInteger(id) || id <= 0) return falha(400, "Problema inválido.");
+  const atual = await buscarProblema(db, id, identidade.tenantId);
+  if (!atual) return falha(404, "Problema não encontrado.");
+  if ((await contarChamadosDoProblema(db, identidade.tenantId, id)) > 0) {
+    return falha(409, "Há chamados vinculados; desvincule-os antes de excluir.");
+  }
+  const excluiu = await excluirProblema(db, identidade.tenantId, id);
+  if (!excluiu) return falha(404, "Problema não encontrado.");
+  return { ok: true };
 }
 
 // ---- Anexos ----
@@ -307,5 +407,21 @@ export async function buscarAnexoPorId(
   const anexo = await buscarAnexo(db, anexoId, identidade.tenantId);
   if (!anexo) return falha(404, "Anexo não encontrado.");
   return { ok: true, anexo };
+}
+
+export async function excluirAnexoDoChamado(
+  db: D1Database,
+  identidade: Identidade | null,
+  anexoId: number,
+  photos: PortaFotos,
+): Promise<{ ok: true } | Falha> {
+  if (!identidade) return falha(401, "Não autenticado.");
+  if (!Number.isInteger(anexoId) || anexoId <= 0) return falha(400, "Anexo inválido.");
+  const anexo = await buscarAnexo(db, anexoId, identidade.tenantId);
+  if (!anexo) return falha(404, "Anexo não encontrado.");
+  const excluiu = await excluirAnexoRepo(db, identidade.tenantId, anexoId);
+  if (!excluiu) return falha(404, "Anexo não encontrado.");
+  await photos.delete(anexo.r2_key).catch(() => undefined);
+  return { ok: true };
 }
 
