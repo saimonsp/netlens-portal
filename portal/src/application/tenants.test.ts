@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Identidade } from "./identidade";
-import { criarTenant, listarTenants } from "./tenants";
+import { criarTenant, listarTenants, listarUsuariosDoTenant } from "./tenants";
 
 function dbFalso(
   opts: { lista?: Record<string, unknown>[]; insertUsuarioFalha?: boolean } = {},
@@ -128,5 +128,27 @@ describe("criarTenant (application)", () => {
   it("falha ao criar o admin -> 409", async () => {
     const r = await criarTenant(dbFalso({ insertUsuarioFalha: true }).db, ADMIN_PADRAO, CORPO_OK);
     expect(r).toMatchObject({ ok: false, status: 409 });
+  });
+});
+
+describe("listarUsuariosDoTenant (só administradores)", () => {
+  it("401 sem identidade; a lista filtra atendentes", async () => {
+    expect(await listarUsuariosDoTenant(dbFalso().db, null, 1)).toMatchObject({
+      ok: false,
+      status: 401,
+    });
+    const r = await listarUsuariosDoTenant(
+      dbFalso({
+        lista: [
+          { id: 1, nome: "Admin", email: "a@x", senha_hash: "h", papel: "admin", ativo: 1, criado_em: "x", funcao: "", grupo_id: null },
+          { id: 2, nome: "Maria", email: "m@x", senha_hash: "h", papel: "atendente", ativo: 1, criado_em: "x", funcao: "", grupo_id: null },
+        ],
+      }).db,
+      ADMIN_PADRAO,
+      1,
+    );
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.usuarios.map((u) => u.email)).toEqual(["a@x"]);
   });
 });

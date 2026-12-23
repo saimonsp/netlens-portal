@@ -451,10 +451,10 @@
       <section id="sec-usuarios" aria-label="Usuários dos provedores" hidden>
         <div class="secao-topo">
           <div>
-            <h2>Usuários dos provedores</h2>
-            <p class="chamado-meta" id="usuarios-meta">Selecione um provedor para ver quem já tem acesso.</p>
+            <h2>Administradores dos provedores</h2>
+            <p class="chamado-meta" id="usuarios-meta">Selecione um provedor para ver os administradores com acesso.</p>
           </div>
-          <button type="button" class="botao-gradiente" id="btn-novo-usuario">+ Novo usuário</button>
+          <button type="button" class="botao-gradiente" id="btn-novo-usuario">+ Novo administrador</button>
         </div>
 
         <label class="campo">Provedor
@@ -466,7 +466,7 @@
         <section class="cartao" id="wrap-usuario-novo" hidden>
           <form id="form-usuario-novo">
             <div class="admin-form-cabecalho">
-              <h3 id="usr-form-titulo">Novo usuário neste provedor</h3>
+              <h3 id="usr-form-titulo">Novo administrador neste provedor</h3>
               <button type="button" class="secundario" id="btn-cancelar-novo-usuario">Cancelar</button>
             </div>
             <label class="campo">Nome
@@ -478,27 +478,8 @@
             <label class="campo">Senha (mín. 8)
               <input type="password" id="usr-senha" required minlength="8" autocomplete="new-password">
             </label>
-            <div class="coleta-form">
-              <label class="campo">Papel
-                <select id="usr-papel">
-                  <option value="admin">admin</option>
-                  <option value="atendente" selected>atendente</option>
-                </select>
-              </label>
-              <label class="campo">Função
-                <select id="usr-funcao">
-                  <option value="" selected>—</option>
-                  <option value="tecnico">tecnico</option>
-                  <option value="financeiro">financeiro</option>
-                  <option value="visualizador">visualizador</option>
-                </select>
-              </label>
-              <label class="campo">ID do grupo (opcional)
-                <input type="number" id="usr-grupo" min="1">
-              </label>
-            </div>
             <div class="admin-acoes-form">
-              <button type="submit" class="botao-gradiente">Criar usuário</button>
+              <button type="submit" class="botao-gradiente">Criar administrador</button>
             </div>
           </form>
         </section>

@@ -5,6 +5,14 @@ Todas as mudanças relevantes deste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/),
 e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.27.1] - 2026-12-23
+
+### Alterado
+
+- **Admin → Usuários:** a tela agora lista somente os **administradores
+  do provedor** (os demais usuários são gerenciados no painel do próprio
+  provedor) e o formulário cria apenas administradores. +1 teste.
+
 ## [0.27.0] - 2026-12-22
 
 ### Adicionado
