@@ -1045,9 +1045,9 @@ async function carregarUsuariosDoProvedor() {
     const dados = await lerJson(await fetch(`/api/admin/tenants/${id}/usuarios`));
     const lista = dados.usuarios || [];
     $("usuarios-meta").textContent =
-      `${lista.length} usuário(s)${provedor ? ` em ${provedor.nome}` : ""}.`;
+      `${lista.length} administrador(es)${provedor ? ` em ${provedor.nome}` : ""}.`;
     if (!lista.length) {
-      ul.appendChild(itemVazio("Nenhum usuário neste provedor ainda."));
+      ul.appendChild(itemVazio("Nenhum administrador neste provedor ainda."));
     }
     for (const u of lista) {
       const li = document.createElement("li");
@@ -1114,7 +1114,6 @@ $("form-usuario-novo").addEventListener("submit", async (evento) => {
     erroAdmin("Selecione um provedor antes de criar o usuário.");
     return;
   }
-  const grupoValor = $("usr-grupo").value.trim();
   try {
     await lerJson(await fetch(`/api/admin/tenants/${id}/usuarios`, {
       method: "POST",
@@ -1123,14 +1122,11 @@ $("form-usuario-novo").addEventListener("submit", async (evento) => {
         nome: $("usr-nome").value,
         email: $("usr-email").value,
         senha: $("usr-senha").value,
-        papel: $("usr-papel").value,
-        funcao: $("usr-funcao").value,
-        ...(grupoValor ? { grupoId: Number(grupoValor) } : {}),
+        papel: "admin",
       }),
     }));
-    okAdmin("Usuário criado neste provedor.");
+    okAdmin("Administrador criado neste provedor.");
     $("form-usuario-novo").reset();
-    $("usr-papel").value = "atendente";
     $("wrap-usuario-novo").hidden = true;
     await carregarUsuariosDoProvedor();
     await carregarDashboard();

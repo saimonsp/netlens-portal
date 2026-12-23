@@ -641,7 +641,9 @@ export async function listarUsuariosDoTenant(
   if (negado) return negado;
   const tenant = await buscarTenantPorId(db, tenantId);
   if (!tenant) return falha(404, "Tenant não encontrado.");
-  const lista = await listarUsuariosRepo(db, tenantId);
+  // A administração da plataforma enxerga só os administradores do
+  // provedor; os demais usuários são geridos no painel do próprio provedor.
+  const lista = (await listarUsuariosRepo(db, tenantId)).filter((u) => u.papel === "admin");
   return { ok: true, usuarios: lista.map(resumoUsuario) };
 }
 
